@@ -43,11 +43,19 @@ busygit puts those answers side by side:
 
 - macOS (the input-method handling is macOS-only; the rest builds elsewhere but is untested)
 - Git
-- Go 1.27 or newer, to install
+- Go 1.27 or newer, only when installing with `go install`
 - zsh, for the optional "follow me into the worktree" shell hook
 - For image stems: a terminal with kitty-graphics Unicode placeholders — detected automatically on iTerm2, kitty and Ghostty (tested on iTerm2 3.7)
 
 ## Install
+
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install yebali/tap/busygit
+```
+
+Or with Go:
 
 ```sh
 go install github.com/yebali/busygit@latest
