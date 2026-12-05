@@ -1,0 +1,107 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/ansi/kitty"
+)
+
+// sent is the stem images Update emitted to be written straight to the terminal.
+func sent(m *Model, msg tea.Msg) []string {
+	var out []string
+	_, cmd := m.Update(msg)
+	queue := []tea.Cmd{cmd}
+	for len(queue) > 0 {
+		c := queue[0]
+		queue = queue[1:]
+		if c == nil {
+			continue
+		}
+		switch v := c().(type) {
+		case tea.BatchMsg:
+			queue = append(queue, v...)
+		case tea.RawMsg:
+			if s := fmt.Sprint(v.Msg); strings.HasPrefix(s, "\x1b_G") {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+func TestImageStemsFollowScrollAndResize(t *testing.T) {
+	m := fakeWith(fakeData(), 160, 20)
+	m.after = func(time.Duration, tea.Msg) tea.Cmd { return nil }
+	m.imgAsk = true
+	if got := sent(m, tea.WindowSizeMsg{Width: 160, Height: 20}); len(got) != 0 || strings.ContainsRune(m.View().Content, kitty.Placeholder) {
+		t.Fatal("image stems used before the terminal answered")
+	}
+	// turns on when the terminal answers that it accepts images, and sends the first image
+	first := sent(m, uv.KittyGraphicsEvent{Options: kitty.Options{ID: stemProbe}, Payload: []byte("OK")})
+	want := fmt.Sprintf("c=%d,r=%d", m.stemW(), m.graphH())
+	if len(first) != 1 || !strings.Contains(first[0], "i=77") || !strings.Contains(first[0], "U=1") || !strings.Contains(first[0], want) {
+		t.Fatalf("first image: %d sent, want %s in %.80q", len(first), want, strings.Join(first, ""))
+	}
+	view := m.View().Content
+	if n := strings.Count(view, string(kitty.Placeholder)); n != m.stemW()*m.graphH() {
+		t.Fatalf("placeholder cells %d, want %d×%d", n, m.stemW(), m.graphH())
+	}
+	for i, l := range strings.Split(view, "\n") {
+		if w := ansi.StringWidth(l); w != 160 {
+			t.Fatalf("line %d width %d", i, w)
+		}
+	}
+	// does not resend if nothing changed
+	if got := sent(m, tea.WindowSizeMsg{Width: 160, Height: 20}); len(got) != 0 {
+		t.Fatalf("resent an unchanged image")
+	}
+	// scrolling resends the stems at that position
+	g := m.p.Graph
+	if got := sent(m, tea.MouseWheelMsg{X: g.X + 5, Y: g.Y + 3, Button: tea.MouseWheelDown}); len(got) != 1 {
+		t.Fatalf("scroll: %d images", len(got))
+	}
+	// a window resize resends at the new height
+	got := sent(m, tea.WindowSizeMsg{Width: 120, Height: 16})
+	if want := fmt.Sprintf("c=%d,r=%d", m.stemW(), m.graphH()); len(got) != 1 || !strings.Contains(got[0], want) || m.graphH() != 12 {
+		t.Fatalf("resize: %d sent, want %s (graph %d rows)", len(got), want, m.graphH())
+	}
+	// a font size change also resends
+	if got := sent(m, uv.CellSizeEvent{Width: 10, Height: 22}); len(got) != 1 {
+		t.Fatalf("cell size: %d images", len(got))
+	}
+	// while a dialog is open the screen is dimmed, so draw with box characters
+	sent(m, key("?"))
+	if strings.ContainsRune(m.View().Content, kitty.Placeholder) {
+		t.Fatal("placeholders under a dimmed screen")
+	}
+	sent(m, key("esc"))
+	if !strings.ContainsRune(m.View().Content, kitty.Placeholder) {
+		t.Fatal("placeholders not back after closing the dialog")
+	}
+}
+
+func TestStemEnv(t *testing.T) {
+	for _, c := range []struct {
+		env       map[string]string
+		try, sure bool
+	}{
+		{map[string]string{"TERM_PROGRAM": "iTerm.app"}, true, false},
+		{map[string]string{"TERM_PROGRAM": "iTerm.app", "TMUX": "/tmp/tmux"}, false, false},
+		{map[string]string{"TERM_PROGRAM": "Apple_Terminal"}, false, false},
+		{map[string]string{"TERM_PROGRAM": "Apple_Terminal", "BUSYGIT_STEMS": "image"}, true, true},
+		{map[string]string{"TERM": "xterm-kitty", "BUSYGIT_STEMS": "box"}, false, false},
+	} {
+		for _, k := range []string{"TERM_PROGRAM", "TERM", "TMUX", "KITTY_WINDOW_ID", "BUSYGIT_STEMS"} {
+			t.Setenv(k, c.env[k])
+		}
+		if try, sure := stemEnv(); try != c.try || sure != c.sure {
+			t.Errorf("%v: got %v %v", c.env, try, sure)
+		}
+	}
+}

@@ -1,0 +1,139 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+type searchState struct{ q string }
+
+// editText applies one key to the input line. It returns false if the key is not a character.
+func editText(s, k string) (string, bool) {
+	switch k {
+	case "backspace":
+		r := []rune(s)
+		if len(r) > 0 {
+			r = r[:len(r)-1]
+		}
+		return string(r), true
+	case "space":
+		return s + " ", true
+	}
+	if utf8.RuneCountInString(k) == 1 {
+		return s + k, true
+	}
+	return s, false
+}
+
+// searchHits is the branches in tree order whose name contains the search term.
+func (m *Model) searchHits() []string {
+	if m.search == nil || strings.TrimSpace(m.search.q) == "" {
+		return nil
+	}
+	q := strings.ToLower(strings.TrimSpace(m.search.q))
+	var out []string
+	for _, r := range m.treeRows() {
+		if r.B != nil && strings.Contains(strings.ToLower(r.B.Name), q) {
+			out = append(out, r.B.Name)
+		}
+	}
+	return out
+}
+
+func (m *Model) jumpHit(step int) {
+	hs := m.searchHits()
+	if len(hs) == 0 {
+		return
+	}
+	i := -1
+	for j, h := range hs {
+		if h == m.sel {
+			i = j
+		}
+	}
+	switch {
+	case i < 0:
+		i = 0
+	default:
+		i = (i + step + len(hs)) % len(hs)
+	}
+	m.choose(hs[i])
+}
+
+func (m *Model) startSearch() tea.Cmd {
+	m.search = &searchState{}
+	m.focus = FocusTree
+	return nil
+}
+
+// searchKey is the key handling while the search line is open.
+func (m *Model) searchKey(k string) (tea.Cmd, bool) {
+	switch k {
+	case "enter":
+		m.search = nil
+		return nil, true
+	case "esc":
+		m.search = nil
+		return nil, true
+	case "up":
+		m.jumpHit(-1)
+		return nil, true
+	case "down":
+		m.jumpHit(1)
+		return nil, true
+	}
+	q, ok := editText(m.search.q, k)
+	if !ok {
+		return nil, false
+	}
+	m.search.q = q
+	if hs := m.searchHits(); len(hs) > 0 {
+		m.choose(hs[0])
+	}
+	return nil, true
+}
+
+// highlight underlines the matched part of the name while searching.
+func (m *Model) highlight(name string, s sty) string {
+	if m.search == nil {
+		return s.r(name)
+	}
+	q := strings.TrimSpace(m.search.q)
+	i := strings.Index(strings.ToLower(name), strings.ToLower(q))
+	if q == "" || i < 0 {
+		return s.r(name)
+	}
+	u := s
+	u.fg = cKey
+	return s.r(name[:i]) + u.bold().under().r(name[i:i+len(q)]) + s.r(name[i+len(q):])
+}
+
+func (m *Model) searchLine(w int) string {
+	q := m.search.q
+	left := fg(cKey).bold().r("/") + " " + q + fg(cKey).r("▏")
+	var right string
+	hs := m.searchHits()
+	switch {
+	case strings.TrimSpace(q) == "":
+		right = fg(cMut).r("enter close  esc clear")
+	case len(hs) == 0:
+		right = fg(cErr).r(fmt.Sprintf("No branch matches '%s'", strings.TrimSpace(q))) + fg(cMut).r("  esc clear")
+	default:
+		at := "–"
+		for i, h := range hs {
+			if h == m.sel {
+				at = fmt.Sprint(i + 1)
+			}
+		}
+		right = fg(cMut).r(fmt.Sprintf("%s/%d  ↑↓ prev·next  enter close  esc clear", at, len(hs)))
+	}
+	gap := w - 1 - ansi.StringWidth(left) - ansi.StringWidth(right)
+	if gap < 1 {
+		return fit(" "+left+" "+right, w)
+	}
+	return " " + left + strings.Repeat(" ", gap) + right
+}

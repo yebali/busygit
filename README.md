@@ -1,0 +1,148 @@
+<div align="center">
+
+# busygit
+
+**A terminal Git client for people juggling many branches at once.**
+
+Every branch measured against its base, what still needs a push or a pull,
+and the uncommitted work sitting in each worktree — on one screen.
+
+[![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Platform](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)](#requirements)
+[![TUI](https://img.shields.io/badge/built%20with-Bubble%20Tea-ff69b4)](https://github.com/charmbracelet/bubbletea)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+<img src="assets/demo.gif" alt="busygit: moving through branches, the commit graph, the command palette and tabs" width="100%">
+
+</div>
+
+## Why busygit
+
+`git branch -vv` tells you a branch is "ahead 2", but not ahead of *what* it was cut from.
+`git log --graph` shows history, but not which commits are still only on your machine.
+And the half-finished change in your other worktree is invisible until you `cd` there.
+
+busygit puts those answers side by side:
+
+- **Branches against their base.** Each branch shows how far it is ahead of / behind the branch it came from (`develop +3`), and merged branches show the PR that merged them (`#41`).
+- **Local vs. origin at a glance.** `↑2` to push, `↓1` to pull, `↑1 ↓2` when diverged, `∅` never pushed, `✗` deleted on the remote. The commit graph marks the very same commits with `↑`/`↓` next to their hashes.
+- **Uncommitted work in every worktree.** A `±5` column tells you which branches have changes lying around. Select one to browse them as a folder tree with a diff.
+
+## Features
+
+- 🌿 **Branch list with one ordering rule** — work in progress first, then branches with nothing of their own, then merged ones; most recent commit first within each group.
+- 🪢 **Commit graph** across all branches, with smooth stems drawn as an image on terminals that support it (box-drawing characters elsewhere).
+- 📂 **Changes view** — uncommitted files of the selected branch's worktree, or the files of the selected commit, as a tree with a diff that shows old and new line numbers.
+- ⚡ **Everyday operations** — check out (jumps into the branch's worktree if it has one), rebase, merge (merge commit, fast-forward, squash or cherry-pick), pull (fast-forward only), push (asks before `--force-with-lease`), fetch, new branch, new worktree, change base, delete with a chosen scope.
+- 🧭 **Command palette** (`ctrl+p`) with fuzzy search. Commands that can't run right now stay visible and tell you why.
+- 🗂️ **Tabs** — one per project, reopened the next time you start.
+- 🖱️ **Mouse support** — click rows and labels, drag pane borders to resize.
+- ⌨️ **Input-method friendly** — on macOS the keyboard is switched to English while busygit runs and restored on exit; keys also work when a Korean source is active.
+
+## Requirements
+
+- macOS (the input-method handling is macOS-only; the rest builds elsewhere but is untested)
+- Git
+- Go 1.27 or newer, to install
+- zsh, for the optional "follow me into the worktree" shell hook
+- For image stems: a terminal with kitty-graphics Unicode placeholders — detected automatically on iTerm2, kitty and Ghostty (tested on iTerm2 3.7)
+
+## Install
+
+```sh
+go install github.com/yebali/busygit@latest
+```
+
+Optional: let your shell follow you into the worktree you switched to when you quit busygit. Add this to `~/.zshrc`:
+
+```sh
+eval "$(busygit shell-init zsh)"
+```
+
+## Quick start
+
+```sh
+cd path/to/your/repo
+busygit
+```
+
+The screen has five panes. Jump to any of them with its number, or walk through them with `←` `→`.
+
+<img src="assets/screenshot.png" alt="busygit main screen with the Folder, Branches, Uncommitted, Commits and Diff panes" width="100%">
+
+| Pane | What it shows |
+|---|---|
+| **1 Folder** | The project in this tab. `enter` opens another project in a new tab. |
+| **2 Branches** | Every branch, its origin state, uncommitted file count and distance from its base. |
+| **3 Commits** | The graph of all branches. Branch labels are clickable; `↑`/`↓` mark commits to push/pull. |
+| **4 Uncommitted / Changes** | The selected branch's uncommitted files, or the selected commit's files. |
+| **5 Diff** | The selected file. |
+
+## Keys
+
+| Key | Action |
+|---|---|
+| `↑` `↓` | Move |
+| `←` `→` `tab`, `1`–`5` | Switch pane |
+| `enter` | Show the selected branch's uncommitted changes / the selected commit's files |
+| `space` | Check out (or jump to the branch's worktree) |
+| `f` · `p` · `P` | Fetch · Pull · Push |
+| `r` · `m` | Rebase the current branch onto the selected one · Merge the selected branch into the current one |
+| `b` · `w` · `B` | New branch · New worktree · Change base |
+| `d` | Delete — choose how far (worktree, local branch, remote branch) |
+| `y` | Copy the worktree path |
+| `/` | Search branches |
+| `:` or `ctrl+p` | Command palette |
+| `t` · `[` `]` · `x` | New tab · Previous / next tab · Close tab |
+| `=` | Reset pane sizes |
+| `?` | All keys and the legend |
+| `q` | Quit |
+
+Press `?` any time for the full list and what every symbol means:
+
+<img src="assets/keys.png" alt="busygit help overlay listing every key and the legend" width="100%">
+
+## How it works
+
+### Base branches
+
+`main`, `release` and `develop` are treated as root branches. Every other branch has a **base** — the branch it was created from and will be merged back into.
+
+- busygit records the base in `branch.<name>.gh-merge-base`, the same setting the GitHub CLI reads for `gh pr create`. Branches created with busygit (`b`, `w`) get it automatically; change it any time with `B`.
+- Branches without a record get a best guess from the history and are labelled `guessed`.
+
+Ahead/behind numbers in the right-hand column (`develop +3 ↓1`) are measured against that base, so a stacked branch is compared with the branch below it rather than with `develop`.
+
+### Origin markers
+
+| Marker | Meaning |
+|---|---|
+| *(nothing)* | Local and `origin/<name>` point at the same commit |
+| `↑2` | 2 commits to push |
+| `↓1` | 1 commit to pull |
+| `↑1 ↓2` | Diverged — pull or rebase first |
+| `∅` | No remote branch yet |
+| `✗` | The remote branch was deleted |
+
+In the commit graph, the same commits carry `↑` (blue) or `↓` (orange) before their hash, and `origin/<name>` marks where origin currently is.
+
+### Configuration
+
+| Variable | Effect |
+|---|---|
+| `BUSYGIT_STEMS=image` / `box` | Force image stems or box-drawing stems |
+
+Tabs, recent projects and pane sizes are stored in `~/Library/Application Support/busygit/`.
+
+## Development
+
+```sh
+go vet ./...
+go test -race ./...
+```
+
+Tests create throwaway Git repositories, so `git` must be on your `PATH`.
+
+## License
+
+[MIT](LICENSE)

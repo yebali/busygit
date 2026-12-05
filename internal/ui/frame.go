@@ -1,0 +1,192 @@
+package ui
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func blank(w, h int) []string {
+	out := make([]string, max(h, 0))
+	for i := range out {
+		out[i] = strings.Repeat(" ", max(w, 0))
+	}
+	return out
+}
+
+// box is a bordered box. Each line is exactly r.W columns. n is the number key that jumps straight to that pane, shown before the title.
+func box(r Rect, n int, title, hint, foot string, focus bool, body []string) []string {
+	bc, head := cLine, fg(cDim).r(strconv.Itoa(n))+" "
+	if focus {
+		bc, head = cFocus, fg(cKey).r("●")+" "+fg(cKey).bold().r(strconv.Itoa(n))+" "
+	}
+	return boxc(r, bc, head+fg(cFg).bold().r(title), hint, foot, body)
+}
+
+// boxc is a box that takes a border color and an already-painted title.
+func boxc(r Rect, bc, title, hint, foot string, body []string) []string {
+	if r.W < 4 || r.H < 2 {
+		return blank(r.W, r.H)
+	}
+	b := fg(bc)
+	edge := func(l, rgt, left, right string) string {
+		in := r.W - 2
+		left = ansi.Truncate(left, max(in-3, 0), "…") // "─ " and " " are attached before and after
+		if left != "" {
+			left = b.r("─ ") + left + " "
+		}
+		lw := ansi.StringWidth(left)
+		if right != "" && lw+ansi.StringWidth(right)+3 <= in {
+			right = " " + right + b.r(" ─")
+		} else {
+			right = ""
+		}
+		fill := in - lw - ansi.StringWidth(right)
+		return b.r(l) + left + b.r(strings.Repeat("─", max(fill, 0))) + right + b.r(rgt)
+	}
+	out := make([]string, 0, r.H)
+	out = append(out, edge("╭", "╮", title, hint))
+	for i := 0; i < r.H-2; i++ {
+		s := ""
+		if i < len(body) {
+			s = body[i]
+		}
+		out = append(out, b.r("│")+fit(s, r.W-2)+b.r("│"))
+	}
+	return append(out, edge("╰", "╯", foot, ""))
+}
+
+// overlay overlays top at (x,y) of base. Line width stays the same.
+func overlay(base, top []string, x, y int) []string {
+	out := append([]string(nil), base...)
+	for i, t := range top {
+		row := y + i
+		if row < 0 || row >= len(out) {
+			continue
+		}
+		line := out[row]
+		bw := ansi.StringWidth(line)
+		if x >= bw {
+			continue
+		}
+		t = ansi.Truncate(t, bw-max(x, 0), "")
+		tw := ansi.StringWidth(t)
+		left := ansi.Truncate(line, max(x, 0), "")
+		left += strings.Repeat(" ", max(x-ansi.StringWidth(left), 0))
+		// a wide character straddling the edge is left by TruncateLeft, so cut one more column to erase it
+		right := ansi.TruncateLeft(line, x+tw, "")
+		for k := x + tw + 1; ansi.StringWidth(right) > bw-ansi.StringWidth(left)-tw && k <= bw; k++ {
+			right = ansi.TruncateLeft(line, k, "")
+		}
+		gap := bw - ansi.StringWidth(left) - tw - ansi.StringWidth(right)
+		out[row] = left + reset + t + reset + strings.Repeat(" ", max(gap, 0)) + right
+	}
+	return out
+}
+
+func home(p string) string {
+	if h, err := os.UserHomeDir(); err == nil && h != "" {
+		if rest, ok := strings.CutPrefix(p, h); ok && (rest == "" || rest[0] == '/') {
+			return "~" + rest
+		}
+	}
+	return p
+}
+
+func ago(now, t time.Time) string {
+	if t.IsZero() {
+		return "never"
+	}
+	d := now.Sub(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+}
+
+// keyHints is the order of the key-hint line. When width runs short, entries are dropped from the end.
+var keyHints = []struct{ k, label string }{
+	{":", "commands"}, {"", "↑↓←→ 1–5 move"}, {"enter", "files"}, {"space", "checkout"}, {"t", "new tab"}, {"[ ]", "switch tab"}, {"x", "close tab"}, {"?", "all keys"}, {"f", "fetch"},
+	{"p", "pull"}, {"P", "push"}, {"b", "new branch"}, {"w", "worktree"}, {"B", "change base"}, {"y", "copy path"}, {"q", "quit"},
+}
+
+func (m *Model) renderKeys(y, w int) string {
+	var b strings.Builder
+	x := 0
+	for i, h := range keyHints {
+		var s string
+		switch {
+		case h.k == ":":
+			s = sty{bg: cBg2}.r(" " + fg(cKey).bold().on(cBg2).r(":") + sty{bg: cBg2}.r(" commands ") + fg(cMut).on(cBg2).r("(ctrl+p)") + sty{bg: cBg2}.r(" "))
+		case h.k == "":
+			s = fg(cMut).r(h.label)
+		default:
+			s = fg(cKey).bold().r(h.k) + fg(cMut).r(" "+h.label)
+		}
+		sw := ansi.StringWidth(s)
+		sep := 0
+		if i > 0 {
+			sep = 2
+		}
+		if x+sep+sw > w {
+			break
+		}
+		b.WriteString(strings.Repeat(" ", sep))
+		x += sep
+		if h.k != "" {
+			k := h.k
+			switch k {
+			case ":":
+				k = "ctrl+p"
+			case "[ ]":
+				k = "]"
+			}
+			m.hit(Rect{x, y, sw, 1}, func(m *Model) tea.Cmd { return m.press(k) })
+		}
+		b.WriteString(s)
+		x += sw
+	}
+	return fit(b.String(), w)
+}
+
+var toastTitle = map[ToastKind]struct{ t, c, ic string }{
+	ToastOK: {"Done", cWt, "✓"}, ToastTip: {"Note", cKey, "›"}, ToastErr: {"Error", cErr, "✗"},
+}
+
+// renderToast overlays the toast box at the bottom right.
+func (m *Model) renderToast(screen []string) []string {
+	if m.t == nil {
+		return screen
+	}
+	tt := toastTitle[m.t.kind]
+	maxW := max(m.w-4, 10)
+	var body []string
+	wd := ansi.StringWidth("close") + 12
+	var lines []string
+	for _, l := range m.t.lines {
+		lines = append(lines, strings.Split(ansi.Wrap(l, maxW-6, ""), "\n")...)
+	}
+	for i, l := range lines {
+		p := "  "
+		if i == 0 {
+			p = fg(tt.c).bold().r(tt.ic) + " "
+		}
+		body = append(body, p+l)
+		wd = max(wd, ansi.StringWidth(l)+4)
+	}
+	wd = min(wd+2, maxW)
+	r := Rect{m.w - wd - 2, m.h - 3 - (len(body) + 2), wd, len(body) + 2}
+	r.Y = max(r.Y, 1)
+	m.hit(r, func(m *Model) tea.Cmd { m.t = nil; return nil })
+	return overlay(screen, boxc(r, tt.c, fg(tt.c).bold().r(tt.t), fg(cMut).r("close"), "", body), r.X, r.Y)
+}

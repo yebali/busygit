@@ -1,0 +1,111 @@
+package ui
+
+import (
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func TestViewShowsStatusLine(t *testing.T) {
+	out := drive(t, fakeWith(fakeData(), 160, 50))
+	for _, s := range []string{"✓ develop", "busygit", "shop-api", "all keys", "fetch 12m ago"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("missing %q", s)
+		}
+	}
+	lines := strings.Split(out, "\n")
+	if len(lines) != 50 {
+		t.Fatalf("lines=%d", len(lines))
+	}
+	for i, l := range lines {
+		if w := ansi.StringWidth(l); w != 160 {
+			t.Fatalf("line %d width %d: %q", i, w, l)
+		}
+	}
+}
+
+func TestViewTooSmall(t *testing.T) {
+	out := drive(t, fakeWith(fakeData(), 30, 10))
+	if !strings.Contains(out, "Make the window a bit bigger") {
+		t.Fatalf("%s", out)
+	}
+}
+
+func TestAssignColorsStable(t *testing.T) {
+	c := AssignColors([]string{"develop", "a", "b"}, nil)
+	if c["develop"] != "#6CA8FF" || c["a"] != BPAL[0] || c["b"] != BPAL[1] {
+		t.Fatalf("%v", c)
+	}
+	c2 := AssignColors([]string{"b", "c", "a"}, c)
+	if c2["a"] != BPAL[0] || c2["b"] != BPAL[1] || c2["c"] != BPAL[2] {
+		t.Fatalf("%v", c2)
+	}
+}
+
+func TestOverlayKeepsWidth(t *testing.T) {
+	base := []string{"가나다라마바사아자차", fg(cKey).r("한글") + "abcdef" + fg(cWt).r("한글한글"), "abcdefghijklmnopqrst"}
+	top := []string{"XYZ", "가나"}
+	for _, x := range []int{0, 1, 3, 17} {
+		out := overlay(base, top, x, 1)
+		for i, l := range out {
+			if ansi.StringWidth(l) != ansi.StringWidth(base[i]) {
+				t.Fatalf("x=%d line %d %q width %d", x, i, ansi.Strip(l), ansi.StringWidth(l))
+			}
+		}
+		if x+3 <= ansi.StringWidth(base[1]) && !strings.Contains(ansi.Strip(out[1]), "XYZ") {
+			t.Fatalf("x=%d %q", x, ansi.Strip(out[1]))
+		}
+	}
+}
+
+func TestToastErrStaysUntilKey(t *testing.T) {
+	m := fakeWith(fakeData(), 160, 50)
+	m.toast(ToastErr, "fatal: unable to access 'origin'")
+	out := drive(t, m)
+	if !strings.Contains(out, "Error") || !strings.Contains(out, "unable to access") {
+		t.Fatalf("toast missing:\n%s", out)
+	}
+	out = drive(t, m, toastExpire{id: m.t.id})
+	if !strings.Contains(out, "unable to access") {
+		t.Fatal("error toast should stay after timer")
+	}
+	out = drive(t, m, key("esc"))
+	if strings.Contains(out, "unable to access") {
+		t.Fatal("esc should close the error toast")
+	}
+	m.toast(ToastOK, "가져왔어요")
+	if out := drive(t, m, toastExpire{id: m.t.id}); strings.Contains(out, "가져왔어요") {
+		t.Fatal("ok toast should close on its timer")
+	}
+}
+
+// Even with the window resized back and forth, the screen is drawn at exactly the window size and what was being viewed stays inside the panes.
+func TestViewSurvivesWindowResize(t *testing.T) {
+	for _, img := range []bool{false, true} {
+		m := cartModel(t, false)
+		m.img = img
+		drive(t, m, key("enter"), key("left"), key("right"), key("down"), key("down"), key("down"), key("down")) // visit the Files pane and move the Commits cursor down
+		for _, h := range []int{50, 12, 30, 13, 24, 60} {
+			for _, w := range []int{160, 40, 79, 80, 81, 100, 200, 120} {
+				out := drive(t, m, tea.WindowSizeMsg{Width: w, Height: h})
+				lines := strings.Split(m.View().Content, "\n")
+				if len(lines) != h {
+					t.Fatalf("%dx%d img=%v: %d lines", w, h, img, len(lines))
+				}
+				for i, l := range lines {
+					if lw := ansi.StringWidth(l); lw != w {
+						t.Fatalf("%dx%d img=%v: line %d width %d: %q", w, h, img, i, lw, ansi.Strip(l))
+					}
+				}
+				if at := m.rowOf(m.gCursor) - m.gTop; at < 0 || at >= m.graphH() {
+					t.Fatalf("%dx%d img=%v: cursor row out of the pane (%d of %d)", w, h, img, at, m.graphH())
+				}
+				if !strings.Contains(out, "Commits") || !strings.Contains(out, "Branches") {
+					t.Fatalf("%dx%d img=%v: panes missing:\n%s", w, h, img, out)
+				}
+			}
+		}
+	}
+}

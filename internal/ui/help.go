@@ -1,0 +1,116 @@
+package ui
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// helpKeys is all keys and the legend (symbols of the Commits and Uncommitted panes).
+var helpKeys = [][2]string{
+	{"↑↓", "Move"}, {"←→  tab", "Switch pane · → steps into Branches → Commits → Files → Diff, ← steps back out"},
+	{"1–5", "Jump to a pane · 1 Folder  2 Branches  3 Commits  4 Files  5 Diff (the number in each pane title)"},
+	{"enter", "Show the selected branch's uncommitted changes · the selected commit's files"}, {"/", "Search branches (↑↓ prev·next)"}, {":  ctrl+p", "Commands"},
+	{"f", "Fetch · only refreshes where origin is"}, {"p", "Pull · fast-forward only, suggests r if diverged"},
+	{"P", "Push · -u the first time, asks for --force-with-lease if diverged"},
+	{"b", "New branch · creates just the branch"}, {"B", "Change base"},
+	{"r", "Rebase · moves the current branch (✓) onto the selected one. On the current branch, onto the latest base. Updates the saved base if it changes"},
+	{"m", "Merge · merges the selected branch into the current one (✓). Pick merge commit, fast-forward, squash or cherry-pick"},
+	{"d", "Delete · choose how far"},
+	{"space", "Check out · a branch with its own worktree takes you to that worktree"},
+	{"w", "New worktree · on a new branch, or for this branch"}, {"y", "Copy the worktree path"},
+	{"t", "New tab · open another project from recent, same folder or worktrees, or type a path starting with ~/"}, {"[  ]", "Previous · next tab"}, {"x", "Close tab"},
+	{"Folder", "↑ at the top of Branches · enter opens a project in a new tab"},
+	{"=", "Reset pane sizes · drag the borders between panes to resize"}, {"?", "All keys"}, {"esc", "Cancel · back"}, {"q", "Quit"},
+	{"Legend", "✓ current branch  ▣ worktree  ● commit  ◉ merge  ◌ uncommitted changes  ±3 uncommitted files  ▶ tip of the selected branch"},
+	{"", "origin after a name: origin has the same commit  origin/name where origin is  ↑ to push  ↓ to pull (before the hash)  ∅ no remote  ✗ remote gone"},
+	{"", "dim chip merged  gray deleted branch  M modified  A added  D deleted  R renamed  staged = added for the next commit"},
+}
+
+type help struct {
+	q string
+	i int
+}
+
+func (h *help) rows() [][2]string {
+	q := strings.ToLower(strings.TrimSpace(h.q))
+	if q == "" {
+		return helpKeys
+	}
+	var out [][2]string
+	for _, r := range helpKeys {
+		if strings.Contains(strings.ToLower(r[0]), q) || strings.Contains(strings.ToLower(r[1]), q) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func (h *help) run(m *Model, i int) tea.Cmd {
+	rs := h.rows()
+	if i < 0 || i >= len(rs) {
+		return nil
+	}
+	k := rs[i][0]
+	m.closeModal()
+	switch {
+	case strings.HasPrefix(k, ":"):
+		return m.openPalette()
+	case k == "↑↓" || k == "←→  tab" || k == "1–5" || k == "esc" || k == "Legend" || k == "":
+		return nil
+	case k == "[  ]":
+		k = "]"
+	case k == "Folder":
+		k = "t"
+	}
+	return m.press(k)
+}
+
+func (h *help) key(m *Model, k string) tea.Cmd {
+	n := len(h.rows())
+	switch k {
+	case "esc":
+		m.closeModal()
+	case "enter":
+		return h.run(m, h.i)
+	case "up":
+		h.i = max(h.i-1, 0)
+	case "down":
+		h.i = min(h.i+1, max(n-1, 0))
+	default:
+		if q, ok := editText(h.q, k); ok {
+			h.q, h.i = q, 0
+		}
+	}
+	return nil
+}
+
+func (h *help) paste(_ *Model, s string) { h.q += s; h.i = 0 }
+
+func (h *help) view(m *Model) []string {
+	w := min(96, m.w-4)
+	in := w - 2
+	var body []string
+	if h.q != "" {
+		body = append(body, " "+fg(cKey).bold().r("/")+" "+h.q+fg(cKey).r("▏"), "")
+	}
+	rs := h.rows()
+	rows := max(m.h-10, 3)
+	top := max(min(h.i-rows/2, len(rs)-rows), 0)
+	for j := top; j < len(rs) && j < top+rows; j++ {
+		line := fit(" "+fg(cKey).bold().r(fit(rs[j][0], 10))+" "+fg(cFg).r(rs[j][1]), in)
+		if j == h.i {
+			line = paint(fg(cKey).r("▌")+ansi.Cut(line, 1, in), cSel)
+		}
+		body = append(body, line)
+		jj := j
+		m.hit(Rect{1, len(body), in, 1}, func(m *Model) tea.Cmd { return h.run(m, jj) })
+	}
+	if len(rs) == 0 {
+		body = append(body, " "+fg(cMut).r("No key matches '"+strings.TrimSpace(h.q)+"'"))
+	}
+	body = append(body, "", " "+fg(cMut).r("Keys work with a Korean input source too. Can't remember a key? Press : to find it by name"))
+	title := fg(cFg).bold().r("All keys") + "  " + fg(cKey).bold().r("enter") + fg(cMut).r(" run")
+	return boxc(Rect{0, 0, w, len(body) + 2}, cFocus, title, fg(cKey).bold().r("esc")+fg(cMut).r(" close"), "", body)
+}

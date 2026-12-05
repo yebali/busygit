@@ -1,0 +1,56 @@
+package ui
+
+import (
+	"slices"
+	"testing"
+)
+
+func actionKeys(as []Action) []string {
+	var out []string
+	for _, a := range as {
+		out = append(out, a.Key)
+	}
+	return out
+}
+
+func TestActionsOrder(t *testing.T) {
+	d := fakeData()
+	m := fakeWith(d, 160, 50)
+	got := actionKeys(m.Actions(d.Snap.Get("feature/cart")))
+	if want := []string{"space", "r", "m", "b", "w", "d", "P", "B", "y"}; !slices.Equal(got, want) {
+		t.Fatalf("cart %v", got)
+	}
+	got = actionKeys(m.Actions(d.Snap.Get("bugfix/stock-count")))
+	if want := []string{"space", "p", "r", "m", "b", "w", "d", "P", "B"}; !slices.Equal(got, want) {
+		t.Fatalf("stock %v", got)
+	}
+}
+
+func TestWhyRebaseAndDelete(t *testing.T) {
+	d := fakeData()
+	d.Snap.Here = "feature/cart"
+	m := fakeWith(d, 160, 50)
+	cart := d.Snap.Get("feature/cart")
+	if got := m.Why("r", cart); got != "3 uncommitted files · commit first" {
+		t.Fatalf("r dirty: %q", got)
+	}
+	cart.WT.Dirty = 0
+	if got := m.Why("r", d.Snap.Get("feature/signup")); got != "Already merged" {
+		t.Fatalf("r merged: %q", got)
+	}
+	if got := m.Why("r", d.Snap.Get("feature/old-report")); got != "" {
+		t.Fatalf("r ok: %q", got)
+	}
+	if got := m.Why("d", d.Snap.Get("develop")); got != "Root branch" {
+		t.Fatalf("d root: %q", got)
+	}
+	if got := m.Why("P", d.Snap.Get("bugfix/stock-count")); got != "origin is ahead. Pull with p" {
+		t.Fatalf("P: %q", got)
+	}
+	if got := m.Why("m", d.Snap.Get("feature/signup")); got != "Already in ✓" {
+		t.Fatalf("m signup into cart: %q", got)
+	}
+	if got := m.Why("m", d.Snap.Get("feature/old-report")); got != "" {
+		t.Fatalf("m old-report into cart: %q", got)
+	}
+}
