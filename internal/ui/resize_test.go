@@ -10,7 +10,7 @@ import (
 	"github.com/yebali/busygit/internal/state"
 )
 
-// Pane sizes change only by dragging a border. [ ] { } do not change pane size ([ ] move tabs).
+// Pane sizes change only by dragging a border. [ ] { } do not change pane size ({ } move tabs, [ ] switch to tags).
 func TestResizeKeysDoNothing(t *testing.T) {
 	m := cartModel(t, false)
 	drive(t, m)

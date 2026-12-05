@@ -29,7 +29,7 @@ func editText(s, k string) (string, bool) {
 	return s, false
 }
 
-// searchHits is the branches in tree order whose name contains the search term.
+// searchHits is the rows (ids) in tree order whose branch or tag name contains the search term.
 func (m *Model) searchHits() []string {
 	if m.search == nil || strings.TrimSpace(m.search.q) == "" {
 		return nil
@@ -37,8 +37,11 @@ func (m *Model) searchHits() []string {
 	q := strings.ToLower(strings.TrimSpace(m.search.q))
 	var out []string
 	for _, r := range m.treeRows() {
-		if r.B != nil && strings.Contains(strings.ToLower(r.B.Name), q) {
-			out = append(out, r.B.Name)
+		if r.B == nil && r.T == nil {
+			continue
+		}
+		if strings.Contains(strings.ToLower(strings.TrimPrefix(r.id(), tagPrefix)), q) {
+			out = append(out, r.id())
 		}
 	}
 	return out
@@ -121,7 +124,11 @@ func (m *Model) searchLine(w int) string {
 	case strings.TrimSpace(q) == "":
 		right = fg(cMut).r("enter close  esc clear")
 	case len(hs) == 0:
-		right = fg(cErr).r(fmt.Sprintf("No branch matches '%s'", strings.TrimSpace(q))) + fg(cMut).r("  esc clear")
+		noun := "branch"
+		if m.tagView {
+			noun = "tag"
+		}
+		right = fg(cErr).r(fmt.Sprintf("No %s matches '%s'", noun, strings.TrimSpace(q))) + fg(cMut).r("  esc clear")
 	default:
 		at := "–"
 		for i, h := range hs {

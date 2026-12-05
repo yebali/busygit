@@ -11,7 +11,7 @@ import (
 var helpKeys = [][2]string{
 	{"↑↓", "Move"}, {"←→  tab", "Switch pane · → steps into Branches → Commits → Files → Diff, ← steps back out"},
 	{"1–5", "Jump to a pane · 1 Folder  2 Branches  3 Commits  4 Files  5 Diff (the number in each pane title)"},
-	{"enter", "Show the selected branch's uncommitted changes · the selected commit's files · on 'origin only', fold or open the group"}, {"/", "Search branches (↑↓ prev·next)"}, {":  ctrl+p", "Commands"},
+	{"enter", "Show the selected branch's uncommitted changes · the selected commit's files · on 'origin only', fold or open the group"}, {"/", "Search branches, or tags in the tags view (↑↓ prev·next)"}, {"[  ]", "Branches pane: switch between branches and tags (◆ newest first)"}, {":  ctrl+p", "Commands"},
 	{"f", "Fetch · only refreshes where origin is"}, {"p", "Pull · fast-forward only, suggests r if diverged"},
 	{"P", "Push · -u the first time, asks for --force-with-lease if diverged"},
 	{"b", "New branch · creates just the branch"}, {"B", "Change base"},
@@ -20,10 +20,10 @@ var helpKeys = [][2]string{
 	{"d", "Delete · choose how far"},
 	{"space", "Check out · a branch with its own worktree takes you to that worktree · a branch only on origin (○): here or in a new worktree"},
 	{"w", "New worktree · on a new branch, or for this branch"}, {"y", "Copy the worktree path"},
-	{"t", "New tab · open another project from recent, same folder or worktrees, or type a path starting with ~/"}, {"[  ]", "Previous · next tab"}, {"x", "Close tab"},
+	{"t", "New tab · open another project from recent, same folder or worktrees, or type a path starting with ~/"}, {"{  }", "Previous · next tab · drag a tab to move it"}, {"x", "Close tab"},
 	{"Folder", "↑ at the top of Branches · enter opens a project in a new tab"},
 	{"=", "Reset pane sizes · drag the borders between panes to resize"}, {"?", "All keys"}, {"esc", "Cancel · back"}, {"q", "Quit"},
-	{"Legend", "✓ current branch  ▣ worktree  ● commit  ◉ merge  ◌ uncommitted changes  ±3 uncommitted files  ▶ tip of the selected branch  ○ only on origin"},
+	{"Legend", "✓ current branch  ▣ worktree  ● commit  ◉ merge  ◌ uncommitted changes  ±3 uncommitted files  ▶ tip of the selected branch  ○ only on origin  ◆ tag"},
 	{"", "origin after a name: origin has the same commit  origin/name where origin is  ↑ to push  ↓ to pull (before the hash)  ∅ no remote  ✗ remote gone"},
 	{"", "dim chip merged  gray deleted branch  M modified  A added  D deleted  R renamed  staged = added for the next commit"},
 }
@@ -61,6 +61,8 @@ func (h *help) run(m *Model, i int) tea.Cmd {
 		return nil
 	case k == "[  ]":
 		k = "]"
+	case k == "{  }":
+		k = "}"
 	case k == "Folder":
 		k = "t"
 	}

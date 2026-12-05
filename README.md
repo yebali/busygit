@@ -35,8 +35,8 @@ busygit puts those answers side by side:
 - 📂 **Changes view** — uncommitted files of the selected branch's worktree, or the files of the selected commit, as a tree with a diff that shows old and new line numbers.
 - ⚡ **Everyday operations** — check out (jumps into the branch's worktree if it has one), rebase, merge (merge commit, fast-forward, squash or cherry-pick), pull (fast-forward only), push (asks before `--force-with-lease`), fetch, new branch, new worktree, change base, delete with a chosen scope.
 - 🧭 **Command palette** (`ctrl+p`) with fuzzy search. Commands that can't run right now stay visible and tell you why.
-- 🗂️ **Tabs** — one per project, reopened the next time you start.
-- 🖱️ **Mouse support** — click rows and labels, drag pane borders to resize.
+- 🗂️ **Tabs** — one per project, reopened the next time you start; drag a tab to reorder.
+- 🖱️ **Mouse support** — click rows and labels, drag pane borders to resize and tabs to reorder.
 - ⌨️ **Input-method friendly** — on macOS the keyboard is switched to English while busygit runs and restored on exit; keys also work when a Korean source is active.
 
 ## Requirements
@@ -81,7 +81,7 @@ The screen has five panes. Jump to any of them with its number, or walk through 
 | Pane | What it shows |
 |---|---|
 | **1 Folder** | The project in this tab. `enter` opens another project in a new tab. |
-| **2 Branches** | Every branch, its origin state, uncommitted file count and distance from its base. |
+| **2 Branches** | Every branch, its origin state, uncommitted file count and distance from its base; branches only on origin in their own group. `[` `]` switches to the tags, newest first. |
 | **3 Commits** | The graph of all branches. Branch labels are clickable; `↑`/`↓` mark commits to push/pull. |
 | **4 Uncommitted / Changes** | The selected branch's uncommitted files, or the selected commit's files. |
 | **5 Diff** | The selected file. |
@@ -99,9 +99,10 @@ The screen has five panes. Jump to any of them with its number, or walk through 
 | `b` · `w` · `B` | New branch · New worktree · Change base |
 | `d` | Delete — choose how far (worktree, local branch, remote branch) |
 | `y` | Copy the worktree path |
-| `/` | Search branches |
+| `/` | Search branches (or tags) |
+| `[` `]` | Switch the Branches pane between branches and tags |
 | `:` or `ctrl+p` | Command palette |
-| `t` · `[` `]` · `x` | New tab · Previous / next tab · Close tab |
+| `t` · `{` `}` · `x` | New tab · Previous / next tab · Close tab |
 | `=` | Reset pane sizes |
 | `?` | All keys and the legend |
 | `q` | Quit |

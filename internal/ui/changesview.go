@@ -64,11 +64,14 @@ func (m *Model) chgSrc() (chgSource, string, string) {
 		b = m.selected()
 	}
 	if b == nil {
-		if o := m.originSel(); o != nil {
-			return chgSource{Key: o.Tip, Hash: o.Tip, Dir: m.d.Snap.Top}, "Changes · " + short(o.Tip) + " · origin/" + o.Name, ""
+		if h, l := m.selRef(); h != "" {
+			return chgSource{Key: h, Hash: h, Dir: m.d.Snap.Top}, "Changes · " + short(h) + " · " + l, ""
 		}
 		if m.sel == originGroup {
 			return chgSource{}, "Changes", "enter folds or opens the origin only group"
+		}
+		if m.tagView {
+			return chgSource{}, "Changes", "No tag selected"
 		}
 		return chgSource{}, "Changes", "No branch selected"
 	}
@@ -229,14 +232,12 @@ func (m *Model) applyDiff(msg diffMsg) tea.Cmd {
 // toGraph goes to the commit graph. If a branch was being viewed, the cursor goes on that branch's ◌ row (or its tip row if there is none).
 func (m *Model) toGraph() tea.Cmd {
 	m.focus = FocusGraph
-	b := m.selected()
-	if b == nil {
-		b = m.originSel()
+	h, _ := m.selRef()
+	if b := m.selected(); b != nil {
+		h = m.wipOf(b)
 	}
-	if b != nil && m.srcBranch {
-		if h := m.wipOf(b); m.commit(h) != nil {
-			m.gCursor = h
-		}
+	if m.srcBranch && m.commit(h) != nil {
+		m.gCursor = h
 	}
 	if m.commit(m.gCursor) == nil && len(m.d.Log) > 0 {
 		m.gCursor = m.d.Log[0].Hash

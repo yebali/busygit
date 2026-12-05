@@ -145,8 +145,14 @@ func commandList() []Cmd {
 		{Key: "y", Label: label("Copy path"), En: "copy path", Aliases: []string{"cp", "복사"}, Why: whyKey("y"), Run: pressKey("y")},
 		{Key: "d", Label: label("Delete"), En: "delete", Aliases: []string{"del", "삭제", "브랜치 지우기"}, Why: whyKey("d"), Run: pressKey("d")},
 		{Key: "t", Any: true, Label: label("Open another project in a new tab"), En: "new tab · open project", Aliases: []string{"탭", "새 탭", "프로젝트", "열기", "폴더", "cd"}, Why: noWhy, Run: pressKey("t")},
-		{Key: "]", Any: true, Label: label("Next tab"), En: "tab next", Aliases: []string{"탭", "옮기기"}, Why: noWhy, Run: pressKey("]")},
-		{Key: "[", Any: true, Label: label("Previous tab"), En: "tab previous", Aliases: []string{"탭", "옮기기"}, Why: noWhy, Run: pressKey("[")},
+		{Key: "}", Any: true, Label: label("Next tab"), En: "tab next", Aliases: []string{"탭", "옮기기"}, Why: noWhy, Run: pressKey("}")},
+		{Key: "{", Any: true, Label: label("Previous tab"), En: "tab previous", Aliases: []string{"탭", "옮기기"}, Why: noWhy, Run: pressKey("{")},
+		{Key: "]", Any: true, Label: func(m *Model, _ *git.Branch) string {
+			if m.tagView {
+				return "Show branches"
+			}
+			return "Show tags"
+		}, En: "tags branches switch view", Aliases: []string{"태그", "브랜치", "tag"}, Why: noWhy, Run: pressKey("]")},
 		{Key: "x", Any: true, Label: label("Close tab"), En: "tab close", Aliases: []string{"탭", "닫기"}, Why: noWhy, Run: pressKey("x")},
 		{Key: "/", Any: true, Label: label("Search branches"), En: "search", Aliases: []string{"찾기", "거르기", "filter"}, Why: noWhy, Run: pressKey("/")},
 		{Key: "=", Any: true, Label: label("Reset pane sizes"), En: "reset layout", Aliases: []string{"칸", "크기", "기본", "layout"}, Why: noWhy, Run: pressKey("=")},

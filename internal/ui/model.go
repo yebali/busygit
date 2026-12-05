@@ -76,12 +76,15 @@ type tabState struct {
 	d                *Data
 	logr             *git.LogReader
 	focus            Focus
-	sel              string         // selected branch name
-	srcBranch        bool           // the changes pane shows the selected branch's uncommitted changes (otherwise the cursor commit's changes)
-	tTop             int            // top line of the tree
-	tFollow          bool           // on the next draw the tree follows the selected line
-	originFold       bool           // the "origin only" group is folded into its title row
-	idx              map[string]int // hash → Log index
+	sel              string                // selected branch name, or tagPrefix + tag name
+	tagView          bool                  // the Branches pane lists tags
+	otherSel         string                // the selection the other view ([ ]) comes back to
+	srcBranch        bool                  // the changes pane shows the selected branch's uncommitted changes (otherwise the cursor commit's changes)
+	tTop             int                   // top line of the tree
+	tFollow          bool                  // on the next draw the tree follows the selected line
+	originFold       bool                  // the "origin only" group is folded into its title row
+	idx              map[string]int        // hash → Log index
+	tagIdx           map[string][]*git.Tag // hash → tags (tagsAt)
 	reach            map[string]map[string]bool
 	lay              *graph.Layout
 	marks            map[string]byte  // hash → commits to push/pull (oriMarks)
@@ -132,7 +135,9 @@ type Model struct {
 	rzHover, rzDrag, rzShow rzOn   // border hover, drag, blocked-reason display
 	rzWhy                   string // blocked reason to show on the border
 	rzSeq                   int
-	rzStart                 [3]int // drag start x, y, value
+	rzStart                 [3]int    // drag start x, y, value
+	tabDrag                 *tabState // the tab being dragged along the tab line
+	tabSpans                []Rect    // where each tab was drawn on the tab line (zero if hidden); nil until a moved tab is drawn again
 	saveWarned              bool
 	mod                     modal        // open dialog
 	search                  *searchState // open search line
@@ -248,7 +253,7 @@ func (m *Model) relayout() {
 		}
 	}
 	gh := m.graphH()
-	m.p = Compute(m.w, m.h, m.sizes, Hint{TreeRows: len(m.treeRows()), TreeFit: m.treeFit(), HasFiles: has})
+	m.p = Compute(m.w, m.h, m.sizes, Hint{TreeRows: len(m.branchRows()), TreeFit: m.treeFit(), HasFiles: has})
 	if m.focus == FocusWD && m.p.WD.H == 0 { // the window got short and the Folder pane was dropped
 		m.focus = FocusTree
 	}
@@ -262,6 +267,12 @@ func (m *Model) relayout() {
 }
 
 func (m *Model) defaultSel() string {
+	if m.tagView {
+		if len(m.d.Snap.Tags) == 0 {
+			return ""
+		}
+		return tagID(m.d.Snap.Tags[0].Name)
+	}
 	if m.d.Snap.Here != "" && m.d.Snap.Get(m.d.Snap.Here) != nil {
 		return m.d.Snap.Here
 	}
@@ -293,7 +304,7 @@ func (m *Model) commit(h string) *git.Commit {
 }
 
 // logChanged clears computed values when history or state changes.
-func (m *Model) logChanged() { m.idx, m.reach, m.lay, m.marks = nil, nil, nil, nil }
+func (m *Model) logChanged() { m.idx, m.tagIdx, m.reach, m.lay, m.marks = nil, nil, nil, nil, nil }
 
 func (m *Model) Init() tea.Cmd {
 	cmds := []tea.Cmd{m.after(pollEvery, pollTick{})}
@@ -358,6 +369,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		return m.press(k)
 	case tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg, rzHide:
+		if cmd, ok := m.mouseTab(msg); ok {
+			return cmd
+		}
 		if cmd, ok := m.mouseRz(msg); ok {
 			return cmd
 		}
@@ -474,7 +488,11 @@ func (m *Model) press(k string) tea.Cmd {
 		return m.resetSizes()
 	case "t":
 		return m.openPicker()
-	case "[", "]":
+	case "[", "]": // only two views, so both keys flip between them
+		m.focus = FocusTree
+		m.switchView()
+		return nil
+	case "{", "}":
 		return m.stepTab(k)
 	case "x":
 		return m.closeTab()

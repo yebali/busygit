@@ -12,8 +12,10 @@ import (
 
 // TreeRow is one row of the Branches pane. If Ghost is set, it is the create dialog's new-branch slot (B is nil).
 // Group is the "origin only" title row (B is nil); below it come the branches that exist only on origin (B.OriginOnly).
+// In the tags view every row is a tag (T).
 type TreeRow struct {
 	B     *git.Branch
+	T     *git.Tag
 	Ghost bool
 	Group bool
 }
@@ -26,6 +28,8 @@ func (r TreeRow) id() string {
 	switch {
 	case r.Group:
 		return originGroup
+	case r.T != nil:
+		return tagID(r.T.Name)
 	case r.B != nil:
 		return r.B.Name
 	}
@@ -35,8 +39,20 @@ func (r TreeRow) id() string {
 // treeRows is the list of local branches ordered by a single rule (git.Ordered), then the "origin only" group ordered the same way.
 // While the create dialog is open, the new-branch slot is placed right below base.
 func (m *Model) treeRows() []TreeRow {
-	_, gb := m.ghostOf()
+	if !m.tagView {
+		return m.branchRows()
+	}
+	out := make([]TreeRow, 0, len(m.d.Snap.Tags))
+	for _, t := range m.d.Snap.Tags {
+		out = append(out, TreeRow{T: t})
+	}
+	return out
+}
+
+// branchRows is the branches view of the pane. The pane is sized by it in both views, so switching to tags keeps the layout.
+func (m *Model) branchRows() []TreeRow {
 	var out []TreeRow
+	_, gb := m.ghostOf()
 	for _, b := range git.Ordered(m.d.Snap.Branches, m.d.Rels) {
 		out = append(out, TreeRow{B: b})
 		if gb == b.Name {
@@ -77,8 +93,11 @@ func (m *Model) treeMove(d int) bool {
 	return false
 }
 
-// choose selects a branch and makes the list follow its row. The Uncommitted pane shows that branch's uncommitted changes.
+// choose selects a branch (or a tag) and makes the list follow its row, switching the pane to the view that lists it. The Uncommitted pane shows that branch's uncommitted changes.
 func (m *Model) choose(name string) {
+	if name != "" && strings.HasPrefix(name, tagPrefix) != m.tagView {
+		m.tagView, m.otherSel = !m.tagView, m.sel
+	}
 	if name != m.sel {
 		m.sel = name
 		m.selChanged = true
@@ -394,12 +413,28 @@ func (m *Model) renderTree(r Rect) []string {
 			m.hit(Rect{r.X + 1, y, w, 1}, func(m *Model) tea.Cmd { m.focus = FocusTree; m.choose(originGroup); m.foldOrigin(); return nil })
 			continue
 		}
-		body = append(body, m.treeLine(rows[j].B, w))
-		name := rows[j].B.Name
-		m.hit(Rect{r.X + 1, y, w, 1}, func(m *Model) tea.Cmd { m.focus = FocusTree; m.choose(name); return nil })
+		if t := rows[j].T; t != nil {
+			body = append(body, m.tagLine(t, w))
+		} else {
+			body = append(body, m.treeLine(rows[j].B, w))
+		}
+		id := rows[j].id()
+		m.hit(Rect{r.X + 1, y, w, 1}, func(m *Model) tea.Cmd { m.focus = FocusTree; m.choose(id); return nil })
 	}
 	foot := fg(cAhead).r("↑") + fg(cMut).r(" to push  ") + fg(cBehind).r("↓") + fg(cMut).r(" to pull · same as in Commits")
-	return box(r, 2, "Branches"+m.titleSpin(), fg(cKey).bold().r("/")+fg(cMut).r(" search"), foot, m.focus == FocusTree, body)
+	if m.tagView {
+		foot = fg(cKey).r("◆") + fg(cMut).r(" tag · newest first · ") + fg(cKey).bold().r("[ ]") + fg(cMut).r(" branches")
+		if len(rows) == 0 && len(body) > len(sline) {
+			body[len(sline)] = fg(cMut).r(" No tags yet")
+		}
+	}
+	title, ox, ow := m.viewTitle()
+	head := 4 // "╭─ " and the pane number ("2 ")
+	if m.focus == FocusTree {
+		head += 2 // "● "
+	}
+	m.hit(Rect{r.X + head + ox, r.Y, ow, 1}, func(m *Model) tea.Cmd { m.focus = FocusTree; m.switchView(); return nil })
+	return boxp(r, 2, title, fg(cKey).bold().r("/")+fg(cMut).r(" search"), foot, m.focus == FocusTree, body)
 }
 
 // count is a number with its English noun: 1 tab, 2 tabs, 3 branches.

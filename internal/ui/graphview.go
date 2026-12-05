@@ -253,6 +253,13 @@ func (m *Model) chips(h string, y, x0 int) string {
 			add(fg(mix(m.color(b.Name), cDim, .6)).r("origin/"+b.Name), b.Name)
 		}
 	}
+	for _, t := range m.tagsAt(h) {
+		s := fg(cKey)
+		if tagID(t.Name) == m.sel {
+			s = s.bold().under()
+		}
+		add(s.r("◆ "+t.Name), tagID(t.Name))
+	}
 	return strings.Join(parts, " ")
 }
 
@@ -275,23 +282,21 @@ func (m *Model) follow() {
 
 func (m *Model) clampG() { m.gTop = max(min(m.gTop, len(m.d.Log)-m.graphH()), 0) }
 
-// centerTip centers the selected branch's tip in the pane; if the origin tip would scroll off the top, it scrolls back down as far as the local tip stays visible.
+// centerTip centers the selected branch's (or tag's) tip in the pane; if the origin tip would scroll off the top, it scrolls back down as far as the local tip stays visible.
 func (m *Model) centerOnTip() {
-	b := m.selected()
-	if b == nil {
-		b = m.originSel()
-	}
-	if b == nil {
-		return
+	tip, _ := m.selRef()
+	var orig string // only a local branch has a separate origin tip
+	if b := m.selected(); b != nil {
+		tip, orig = b.Tip, b.Origin
 	}
 	h := m.graphH()
-	ti := m.rowOf(b.Tip)
+	ti := m.rowOf(tip)
 	if ti < 0 {
 		return
 	}
 	m.gTop = ti - h/2
 	m.clampG()
-	if oi := m.rowOf(b.Origin); oi >= 0 && oi < m.gTop {
+	if oi := m.rowOf(orig); oi >= 0 && oi < m.gTop {
 		up := m.gTop - oi
 		if ti+up+1 < m.gTop+h {
 			m.gTop -= up + 1
@@ -312,7 +317,11 @@ func (m *Model) gMove(d int) {
 func (m *Model) gTo(h string) {
 	m.gCursor = h
 	c := m.commit(h)
-	if c != nil && c.WIP != "" {
+	if m.tagView { // the tags view stays: only a tag on this commit gets selected
+		if ts := m.tagsAt(h); len(ts) > 0 {
+			m.choose(tagID(ts[0].Name))
+		}
+	} else if c != nil && c.WIP != "" {
 		m.choose(c.WIP)
 	} else {
 		var pick *git.Branch

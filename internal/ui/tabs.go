@@ -17,7 +17,7 @@ import (
 	"github.com/yebali/busygit/internal/state"
 )
 
-// Multi-tab: one tab per project. t new tab, [ ] move, x close.
+// Multi-tab: one tab per project. t new tab, { } move, x close, drag a tab to reorder.
 
 // tabMsg is the result of reading a folder opened as a new tab.
 type tabMsg struct {
@@ -71,14 +71,14 @@ func (m *Model) goTab(i int) tea.Cmd {
 	return nil
 }
 
-// stepTab goes to the previous ([) or next (]) tab. At the last tab it wraps around to the first.
+// stepTab goes to the previous ({) or next (}) tab. At the last tab it wraps around to the first.
 func (m *Model) stepTab(k string) tea.Cmd {
 	n := len(m.tabs)
 	if n == 1 {
 		return m.toast(ToastTip, "There's only one tab", "Open another with t")
 	}
 	d := 1
-	if k == "[" {
+	if k == "{" {
 		d = -1
 	}
 	return m.goTab((m.curTab() + d + n) % n)
@@ -164,11 +164,11 @@ func (m *Model) applyTab(msg tabMsg) tea.Cmd {
 	t := &tabState{dir: msg.dir, d: msg.d, logr: msg.logr, sig: msg.sig}
 	m.tabs = append(m.tabs, t)
 	m.saveTabs()
-	hint := "Switch tabs with [ ]"
+	hint := "Switch tabs with { }"
 	if m.busyOp == "" {
 		m.switchTo(len(m.tabs) - 1)
 	} else { // during an operation, do not switch; just leave it open
-		hint = "Switch to it with [ ] when the current task is done"
+		hint = "Switch to it with { } when the current task is done"
 	}
 	m.within(t, func() tea.Cmd { m.initTab(); return nil })
 	return tea.Batch(readMoreIf(msg.logr), m.toast(ToastOK, "Opened "+name+" in a new tab", hint))
@@ -357,6 +357,7 @@ func (m *Model) renderTabs(w int) string {
 		}
 		to++
 	}
+	m.tabSpans = make([]Rect, n)
 	var b strings.Builder
 	b.WriteString(head)
 	x := sw(head)
@@ -366,7 +367,8 @@ func (m *Model) renderTabs(w int) string {
 	}
 	for i := from; i < to; i++ {
 		lw := sw(labs[i])
-		m.hit(Rect{x, 0, lw, 1}, func(m *Model) tea.Cmd { return m.goTab(i) })
+		m.tabSpans[i] = Rect{x, 0, lw, 1}
+		m.hit(m.tabSpans[i], func(m *Model) tea.Cmd { return m.goTab(i) })
 		if i == cur {
 			m.hit(Rect{x + lw - 2, 0, 2, 1}, func(m *Model) tea.Cmd { return m.closeTab() })
 		}
@@ -383,6 +385,54 @@ func (m *Model) renderTabs(w int) string {
 		put(strings.Repeat(" ", w-x-sw(right)-1) + right)
 	}
 	return fit(b.String(), w)
+}
+
+// mouseTab reorders tabs by dragging one along the tab line. The press itself still goes on as a click (it switches to the tab).
+func (m *Model) mouseTab(msg tea.Msg) (tea.Cmd, bool) {
+	switch msg := msg.(type) {
+	case tea.MouseClickMsg:
+		mm := msg.Mouse()
+		for i, r := range m.tabSpans {
+			if mm.Button == tea.MouseLeft && in(r, mm.X, mm.Y) {
+				m.tabDrag = m.tabs[i]
+			}
+		}
+	case tea.MouseMotionMsg:
+		t, mm := m.tabDrag, msg.Mouse()
+		if t == nil || mm.Button != tea.MouseLeft { // a button let go outside the window sends no release
+			m.tabDrag = nil
+			return nil, false
+		}
+		if i := slices.Index(m.tabs, t); i >= 0 && m.tabSpans != nil {
+			if to := m.tabTarget(i, mm.X); to != i {
+				m.tabs = slices.Insert(slices.Delete(m.tabs, i, i+1), to, t)
+				m.tabSpans = nil
+				m.saveTabs() // saved at each move, so a drag never ends without its order kept
+			}
+		}
+		return nil, true
+	case tea.MouseReleaseMsg:
+		if m.tabDrag != nil {
+			m.tabDrag = nil
+			return nil, true
+		}
+	}
+	return nil, false
+}
+
+// tabTarget is where tab i goes when dragged to x: past the middle of a tab on either side, it takes that tab's place.
+// Going by the middle keeps a narrow tab dragged over a wide one from swapping back and forth.
+func (m *Model) tabTarget(i, x int) int {
+	to := i
+	for j, r := range m.tabSpans {
+		if r.W == 0 {
+			continue
+		}
+		if mid := r.X + r.W/2; j > i && x >= mid || j < i && x < mid && to == i {
+			to = j
+		}
+	}
+	return to
 }
 
 // ───────── Folder pane (above the Branches pane) ─────────

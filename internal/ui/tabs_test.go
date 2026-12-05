@@ -57,11 +57,11 @@ func TestTabsOpenSwitchClose(t *testing.T) {
 	if got := state.LoadDirs(recentPath(m.statePath)); !slices.Equal(got, []string{other, r.Dir}) {
 		t.Fatalf("recent %v", got)
 	}
-	drive(t, m, key("["))
+	drive(t, m, key("{"))
 	if m.d.Snap.Dir != r.Dir {
 		t.Fatalf("[ → %s", m.d.Snap.Dir)
 	}
-	drive(t, m, key("]"), key("]")) // wraps around to the first tab from the last
+	drive(t, m, key("}"), key("}")) // wraps around to the first tab from the last
 	if m.d.Snap.Dir != r.Dir {
 		t.Fatalf("] ] → %s", m.d.Snap.Dir)
 	}
@@ -77,7 +77,7 @@ func TestTabsOpenSwitchClose(t *testing.T) {
 	if out = drive(t, m, key("x")); len(m.tabs) != 1 || !strings.Contains(out, "Didn't close the only tab") {
 		t.Fatal("last tab closed")
 	}
-	if out = drive(t, m, key("esc"), key("]")); !strings.Contains(out, "There's only one tab") {
+	if out = drive(t, m, key("esc"), key("}")); !strings.Contains(out, "There's only one tab") {
 		t.Fatal("] with one tab should explain")
 	}
 }
@@ -86,11 +86,11 @@ func TestTabsOpenSwitchClose(t *testing.T) {
 func TestBackgroundLoadGoesToItsTab(t *testing.T) {
 	r, other, m := twoRepos(t)
 	drive(t, m, append(append([]tea.Msg{key("t")}, keys("oth")...), key("enter"))...)
-	drive(t, m, key("["))
+	drive(t, m, key("{"))
 	work := m.tabState
 	r.Commit("c")
 	load := m.reload()
-	drive(t, m, key("]"))
+	drive(t, m, key("}"))
 	drive(t, m, load())
 	if m.d.Snap.Dir != other || work.d.Log[0].Subject != "c" || m.d.Log[0].Subject == "c" {
 		t.Fatalf("dir %s work head %q", m.d.Snap.Dir, work.d.Log[0].Subject)
@@ -387,13 +387,13 @@ func TestNewTabWhileBusyStaysPut(t *testing.T) {
 	drive(t, m, append([]tea.Msg{key("t")}, keys("oth")...)...)
 	m.busyOp = "Fetching" // an operation started while picking
 	out := drive(t, m, key("enter"))
-	if len(m.tabs) != 2 || m.d.Snap.Dir != r.Dir || !strings.Contains(out, "Switch to it with [ ] when the current task is done") {
+	if len(m.tabs) != 2 || m.d.Snap.Dir != r.Dir || !strings.Contains(out, "Switch to it with { } when the current task is done") {
 		t.Fatalf("tabs %d dir %s\n%s", len(m.tabs), m.d.Snap.Dir, out)
 	}
 	if bg := m.tabs[1]; bg.d.Snap.Dir != other || bg.sel != "main" || !bg.srcBranch {
 		t.Fatalf("background tab not set up: %q", bg.sel)
 	}
-	if out = drive(t, m, key("]")); m.d.Snap.Dir != r.Dir || !strings.Contains(out, "Can't switch tabs now · Fetching") {
+	if out = drive(t, m, key("}")); m.d.Snap.Dir != r.Dir || !strings.Contains(out, "Can't switch tabs now · Fetching") {
 		t.Fatal("] while busy should explain")
 	}
 	if drive(t, m, key("x")); len(m.tabs) != 2 {
@@ -420,9 +420,9 @@ func TestTabBarMouse(t *testing.T) {
 		t.Fatalf("click on tab: %s", m.d.Snap.Dir)
 	}
 	keysLine := strings.Split(drive(t, m), "\n")[m.h-1]
-	drive(t, m, tea.MouseClickMsg{X: at(t, keysLine, "[ ]"), Y: m.h - 1, Button: tea.MouseLeft})
+	drive(t, m, tea.MouseClickMsg{X: at(t, keysLine, "{ }"), Y: m.h - 1, Button: tea.MouseLeft})
 	if m.d.Snap.Dir != other {
-		t.Fatalf("click on [ ] hint: %s", m.d.Snap.Dir)
+		t.Fatalf("click on { } hint: %s", m.d.Snap.Dir)
 	}
 	drive(t, m, tea.MouseClickMsg{X: at(t, line(), "×"), Y: 0, Button: tea.MouseLeft})
 	if len(m.tabs) != 1 || m.d.Snap.Dir != r.Dir {
@@ -441,7 +441,7 @@ func TestCdTargetFollowsTab(t *testing.T) {
 	if m.CdTarget() != other || m.View().WindowTitle != other {
 		t.Fatalf("cd %q title %q", m.CdTarget(), m.View().WindowTitle)
 	}
-	drive(t, m, key("["))
+	drive(t, m, key("{"))
 	if m.CdTarget() != "" {
 		t.Fatalf("back on the start tab: cd %q", m.CdTarget())
 	}
@@ -548,7 +548,7 @@ func TestTabsComeBack(t *testing.T) {
 	if dirs := tabDirs(m2); !slices.Equal(dirs, []string{r.Dir, other}) || m2.d.Snap.Dir != other || m2.CdTarget() != "" || len(m2.pending) != 0 {
 		t.Fatalf("tabs %v now %s cd %q pending %v", dirs, m2.d.Snap.Dir, m2.CdTarget(), m2.pending)
 	}
-	drive(t, m2, key("["))
+	drive(t, m2, key("{"))
 	if m2.d.Snap.Dir != r.Dir || m2.d.Log == nil {
 		t.Fatalf("reopened tab not usable: %s", m2.d.Snap.Dir)
 	}
@@ -614,5 +614,39 @@ func TestReopenAndOpenSameFolder(t *testing.T) {
 		if len(m.tabs) != 2 || m.opening != "" || len(m.pending) != 0 {
 			t.Fatalf("restoreFirst %v: tabs %v opening %q", restoreFirst, tabDirs(m), m.opening)
 		}
+	}
+}
+
+// Dragging a tab along the tab line moves it; the order is saved when the button is let go.
+func TestTabDragReorders(t *testing.T) {
+	r, other, m := twoRepos(t)
+	openOther(t, m)
+	line := func() string { return strings.Split(drive(t, m), "\n")[0] }
+	press := func(x int) { drive(t, m, tea.MouseClickMsg{X: x, Y: 0, Button: tea.MouseLeft}) }
+	moveTo := func(x int) { drive(t, m, tea.MouseMotionMsg{X: x, Y: 0, Button: tea.MouseLeft}) }
+	let := func(x int) { drive(t, m, tea.MouseReleaseMsg{X: x, Y: 0, Button: tea.MouseLeft}) }
+
+	// The current tab (other) over the left half of work goes in front of it.
+	press(at(t, line(), "other") + 1)
+	moveTo(at(t, line(), "work") + 1)
+	if want := []string{other, r.Dir}; !slices.Equal(tabDirs(m), want) || m.d.Snap.Dir != other {
+		t.Fatalf("drag left: %v, current %s", tabDirs(m), m.d.Snap.Dir)
+	}
+	let(at(t, line(), "other"))
+	if got := state.LoadDirs(tabsPath(m.statePath)); !slices.Equal(got, []string{other, r.Dir}) {
+		t.Fatalf("saved %v", got)
+	}
+
+	// Pressing work, not the current tab, switches to it; it moves only once dragged past the middle of other.
+	press(at(t, line(), "work") + 1)
+	l := line()
+	moveTo(at(t, l, "other") + 7) // the right half of other
+	if !slices.Equal(tabDirs(m), []string{other, r.Dir}) || m.d.Snap.Dir != r.Dir {
+		t.Fatalf("before the middle: %v, current %s", tabDirs(m), m.d.Snap.Dir)
+	}
+	moveTo(at(t, l, "other"))
+	let(0)
+	if !slices.Equal(tabDirs(m), []string{r.Dir, other}) || !slices.Equal(state.LoadDirs(tabsPath(m.statePath)), []string{r.Dir, other}) {
+		t.Fatalf("drag work back: %v", tabDirs(m))
 	}
 }

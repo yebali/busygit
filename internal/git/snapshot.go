@@ -1,6 +1,7 @@
 package git
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -32,6 +33,12 @@ type Worktree struct {
 	Busy         bool // a rebase or merge is in progress in another tool
 }
 
+// Tag is a tag and the commit it points at (an annotated tag is peeled to its commit).
+type Tag struct {
+	Name, Hash string
+	Date       time.Time // an annotated tag's own date, else its commit's
+}
+
 type Branch struct {
 	Name, Tip string
 	Date      time.Time // commit time of the tip commit
@@ -53,6 +60,7 @@ type Snapshot struct {
 	Name       string // repository name
 	Branches   []*Branch
 	OriginOnly []*Branch // branches that exist only on origin
+	Tags       []*Tag    // newest first
 	Worktrees  []*Worktree
 	FetchedAt  time.Time
 }
@@ -61,6 +69,14 @@ func (s *Snapshot) Get(name string) *Branch { return find(s.Branches, name) }
 
 // GetOriginOnly is the branch that exists only as origin/<name>, nil if there is none.
 func (s *Snapshot) GetOriginOnly(name string) *Branch { return find(s.OriginOnly, name) }
+
+// Tag is the tag called name, nil if there is none.
+func (s *Snapshot) Tag(name string) *Tag {
+	if i := slices.IndexFunc(s.Tags, func(t *Tag) bool { return t.Name == name }); i >= 0 {
+		return s.Tags[i]
+	}
+	return nil
+}
 
 func find(bs []*Branch, name string) *Branch {
 	if i := slices.IndexFunc(bs, func(b *Branch) bool { return b.Name == name }); i >= 0 {
@@ -117,14 +133,14 @@ func Load(ctx context.Context, dir string) (*Snapshot, error) {
 }
 
 func (s *Snapshot) readRefs(ctx context.Context, r Runner) error {
-	out, err := r.Out(ctx, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(committerdate:unix)%00%(upstream:track)", "refs/heads", "refs/remotes/origin")
+	out, err := r.Out(ctx, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(creatordate:unix)%00%(upstream:track)%00%(*objectname)", "refs/heads", "refs/remotes/origin", "refs/tags")
 	if err != nil {
 		return err
 	}
 	var remote []*Branch
 	for _, line := range lines(out) {
 		f := strings.Split(line, "\x00")
-		if len(f) < 4 {
+		if len(f) < 5 {
 			continue
 		}
 		sec, _ := strconv.ParseInt(f[2], 10, 64)
@@ -132,8 +148,11 @@ func (s *Snapshot) readRefs(ctx context.Context, r Runner) error {
 			s.Branches = append(s.Branches, &Branch{Name: name, Tip: f[1], Date: time.Unix(sec, 0), Root: IsRoot(name), Gone: f[3] == "[gone]"})
 		} else if name, ok := strings.CutPrefix(f[0], "refs/remotes/origin/"); ok && name != "HEAD" {
 			remote = append(remote, &Branch{Name: name, Tip: f[1], Origin: f[1], Date: time.Unix(sec, 0), Root: IsRoot(name), OriginOnly: true})
+		} else if name, ok := strings.CutPrefix(f[0], "refs/tags/"); ok {
+			s.Tags = append(s.Tags, &Tag{Name: name, Hash: cmp.Or(f[4], f[1]), Date: time.Unix(sec, 0)})
 		}
 	}
+	slices.SortStableFunc(s.Tags, func(x, y *Tag) int { return y.Date.Compare(x.Date) })
 	for _, o := range remote {
 		if b := s.Get(o.Name); b != nil {
 			b.Origin = o.Tip

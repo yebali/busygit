@@ -21,11 +21,16 @@ func blank(w, h int) []string {
 
 // box is a bordered box. Each line is exactly r.W columns. n is the number key that jumps straight to that pane, shown before the title.
 func box(r Rect, n int, title, hint, foot string, focus bool, body []string) []string {
+	return boxp(r, n, fg(cFg).bold().r(title), hint, foot, focus, body)
+}
+
+// boxp is box with an already-painted title.
+func boxp(r Rect, n int, title, hint, foot string, focus bool, body []string) []string {
 	bc, head := cLine, fg(cDim).r(strconv.Itoa(n))+" "
 	if focus {
 		bc, head = cFocus, fg(cKey).r("●")+" "+fg(cKey).bold().r(strconv.Itoa(n))+" "
 	}
-	return boxc(r, bc, head+fg(cFg).bold().r(title), hint, foot, body)
+	return boxc(r, bc, head+title, hint, foot, body)
 }
 
 // boxc is a box that takes a border color and an already-painted title.
@@ -116,7 +121,7 @@ func ago(now, t time.Time) string {
 
 // keyHints is the order of the key-hint line. When width runs short, entries are dropped from the end.
 var keyHints = []struct{ k, label string }{
-	{":", "commands"}, {"", "↑↓←→ 1–5 move"}, {"enter", "files"}, {"space", "checkout"}, {"t", "new tab"}, {"[ ]", "switch tab"}, {"x", "close tab"}, {"?", "all keys"}, {"f", "fetch"},
+	{":", "commands"}, {"", "↑↓←→ 1–5 move"}, {"enter", "files"}, {"space", "checkout"}, {"[ ]", "tags"}, {"t", "new tab"}, {"{ }", "switch tab"}, {"x", "close tab"}, {"?", "all keys"}, {"f", "fetch"},
 	{"p", "pull"}, {"P", "push"}, {"b", "new branch"}, {"w", "worktree"}, {"B", "change base"}, {"y", "copy path"}, {"q", "quit"},
 }
 
@@ -150,6 +155,8 @@ func (m *Model) renderKeys(y, w int) string {
 				k = "ctrl+p"
 			case "[ ]":
 				k = "]"
+			case "{ }":
+				k = "}"
 			}
 			m.hit(Rect{x, y, sw, 1}, func(m *Model) tea.Cmd { return m.press(k) })
 		}

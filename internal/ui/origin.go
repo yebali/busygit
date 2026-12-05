@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -40,7 +41,7 @@ func (m *Model) foldOrigin() {
 }
 
 // age is ago without " ago" ("2h", "3d").
-func (m *Model) age(b *git.Branch) string { return strings.TrimSuffix(ago(m.now(), b.Date), " ago") }
+func (m *Model) age(t time.Time) string { return strings.TrimSuffix(ago(m.now(), t), " ago") }
 
 // originTags: merged / no commits as for local branches, then the tip's age, or author · age when the whole name fits.
 func (m *Model) originTags(b *git.Branch) []tag {
@@ -51,7 +52,7 @@ func (m *Model) originTags(b *git.Branch) []tag {
 	case git.KindBehind:
 		t = append(t, tag{s: fg(cBehind).r("no commits"), must: true})
 	}
-	age := fg(cMut).r(m.age(b))
+	age := fg(cMut).r(m.age(b.Date))
 	long := age
 	if c := m.commit(b.Tip); c != nil && strings.TrimSpace(c.Author) != "" {
 		long = fg(cDim).r(strings.Fields(c.Author)[0]+" · ") + age
@@ -80,7 +81,7 @@ func (m *Model) groupLine(w int) string {
 			line += fg(cDim).r(" · fetching ") + fg(cKey).r(m.spinner())
 		case !m.originOpen():
 			o := slices.MaxFunc(m.d.Snap.OriginOnly, func(x, y *git.Branch) int { return x.Date.Compare(y.Date) })
-			line += fg(cDim).r(" · newest ") + m.nameText(o, false) + " " + fg(cMut).r(m.age(o))
+			line += fg(cDim).r(" · newest ") + m.nameText(o, false) + " " + fg(cMut).r(m.age(o.Date))
 		}
 	}
 	line += " "
@@ -95,6 +96,9 @@ func (m *Model) groupLine(w int) string {
 func (m *Model) originAction(key string) (tea.Cmd, bool) {
 	if runs[key] == nil {
 		return nil, false
+	}
+	if m.tagView {
+		return m.toast(ToastTip, whyTagView), true
 	}
 	if m.sel == originGroup && key == "space" {
 		m.foldOrigin()

@@ -186,7 +186,7 @@ func TestUnassignedKeysDoNothing(t *testing.T) {
 	m := fakeWith(fakeData(), 160, 50)
 	m.choose("feature/old-report")
 	before := drive(t, m)
-	for _, k := range []string{"h", "j", "k", "l", "D", "W", "o", "a", "c", "{", "}"} { // [ ] move tabs
+	for _, k := range []string{"h", "j", "k", "l", "D", "W", "o", "a", "c"} { // { } move tabs, [ ] switch the Branches pane to tags
 
 		if out := drive(t, m, key(k)); out != before || m.mod != nil || m.t != nil || m.sel != "feature/old-report" || m.focus != FocusTree {
 			t.Fatalf("key %q changed the screen", k)
