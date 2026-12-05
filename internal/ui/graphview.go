@@ -126,7 +126,7 @@ func (m *Model) graphHeads() []graph.Head {
 	add := func(b *git.Branch) {
 		c, t, o := m.color(b.Name), m.wipOf(b), b.Origin
 		switch {
-		case o == "" || m.reachOf(b.Tip)[o]:
+		case o == "" || o == b.Tip || m.reachOf(b.Tip)[o]:
 			out = append(out, graph.Head{Hash: t, Color: c, Branch: b.Name})
 		case m.reachOf(o)[b.Tip]:
 			out = append(out, graph.Head{Hash: o, Color: c, Branch: b.Name})
@@ -146,7 +146,7 @@ func (m *Model) graphHeads() []graph.Head {
 		}
 	}
 	sort.SliceStable(rest, func(i, j int) bool { return m.depth(rest[i]) < m.depth(rest[j]) })
-	for _, b := range rest {
+	for _, b := range append(rest, m.d.Snap.OriginOnly...) {
 		add(b)
 	}
 	return out
@@ -248,11 +248,10 @@ func (m *Model) chips(h string, y, x0 int) string {
 		}
 		add(chip, b.Name)
 	}
-	for _, b := range m.d.Snap.Branches {
-		if b.Origin != h || b.Tip == h {
-			continue
+	for _, b := range m.d.Snap.All() {
+		if b.Origin == h && (b.Tip != h || b.OriginOnly) { // a local branch on the same commit already says "origin" in its chip
+			add(fg(mix(m.color(b.Name), cDim, .6)).r("origin/"+b.Name), b.Name)
 		}
-		add(fg(mix(m.color(b.Name), cDim, .6)).r("origin/"+b.Name), b.Name)
 	}
 	return strings.Join(parts, " ")
 }
@@ -279,6 +278,9 @@ func (m *Model) clampG() { m.gTop = max(min(m.gTop, len(m.d.Log)-m.graphH()), 0)
 // centerTip centers the selected branch's tip in the pane; if the origin tip would scroll off the top, it scrolls back down as far as the local tip stays visible.
 func (m *Model) centerOnTip() {
 	b := m.selected()
+	if b == nil {
+		b = m.originSel()
+	}
 	if b == nil {
 		return
 	}
@@ -316,6 +318,11 @@ func (m *Model) gTo(h string) {
 		var pick *git.Branch
 		for _, b := range m.d.Snap.Branches {
 			if b.Tip == h && (pick == nil || m.isHere(b) && !m.isHere(pick) || b.Root && !pick.Root && !m.isHere(pick)) {
+				pick = b
+			}
+		}
+		for _, b := range m.d.Snap.OriginOnly {
+			if pick == nil && b.Tip == h {
 				pick = b
 			}
 		}

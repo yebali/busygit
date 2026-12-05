@@ -11,19 +11,45 @@ import (
 )
 
 // TreeRow is one row of the Branches pane. If Ghost is set, it is the create dialog's new-branch slot (B is nil).
+// Group is the "origin only" title row (B is nil); below it come the branches that exist only on origin (B.OriginOnly).
 type TreeRow struct {
 	B     *git.Branch
 	Ghost bool
+	Group bool
 }
 
-// treeRows is the list of all branches ordered by a single rule (git.Ordered). While the create dialog is open, the new-branch slot is placed right below base.
+// originGroup is m.sel while the "origin only" title row is selected. It has a space, so no branch can have this name.
+const originGroup = "origin only"
+
+// id is what m.sel holds while the row is selected ("" for the new-branch slot).
+func (r TreeRow) id() string {
+	switch {
+	case r.Group:
+		return originGroup
+	case r.B != nil:
+		return r.B.Name
+	}
+	return ""
+}
+
+// treeRows is the list of local branches ordered by a single rule (git.Ordered), then the "origin only" group ordered the same way.
+// While the create dialog is open, the new-branch slot is placed right below base.
 func (m *Model) treeRows() []TreeRow {
 	_, gb := m.ghostOf()
 	var out []TreeRow
-	for _, b := range git.Ordered(m.d.Snap, m.d.Rels) {
+	for _, b := range git.Ordered(m.d.Snap.Branches, m.d.Rels) {
 		out = append(out, TreeRow{B: b})
 		if gb == b.Name {
 			out = append(out, TreeRow{Ghost: true})
+		}
+	}
+	if !m.hasOrigin() {
+		return out
+	}
+	out = append(out, TreeRow{Group: true})
+	if m.originOpen() {
+		for _, b := range git.Ordered(m.d.Snap.OriginOnly, m.d.Rels) {
+			out = append(out, TreeRow{B: b})
 		}
 	}
 	return out
@@ -31,7 +57,7 @@ func (m *Model) treeRows() []TreeRow {
 
 func (m *Model) treeIndex(rows []TreeRow) int {
 	for i, r := range rows {
-		if r.B != nil && r.B.Name == m.sel {
+		if id := r.id(); id != "" && id == m.sel {
 			return i
 		}
 	}
@@ -43,8 +69,8 @@ func (m *Model) treeMove(d int) bool {
 	rows := m.treeRows()
 	i := m.treeIndex(rows)
 	for j := i + d; j >= 0 && j < len(rows); j += d {
-		if rows[j].B != nil {
-			m.choose(rows[j].B.Name)
+		if id := rows[j].id(); id != "" {
+			m.choose(id)
 			return true
 		}
 	}
@@ -71,7 +97,11 @@ func (m *Model) treeKey(k string) (tea.Cmd, bool) {
 	case "left":
 	case "right":
 		return m.toGraph(), true
-	case "enter": // to that file list if there are uncommitted changes, otherwise to the commit graph
+	case "enter": // to that file list if there are uncommitted changes, otherwise to the commit graph. On the "origin only" title row, fold or open the group.
+		if m.sel == originGroup {
+			m.foldOrigin()
+			return nil, true
+		}
 		if b := m.selected(); b != nil && dirty(b) > 0 {
 			return m.toFiles(), true
 		}
@@ -133,6 +163,9 @@ type tag struct {
 }
 
 func (m *Model) tags(b *git.Branch) []tag {
+	if b.OriginOnly {
+		return m.originTags(b)
+	}
 	r, o := m.d.Rels[b.Name], m.d.Ori[b.Name]
 	opt := fg(cMut)
 	var t []tag
@@ -190,7 +223,11 @@ func (m *Model) noRemote(b *git.Branch) (long, short string) {
 
 // nameText paints the name (underlining the matched part while searching).
 func (m *Model) nameText(b *git.Branch, bold bool) string {
-	s := fg(m.color(b.Name))
+	c := m.color(b.Name)
+	if b.OriginOnly && !bold {
+		c = mix(c, cBg, .72)
+	}
+	s := fg(c)
 	if bold {
 		s = s.bold()
 	}
@@ -237,7 +274,9 @@ func (m *Model) treeLine(b *git.Branch, w int) string {
 		mark = fg(cKey).r("▌")
 	}
 	dot := "  "
-	if m.isHere(b) {
+	if b.OriginOnly {
+		dot = fg(cDim).r("○") + " "
+	} else if m.isHere(b) {
 		dot = fg(cWt).bold().r("✓") + " "
 	} else if b.WT != nil {
 		dot = fg(cWt).r("●") + " "
@@ -348,6 +387,11 @@ func (m *Model) renderTree(r Rect) []string {
 		if rows[j].Ghost {
 			body = append(body, m.ghostLine(w))
 			m.ghost = &ghostRow{r.X + 1, y, body[len(body)-1]}
+			continue
+		}
+		if rows[j].Group {
+			body = append(body, m.groupLine(w))
+			m.hit(Rect{r.X + 1, y, w, 1}, func(m *Model) tea.Cmd { m.focus = FocusTree; m.choose(originGroup); m.foldOrigin(); return nil })
 			continue
 		}
 		body = append(body, m.treeLine(rows[j].B, w))

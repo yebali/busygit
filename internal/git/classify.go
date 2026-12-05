@@ -89,7 +89,7 @@ func (s *Snapshot) resolveBases(ctx context.Context, r Runner) error {
 		}
 	}
 	var todo []*Branch
-	for _, b := range s.Branches {
+	for _, b := range s.All() {
 		if !b.Root && b.Base == "" {
 			todo = append(todo, b)
 		}
@@ -139,7 +139,8 @@ func Classify(ctx context.Context, s *Snapshot) (map[string]Rel, map[string]OriR
 	r := Runner{Dir: s.Dir}
 	rels, oris := map[string]Rel{}, map[string]OriRel{}
 	var mu sync.Mutex
-	err := each(s.Branches, func(b *Branch) error {
+	// shortcut: origin-only branches are classified one by one like local ones (a few git calls each here, plus one rev-list per root in resolveBases); batch them with for-each-ref %(ahead-behind:…) (git 2.41+) if repos with hundreds of origin branches feel slow.
+	err := each(s.All(), func(b *Branch) error {
 		rel, err := classifyOne(ctx, r, s, b)
 		if err != nil {
 			return err
@@ -204,6 +205,9 @@ func classifyOne(ctx context.Context, r Runner, s *Snapshot, b *Branch) (Rel, er
 		return rel, nil
 	}
 	rel.Kind, rel.MergeHash = KindMerged, f[0]
+	if b.OriginOnly { // nothing shows the PR of a branch only on origin; skip one git call per stale merged branch
+		return rel, nil
+	}
 	subj, err := r.Out(ctx, "log", "-1", "--format=%s", f[0])
 	if err != nil {
 		return rel, err
@@ -236,10 +240,10 @@ func originRel(ctx context.Context, r Runner, b *Branch) (OriRel, error) {
 	return o, err
 }
 
-// Ordered lines up all branches by a single rule (roots are not grouped separately either):
+// Ordered lines up branches by a single rule (roots are not grouped separately either):
 // in progress (root, worktree, commits ahead, newly created) → behind without commits → merged. Within a group, most recent commit first.
-func Ordered(s *Snapshot, rels map[string]Rel) []*Branch {
-	out := slices.Clone(s.Branches)
+func Ordered(bs []*Branch, rels map[string]Rel) []*Branch {
+	out := slices.Clone(bs)
 	group := func(b *Branch) int {
 		switch k := rels[b.Name].Kind; {
 		case k == KindMerged:

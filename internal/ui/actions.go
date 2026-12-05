@@ -339,6 +339,9 @@ func (m *Model) Actions(b *git.Branch) []Action {
 // runAction performs the key's action on the selected branch. If blocked, it shows the reason as a toast.
 func (m *Model) runAction(key string) (tea.Cmd, bool) {
 	b := m.selected()
+	if b == nil {
+		return m.originAction(key)
+	}
 	for _, a := range m.Actions(b) {
 		if a.Key != key {
 			continue
@@ -352,10 +355,8 @@ func (m *Model) runAction(key string) (tea.Cmd, bool) {
 		return nil, true
 	}
 	// actions not in Actions (p, B, y) also show why they cannot be done when pressed
-	if b != nil {
-		if why := m.Why(key, b); why != "" {
-			return m.toast(ToastTip, why), true
-		}
+	if why := m.Why(key, b); why != "" {
+		return m.toast(ToastTip, why), true
 	}
 	return nil, false
 }

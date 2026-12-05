@@ -187,7 +187,7 @@ func TestOrderedGroups(t *testing.T) {
 	k.r.Git("worktree", "add", "-q", "-b", "feature/behind-wt", filepath.Join(k.r.Root, "work-bw"), "develop~1")
 	s, rel, _ := classify(t, k.r.Dir)
 	var names []string
-	for _, b := range Ordered(s, rel) {
+	for _, b := range Ordered(s.Branches, rel) {
 		names = append(names, b.Name)
 	}
 	at := func(n string) int { return slices.Index(names, n) }

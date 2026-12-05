@@ -65,6 +65,18 @@ func record(ctx context.Context, r Runner, name, base string) error {
 	return err
 }
 
+// CheckoutOrigin creates the local branch name tracking origin/name and switches the dir worktree to it.
+func CheckoutOrigin(ctx context.Context, dir, name string) error {
+	_, err := Runner{Dir: dir}.Out(ctx, "switch", "-c", name, "--track", "origin/"+name)
+	return err
+}
+
+// WorktreeOrigin creates a worktree at path on a new local branch name tracking origin/name.
+func WorktreeOrigin(ctx context.Context, r Runner, path, name string) error {
+	_, err := r.Out(ctx, "worktree", "add", "--track", "-b", name, path, "origin/"+name)
+	return err
+}
+
 // CreateBranch creates a branch from base and records it.
 func CreateBranch(ctx context.Context, r Runner, name, base string) error {
 	if _, err := r.Out(ctx, "branch", name, base); err != nil {

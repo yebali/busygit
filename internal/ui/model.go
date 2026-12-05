@@ -80,6 +80,7 @@ type tabState struct {
 	srcBranch        bool           // the changes pane shows the selected branch's uncommitted changes (otherwise the cursor commit's changes)
 	tTop             int            // top line of the tree
 	tFollow          bool           // on the next draw the tree follows the selected line
+	originFold       bool           // the "origin only" group is folded into its title row
 	idx              map[string]int // hash → Log index
 	reach            map[string]map[string]bool
 	lay              *graph.Layout
@@ -163,9 +164,9 @@ func loadSnap(ctx context.Context, dir string, prev map[string]string) (*Data, e
 	if err != nil {
 		return nil, err
 	}
-	names := make([]string, len(s.Branches))
-	for i, b := range s.Branches {
-		names[i] = b.Name
+	var names []string
+	for _, b := range s.All() {
+		names = append(names, b.Name)
 	}
 	return &Data{Snap: s, Rels: rels, Ori: ori, Colors: AssignColors(names, prev)}, nil
 }
@@ -602,7 +603,7 @@ func (m *Model) apply(msg dataMsg) tea.Cmd {
 		gone = m.toast(ToastTip, "The worktree is gone, so you're back in the main folder")
 	}
 	m.logChanged()
-	if m.d.Snap.Get(m.sel) == nil {
+	if m.treeIndex(m.treeRows()) < 0 {
 		m.sel = m.defaultSel()
 	}
 	if msg.then != nil {

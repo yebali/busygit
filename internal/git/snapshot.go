@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -41,26 +42,35 @@ type Branch struct {
 	Recorded  bool   // follows the gh-merge-base record (if false, it is 'guessed')
 	Desc      string // branch.<n>.description
 	WT        *Worktree
+	// OriginOnly: there is no local branch, only origin/<Name> (Tip and Origin are both its commit).
+	OriginOnly bool
 }
 
 type Snapshot struct {
-	Top       string // the repository's main folder (main worktree)
-	Dir       string // the worktree busygit is currently in
-	Here      string // the branch of Dir, "" if HEAD is detached
-	Name      string // repository name
-	Branches  []*Branch
-	Worktrees []*Worktree
-	FetchedAt time.Time
+	Top        string // the repository's main folder (main worktree)
+	Dir        string // the worktree busygit is currently in
+	Here       string // the branch of Dir, "" if HEAD is detached
+	Name       string // repository name
+	Branches   []*Branch
+	OriginOnly []*Branch // branches that exist only on origin
+	Worktrees  []*Worktree
+	FetchedAt  time.Time
 }
 
-func (s *Snapshot) Get(name string) *Branch {
-	for _, b := range s.Branches {
-		if b.Name == name {
-			return b
-		}
+func (s *Snapshot) Get(name string) *Branch { return find(s.Branches, name) }
+
+// GetOriginOnly is the branch that exists only as origin/<name>, nil if there is none.
+func (s *Snapshot) GetOriginOnly(name string) *Branch { return find(s.OriginOnly, name) }
+
+func find(bs []*Branch, name string) *Branch {
+	if i := slices.IndexFunc(bs, func(b *Branch) bool { return b.Name == name }); i >= 0 {
+		return bs[i]
 	}
 	return nil
 }
+
+// All is the local branches followed by the ones only on origin.
+func (s *Snapshot) All() []*Branch { return append(slices.Clone(s.Branches), s.OriginOnly...) }
 
 func (s *Snapshot) HereBranch() *Branch {
 	if s.Here == "" {
@@ -111,21 +121,25 @@ func (s *Snapshot) readRefs(ctx context.Context, r Runner) error {
 	if err != nil {
 		return err
 	}
-	origin := map[string]string{}
+	var remote []*Branch
 	for _, line := range lines(out) {
 		f := strings.Split(line, "\x00")
 		if len(f) < 4 {
 			continue
 		}
+		sec, _ := strconv.ParseInt(f[2], 10, 64)
 		if name, ok := strings.CutPrefix(f[0], "refs/heads/"); ok {
-			sec, _ := strconv.ParseInt(f[2], 10, 64)
 			s.Branches = append(s.Branches, &Branch{Name: name, Tip: f[1], Date: time.Unix(sec, 0), Root: IsRoot(name), Gone: f[3] == "[gone]"})
 		} else if name, ok := strings.CutPrefix(f[0], "refs/remotes/origin/"); ok && name != "HEAD" {
-			origin[name] = f[1]
+			remote = append(remote, &Branch{Name: name, Tip: f[1], Origin: f[1], Date: time.Unix(sec, 0), Root: IsRoot(name), OriginOnly: true})
 		}
 	}
-	for _, b := range s.Branches {
-		b.Origin = origin[b.Name]
+	for _, o := range remote {
+		if b := s.Get(o.Name); b != nil {
+			b.Origin = o.Tip
+		} else {
+			s.OriginOnly = append(s.OriginOnly, o)
+		}
 	}
 	return nil
 }
