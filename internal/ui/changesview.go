@@ -457,6 +457,9 @@ func fileColor(f git.FileChange, wt bool) string {
 	return cErr
 }
 
+// wtMark marks a branch checked out in another worktree (Branches pane, and the slot of a new worktree).
+var wtMark = fg(cWt).r("[W]")
+
 // wtLegend is the Files pane foot for a worktree's changes, in the colors of fileColor.
 var wtLegend = fg(cWt).r("staged") + "  " + fg(cErr).r("unstaged") + fg(cMut).r(" · M A D R kind")
 

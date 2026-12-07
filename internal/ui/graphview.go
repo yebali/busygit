@@ -231,8 +231,6 @@ func (m *Model) chips(h string, y, x0 int) string {
 		pre := ""
 		if m.isHere(b) {
 			pre = "✓"
-		} else if b.WT != nil {
-			pre = "▣"
 		}
 		text := " " + pre + b.Name
 		r := m.d.Rels[b.Name]

@@ -23,7 +23,7 @@ func lineWith(out, s string) string {
 
 func TestGraphShowsChipsAndColumns(t *testing.T) {
 	out := drive(t, fakeWith(fakeData(), 160, 50))
-	for _, s := range []string{"Commits · all branches", "▣feature/cart", "✓develop", "origin/bugfix/stock-count", "today ", "kim"} {
+	for _, s := range []string{"Commits · all branches", " feature/cart ", "✓develop", "origin/bugfix/stock-count", "today ", "kim"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("missing %q", s)
 		}

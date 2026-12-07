@@ -200,3 +200,12 @@ func TestUnassignedKeysDoNothing(t *testing.T) {
 		t.Fatal("tab moved a field in the dialog")
 	}
 }
+
+// The slot of a new worktree says [W], like the branches already in other worktrees.
+func TestNewWorktreeSlotSaysW(t *testing.T) {
+	m := fakeWith(fakeData(), 120, 34)
+	m.choose("develop")
+	if !strings.Contains(drive(t, m, key("w")), "new-branch [W] will go here") {
+		t.Fatal("the new worktree slot should say [W]")
+	}
+}

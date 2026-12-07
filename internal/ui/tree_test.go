@@ -23,7 +23,10 @@ func treeNames(m *Model) []string {
 
 func TestTreeRowTags(t *testing.T) {
 	out := drive(t, fakeWith(fakeData(), 160, 50))
-	for _, s := range []string{"feature/cart", "wt", "±3", "+3", "↓2", "guessed", "merged", "#12", "remote gone", "↓1"} {
+	if strings.Contains(out, "● feature/cart") {
+		t.Error("a branch in another worktree is marked by [W] only, not also by a dot")
+	}
+	for _, s := range []string{"feature/cart [W]", "±3", "+3", "↓2", "guessed", "merged", "#12", "remote gone", "↓1"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("missing %q", s)
 		}
@@ -62,7 +65,7 @@ func TestTreeDirtyColumnKeepsName(t *testing.T) {
 	m := fakeWith(d, 160, 50)
 	drive(t, m)
 	l := ansi.Strip(m.treeLine(d.Snap.Get("feature/cart"), 38)) // the width at which "no remote" fits when the name is cut to 10 columns
-	if !strings.Contains(l, " feature/cart wt ∅ ") || !strings.Contains(l, "±3") || strings.Contains(l, "changed") || strings.Contains(l, "no remote") {
+	if !strings.Contains(l, " feature/cart [W] ∅ ") || !strings.Contains(l, "±3") || strings.Contains(l, "changed") || strings.Contains(l, "no remote") {
 		t.Errorf("dirty row %q", l)
 	}
 	if l := ansi.Strip(m.treeLine(d.Snap.Get("feature/signup"), 38)); strings.Contains(l, "±") {

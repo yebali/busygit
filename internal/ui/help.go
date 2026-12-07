@@ -25,7 +25,7 @@ var helpKeys = [][2]string{
 	{"t", "New tab · open another project from recent, same folder or worktrees, or type a path starting with ~/"}, {"{  }", "Previous · next tab · drag a tab to move it"}, {"x", "Close tab"},
 	{"Folder", "↑ at the top of Branches · enter opens a project in a new tab"},
 	{"=", "Reset pane sizes · drag the borders between panes to resize"}, {"?", "All keys"}, {"esc", "Cancel · back"}, {"q", "Quit"},
-	{"Legend", "✓ current branch  ▣ worktree  ● commit  ◉ merge  ◌ uncommitted changes  ±3 uncommitted files  ○ only on origin  ◆ tag"},
+	{"Legend", "✓ current branch  [W] in another worktree  ● commit  ◉ merge  ◌ uncommitted changes  ±3 uncommitted files  ○ only on origin  ◆ tag"},
 	{"", "origin after a name: origin has the same commit  origin/name where origin is  ↑ to push  ↓ to pull (before the hash)  ∅ no remote  ✗ remote gone"},
 	{"", "dim chip merged  gray deleted branch  M modified  A added  D deleted  R renamed"},
 	{"", "uncommitted files, colored as in git status: green staged (added for the next commit)  red not staged (changed or new)  violet marked"},

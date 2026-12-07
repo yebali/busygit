@@ -314,15 +314,15 @@ func (m *Model) ghostLine(w int) string {
 	if nb == nil {
 		return ""
 	}
-	dot := "  "
-	if nb.kind == 'w' {
-		dot = fg(cWt).r("●") + " "
-	}
 	name := nb.name
 	if name == "" {
 		name = "new-branch"
 	}
-	return fit(" "+fg(cConn).r("└┄ ")+dot+fg(cFg).r(name)+" "+fg(cKey).r("will go here"), w)
+	wt := ""
+	if nb.kind == 'w' {
+		wt = wtMark + " "
+	}
+	return fit(" "+fg(cConn).r("└┄ ")+"  "+fg(cFg).r(name)+" "+wt+fg(cKey).r("will go here"), w)
 }
 
 // openBase handles B: choosing base again. The selected branch and the branches below it are excluded from the candidates.

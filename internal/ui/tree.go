@@ -192,7 +192,7 @@ func (m *Model) tags(b *git.Branch) []tag {
 		t = append(t, tag{s: fg(cErr).r("rebasing"), must: true})
 	}
 	if b.WT != nil && !m.isHere(b) {
-		t = append(t, tag{s: fg(cWt).r("wt"), must: true})
+		t = append(t, tag{s: wtMark, must: true})
 	}
 	switch r.Kind {
 	case git.KindMerged:
@@ -297,8 +297,6 @@ func (m *Model) treeLine(b *git.Branch, w int) string {
 		dot = fg(cDim).r("○") + " "
 	} else if m.isHere(b) {
 		dot = fg(cWt).bold().r("✓") + " "
-	} else if b.WT != nil {
-		dot = fg(cWt).r("●") + " "
 	}
 	ab := ""
 	if w >= 30 {
