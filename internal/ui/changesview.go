@@ -616,6 +616,8 @@ func (m *Model) renderFiles(r Rect) []string {
 				continue
 			}
 			body = append(body, m.fileLine(fs[row.F], row.Depth, w, row.F == m.fi, src.Hash == ""))
+			name, _ := splitPath(fs[row.F].Path)
+			m.anchorAt(FocusFiles, row.F == m.fi, r.X+min(4+len(filePad(row.Depth, w))+ansi.StringWidth(name), w), r.Y+1+i) // mark, pad, status, space, name
 			fi := row.F
 			m.hit(Rect{r.X + 1, r.Y + 1 + i, w, 1}, func(m *Model) tea.Cmd { m.fi, m.focus = fi, FocusFiles; return nil })
 		}

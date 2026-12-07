@@ -16,12 +16,12 @@ func init() {
 	runs["m"] = (*Model).openMerge
 }
 
-// lines is a multi-line error toast (applyOp shows it split per line).
+// lines is a multi-line error (applyOp shows it split per line).
 type lines []string
 
 func (l lines) Error() string { return strings.Join(l, "\n") }
 
-// conflictLines turns an operation rolled back due to a conflict into toast lines. Other errors are left as is.
+// conflictLines turns an operation rolled back due to a conflict into the lines to show. Other errors are left as is.
 func conflictLines(err error, head, verb string) error {
 	var c *git.Conflict
 	if !errors.As(err, &c) {

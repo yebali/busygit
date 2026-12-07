@@ -175,7 +175,7 @@ func (nb *newBox) create(m *Model) tea.Cmd {
 		created(name, "Created a worktree at "+home(path)))
 }
 
-// created selects the new branch after a re-read (once selected, its tip row flashes).
+// created selects the new branch after a re-read (once selected, its tip row lights up).
 func created(name, msg string) func(*Model) tea.Cmd {
 	return func(m *Model) tea.Cmd {
 		m.focus = FocusTree

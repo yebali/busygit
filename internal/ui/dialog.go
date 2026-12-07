@@ -10,18 +10,49 @@ import (
 
 // buttons is the button row at the bottom of the dialog: 0 cancel, 1 run. Choose with ←→ and press with enter.
 func buttons(m *Model, ok string, sel, y int, press func(*Model, int) tea.Cmd) string {
-	b := func(i int, k, label string) string {
-		s := " " + fg(cKey).bold().r(k) + " " + fg(cFg).r(label) + " "
-		if i == sel {
-			s = paint(s, cSel)
-		}
-		return s
-	}
-	c, o := b(0, "esc", "Cancel"), b(1, "enter", ok)
+	c, o := button("esc", "Cancel", sel == 0), button("enter", ok, sel == 1)
 	x := 1
 	m.hit(Rect{x, y, ansi.StringWidth(c), 1}, func(m *Model) tea.Cmd { return press(m, 0) })
 	m.hit(Rect{x + ansi.StringWidth(c) + 1, y, ansi.StringWidth(o), 1}, func(m *Model) tea.Cmd { return press(m, 1) })
 	return " " + c + " " + o
+}
+
+func button(k, label string, sel bool) string {
+	s := " " + fg(cKey).bold().r(k) + " " + fg(cFg).r(label) + " "
+	if sel {
+		s = paint(s, cSel)
+	}
+	return s
+}
+
+// errBox is the error dialog: only enter, esc or its button close it, so no key acts on the screen behind it.
+// It covers whatever dialog was open and gives it back when closed.
+type errBox struct {
+	lines []string
+	prev  modal
+}
+
+func (e *errBox) close(m *Model) tea.Cmd { m.mod = e.prev; return nil }
+
+func (e *errBox) key(m *Model, k string) tea.Cmd {
+	if k == "enter" || k == "esc" {
+		return e.close(m)
+	}
+	return nil
+}
+
+func (e *errBox) view(m *Model) []string {
+	w := dlgWidth(m, e.lines, 40)
+	body := []string{""}
+	for _, l := range e.lines {
+		for _, p := range strings.Split(ansi.Wrap(l, w-4, ""), "\n") {
+			body = append(body, " "+p)
+		}
+	}
+	btn := button("enter", "Close", true)
+	body = append(body, "", " "+btn)
+	m.hit(Rect{2, len(body), ansi.StringWidth(btn), 1}, e.close)
+	return boxc(Rect{0, 0, w, len(body) + 2}, cErr, fg(cErr).bold().r("Error"), fg(cMut).r("esc"), "", body)
 }
 
 func dlgWidth(m *Model, lines []string, min0 int) int {
@@ -195,7 +226,7 @@ func (m *Model) titleSpin() string {
 	return ""
 }
 
-// runOp shows the busy indicator and runs the command. On success it reloads and then runs done; on failure it shows the git message as an error toast and leaves the screen data as is.
+// runOp shows the busy indicator and runs the command. On success it reloads and then runs done; on failure it shows the git message in the error dialog and leaves the screen data as is.
 func (m *Model) runOp(label string, op func(ctx context.Context) error, done func(*Model) tea.Cmd) tea.Cmd {
 	return m.startOp(label, op, done, false)
 }

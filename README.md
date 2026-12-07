@@ -12,7 +12,7 @@ and the uncommitted work sitting in each worktree — on one screen.
 [![TUI](https://img.shields.io/badge/built%20with-Bubble%20Tea-ff69b4)](https://github.com/charmbracelet/bubbletea)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-<img src="assets/demo.gif" alt="busygit: staging files, the tags view, the commit graph, the command palette and tabs" width="100%">
+<img src="assets/demo.gif" alt="busygit: staging files, a note next to the selected branch, the tags view, the commit graph, the command palette and tabs" width="100%">
 
 </div>
 
@@ -25,16 +25,17 @@ And the half-finished change in your other worktree is invisible until you `cd` 
 busygit puts those answers side by side:
 
 - **Branches against their base.** Each branch shows how far it is ahead of / behind the branch it came from (`develop +3`), and merged branches show the PR that merged them (`#41`).
-- **Local vs. origin at a glance.** `↑2` to push, `↓1` to pull, `↑1 ↓2` when diverged, `∅` never pushed, `✗` deleted on the remote. The commit graph marks the very same commits with `↑`/`↓` next to their hashes.
+- **Local vs. origin at a glance.** `↑2` to push, `↓1` to pull, `↑1 ↓2` when diverged, `∅` never pushed, `✗` deleted on the remote. The commit graph marks the very same commits with `↑`/`↓` next to their hashes. busygit fetches by itself every 5 minutes while its window is focused, quietly, so these stay current.
 - **Uncommitted work in every worktree.** A `±5` column tells you which branches have changes lying around. Select one to browse them as a folder tree with a diff.
 
 ## Features
 
 - 🌿 **Branch list with one ordering rule** — work in progress first, then branches with nothing of their own, then merged ones; most recent commit first within each group. Branches that exist only on origin sit in their own group, and `[` `]` turns the pane into a list of tags.
-- 🪢 **Commit graph** across all branches, with smooth stems drawn as an image on terminals that support it (box-drawing characters elsewhere).
+- 🪢 **Commit graph** across all branches, with smooth stems drawn as an image on terminals that support it (box-drawing characters elsewhere). Selecting a branch lights up its tip commit, also for a branch that exists only on origin.
 - 📂 **Changes view** — uncommitted files of the selected branch's worktree, or the files of the selected commit, as a tree with a diff that shows old and new line numbers. Files are colored as in `git status` (green staged, red not staged); mark files (or all of them) to stage, unstage or discard them.
-- ⚡ **Everyday operations** — check out (jumps into the branch's worktree if it has one), rebase, merge (merge commit, fast-forward, squash or cherry-pick), pull (fast-forward only), push (asks before `--force-with-lease`), fetch, new branch, new worktree, change base, delete with a chosen scope.
+- ⚡ **Everyday operations** — check out (jumps into the branch's worktree if it has one), rebase, merge (merge commit, fast-forward, squash or cherry-pick), pull (fetches, then fast-forwards only), push (asks before `--force-with-lease`), fetch, new branch, new worktree, change base, delete with a chosen scope.
 - 🔑 **Several GitHub accounts** — when origin refuses fetch, pull or push, busygit tries the other accounts logged in to the GitHub CLI (`gh`), for its own commands only, and remembers the one that worked for that repository.
+- 💬 **Feedback where you look** — notes and results show up as a small chip right next to the row they are about and never take a key; an error is a dialog you close with `enter` or `esc`, so a stray key can't act behind it.
 - 🧭 **Command palette** (`ctrl+p`) with fuzzy search. Commands that can't run right now stay visible and tell you why.
 - 🗂️ **Tabs** — one per project, reopened the next time you start; drag a tab to reorder.
 - 🖱️ **Mouse support** — click rows and labels, drag pane borders to resize and tabs to reorder.
@@ -95,7 +96,7 @@ The screen has five panes. Jump to any of them with its number, or walk through 
 | `←` `→` `tab`, `1`–`5` | Switch pane |
 | `enter` | Show the selected branch's uncommitted changes / the selected commit's files |
 | `space` | Check out (or jump to the branch's worktree) |
-| `f` · `p` · `P` | Fetch · Pull · Push |
+| `f` · `p` · `P` | Fetch now · Pull (fetches first) · Push |
 | `r` · `m` | Rebase the current branch onto the selected one · Merge the selected branch into the current one |
 | `b` · `w` · `B` | New branch · New worktree · Change base |
 | `d` | Delete — choose how far (worktree, local branch, remote branch) |

@@ -511,7 +511,7 @@ func TestNumberKeysJumpToPanes(t *testing.T) {
 	}
 	// on a branch with no changes, 3 and 5 do not move the pane but show a notice
 	m.choose("main")
-	if out = drive(t, m, key("3")); m.focus != FocusTree || !strings.Contains(out, "Note") {
+	if out = drive(t, m, key("3")); m.focus != FocusTree || m.t == nil || m.t.kind != ToastTip || !strings.Contains(lineWith(out, "› "), "main") {
 		t.Fatalf("3 without changes: focus %v", m.focus)
 	}
 	drive(t, m, key("esc"))

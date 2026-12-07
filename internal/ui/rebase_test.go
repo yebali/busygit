@@ -48,8 +48,8 @@ func TestRebaseConflictToast(t *testing.T) {
 	m.choose("feature/a")
 	drive(t, m, key("r"), key("enter"))
 	got := ""
-	if m.t != nil {
-		got = strings.Join(m.t.lines, "\n")
+	if e, ok := m.mod.(*errBox); ok {
+		got = strings.Join(e.lines, "\n")
 	}
 	for _, s := range []string{"Rebasing feature/a onto develop hit a conflict, so it was undone", "Stopped at", "a1", "Conflicting files: a.txt", "Do the rebase yourself in your editor"} {
 		if !strings.Contains(got, s) {

@@ -41,6 +41,7 @@ func (r Runner) cmd(ctx context.Context, args ...string) *exec.Cmd {
 	cmd.Dir = r.Dir
 	// fail rather than ask for a password on the terminal (so it neither covers the screen nor steals keys)
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	noTerminal(cmd)
 	if r.as != nil {
 		cmd.Env = append(cmd.Env, "BUSYGIT_GH_USER="+r.as.login, "BUSYGIT_GH_TOKEN="+r.as.token)
 	}

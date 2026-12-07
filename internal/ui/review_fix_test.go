@@ -174,17 +174,37 @@ func TestRootWithoutOriginShowsNoRemote(t *testing.T) {
 	t.Fatal("main row not found")
 }
 
-// The key that dismisses an error toast does only that (so the space pressed to dismiss it does not check out).
-func TestErrorToastSwallowsKey(t *testing.T) {
+// An error is a dialog: until enter, esc or its button closes it, other keys and clicks reach nothing behind it (a space does
+// not check out). Over an open dialog, it gives that dialog back when closed.
+func TestErrorDialogBlocksKeys(t *testing.T) {
 	m := fakeWith(fakeData(), 160, 50)
 	m.choose("feature/old-report")
+	isErr := func() bool { _, ok := m.mod.(*errBox); return ok }
 	m.toast(ToastErr, "fatal: 네트워크 오류")
-	drive(t, m, key("space"))
-	if m.t != nil || m.busyOp != "" || m.mod != nil {
-		t.Fatalf("key ran after closing error toast: busy=%q", m.busyOp)
+	out := drive(t, m, key("space"), key("d"), tea.MouseClickMsg{X: 5, Y: 5, Button: tea.MouseLeft})
+	if !isErr() || m.busyOp != "" || m.focus != FocusTree || !strings.Contains(out, "enter Close") {
+		t.Fatalf("keys reached the screen behind the error: busy=%q mod=%T\n%s", m.busyOp, m.mod, out)
+	}
+	if drive(t, m, key("esc")); m.mod != nil {
+		t.Fatal("esc should close the error")
 	}
 	drive(t, m, key("d"))
 	if m.mod == nil {
 		t.Fatal("next key should work")
+	}
+	under := m.mod
+	m.toast(ToastErr, "fatal: 네트워크 오류")
+	if drive(t, m, key("enter")); m.mod != under {
+		t.Fatalf("enter should close the error and give the dialog under it back: %T", m.mod)
+	}
+	m.closeModal()
+	m.toast(ToastErr, "fatal: 네트워크 오류")
+	for y, l := range strings.Split(drive(t, m), "\n") {
+		if strings.Contains(l, "enter Close") {
+			drive(t, m, tea.MouseClickMsg{X: at(t, l, "enter Close"), Y: y, Button: tea.MouseLeft})
+		}
+	}
+	if m.mod != nil {
+		t.Fatal("the Close button should close the error")
 	}
 }

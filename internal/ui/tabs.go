@@ -290,8 +290,13 @@ func (m *Model) renderTabs(w int) string {
 		plus = fg(cKey).bold().on(cBg2).r(" " + m.spinner() + " Reopening " + count(len(m.pending), "tab") + "… ")
 	}
 	right := fg(cMut).r("origin  last fetch " + ago(m.now(), m.d.Snap.FetchedAt))
-	if m.busyOp != "" {
+	switch {
+	case m.busyOp != "":
 		right = fg(cKey).r(m.spinner() + " " + m.busyOp + "…")
+	case m.bgFetch:
+		right = fg(cMut).r("origin  fetching…")
+	case m.fetchFailed:
+		right += fg(cDim).r(" · fetch failed")
 	}
 	cur, n := m.curTab(), len(m.tabs)
 	lab := func(i, lv int) string { // lv 0 name and current branch · 1 name · 2 shortened name
@@ -462,7 +467,9 @@ func (m *Model) renderWD(r Rect) []string {
 	if room < ansi.StringWidth(filepath.Base(s.Dir))+2 { // when narrow, the folder name takes priority over the right-hand indicator
 		right, room = "", in-3
 	}
-	line := fit(lead+pathLine(home(s.Dir), max(room, 4)), in-ansi.StringWidth(right)) + right
+	path := lead + pathLine(home(s.Dir), max(room, 4))
+	line := fit(path, in-ansi.StringWidth(right)) + right
+	m.anchorAt(FocusWD, true, r.X+1+min(ansi.StringWidth(path), in-ansi.StringWidth(right)), r.Y+1)
 	if on {
 		line = paint(line, cSel) // so the background continues behind the painted pieces
 	}

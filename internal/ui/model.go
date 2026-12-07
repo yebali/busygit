@@ -111,6 +111,9 @@ type tabState struct {
 	loading          bool            // reloading
 	loadSeq, applied int             // last started / last applied load sequence number
 	sig              git.Sig         // signature of the last loaded state
+	bgFetch          bool            // a background fetch is running (autoFetch)
+	bgFetchAt        time.Time       // when the last background fetch started: paces them, failed ones too
+	fetchFailed      bool            // the last background fetch failed (shown next to "last fetch")
 }
 
 type Model struct {
@@ -128,11 +131,12 @@ type Model struct {
 	t                       *toastBox
 	tid                     int
 	hits                    []hitArea
-	selChanged              bool    // the selected branch changed (the commit graph scrolls to its end line)
-	img, imgAsk             bool    // stem drawn as an image; asking whether the terminal accepts images
-	cellW, cellH            int     // size of one terminal cell (pixels)
-	stemSent                stemKey // stem image already sent to the terminal
-	flashOn                 bool    // selected branch tip line flashing
+	selChanged              bool      // the selected branch changed (the commit graph scrolls to its end line)
+	img, imgAsk             bool      // stem drawn as an image; asking whether the terminal accepts images
+	cellW, cellH            int       // size of one terminal cell (pixels)
+	stemSent                stemKey   // stem image already sent to the terminal
+	anchor                  *spot     // where a note attaches in this frame: just past the name on the focused pane's selected row
+	flashAt                 time.Time // when the selected tip row lit up; it fades back over tipFade
 	ghost                   *ghostRow
 	readFiles               func(ctx context.Context, src chgSource) ([]git.FileChange, error)
 	readDiff                func(ctx context.Context, src chgSource, f git.FileChange) (git.FileDiff, error)
@@ -342,8 +346,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.selChanged {
 		m.selChanged = false
 		m.centerTip = m.focus == FocusTree
-		m.flashOn = true
-		cmd = tea.Batch(cmd, m.after(350*time.Millisecond, flashOff{}))
+		m.flashAt = m.now()
+		cmd = tea.Batch(cmd, m.after(fadeFrame, fadeTick{m.flashAt}))
 	}
 	m.relayout()
 	return m, tea.Batch(cmd, m.syncChanges(), m.syncStems())
@@ -368,10 +372,6 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		k := msg.String()
 		if m.mod == nil && m.search == nil { // outside text-input dialogs, keys pressed in Korean input mode are also read as Latin keys
 			k = latinKey(msg, k)
-		}
-		if m.t != nil && m.t.kind == ToastErr && k != "ctrl+c" {
-			m.t = nil // the closing key only does that (so the space·P pressed to close does not change the repo)
-			return nil
 		}
 		return m.press(k)
 	case tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg, rzHide:
@@ -402,7 +402,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.dTop = max(m.dTop+d, 0)
 		}
 	case toastExpire:
-		if m.t != nil && m.t.id == msg.id && m.t.kind != ToastErr {
+		if m.t != nil && m.t.id == msg.id {
 			m.t = nil
 		}
 	case tea.PasteMsg:
@@ -434,12 +434,16 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.within(msg.tab, func() tea.Cmd { return m.applyDiff(msg) })
 	case tabMsg:
 		return m.applyTab(msg)
-	case flashOff:
-		m.flashOn = false
+	case fadeTick:
+		if msg.at.Equal(m.flashAt) && m.now().Sub(msg.at) < tipFade { // a newer selection runs its own ticks
+			return m.after(fadeFrame, msg)
+		}
 	case hereFlashOff:
 		m.hereFlash = false
 	case opDone:
 		return m.applyOp(msg)
+	case bgFetchDone:
+		return m.within(msg.tab, func() tea.Cmd { m.applyBgFetch(msg); return nil })
 	case stageDone:
 		return m.applyStage(msg)
 	case tea.FocusMsg:
@@ -556,11 +560,12 @@ func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
 func in(r Rect, x, y int) bool { return x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H }
 
 func (m *Model) toast(k ToastKind, lines ...string) tea.Cmd {
-	m.tid++
-	m.t = &toastBox{kind: k, lines: lines, id: m.tid}
-	if k == ToastErr {
+	if k == ToastErr { // a dialog over whatever is open, which comes back when it is closed
+		m.t, m.mod = nil, &errBox{lines: lines, prev: m.mod}
 		return nil
 	}
+	m.tid++
+	m.t = &toastBox{kind: k, lines: lines, id: m.tid}
 	return m.after(4*time.Second, toastExpire{id: m.tid})
 }
 
@@ -667,6 +672,7 @@ func (m *Model) View() tea.View {
 
 func (m *Model) renderScreen() []string {
 	p := m.p
+	m.anchor = nil
 	screen := blank(m.w, m.h)
 	screen[0] = m.renderTabs(m.w)
 	place := func(r Rect, lines []string) { screen = overlay(screen, lines, r.X, r.Y) }

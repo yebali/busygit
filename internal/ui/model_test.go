@@ -60,24 +60,20 @@ func TestOverlayKeepsWidth(t *testing.T) {
 	}
 }
 
-func TestToastErrStaysUntilKey(t *testing.T) {
+// An error stays until it is closed, also when a result arrives after it; a result goes away on its timer.
+func TestErrorStaysResultExpires(t *testing.T) {
 	m := fakeWith(fakeData(), 160, 50)
 	m.toast(ToastErr, "fatal: unable to access 'origin'")
 	out := drive(t, m)
 	if !strings.Contains(out, "Error") || !strings.Contains(out, "unable to access") {
-		t.Fatalf("toast missing:\n%s", out)
-	}
-	out = drive(t, m, toastExpire{id: m.t.id})
-	if !strings.Contains(out, "unable to access") {
-		t.Fatal("error toast should stay after timer")
-	}
-	out = drive(t, m, key("esc"))
-	if strings.Contains(out, "unable to access") {
-		t.Fatal("esc should close the error toast")
+		t.Fatalf("error missing:\n%s", out)
 	}
 	m.toast(ToastOK, "가져왔어요")
-	if out := drive(t, m, toastExpire{id: m.t.id}); strings.Contains(out, "가져왔어요") {
-		t.Fatal("ok toast should close on its timer")
+	if out = drive(t, m, toastExpire{id: m.t.id}); !strings.Contains(out, "unable to access") || strings.Contains(out, "가져왔어요") {
+		t.Fatalf("after a later result and its timer:\n%s", out)
+	}
+	if out = drive(t, m, key("esc")); strings.Contains(out, "unable to access") {
+		t.Fatal("esc should close the error")
 	}
 }
 
@@ -107,5 +103,31 @@ func TestViewSurvivesWindowResize(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A note is a chip right after the name on the focused pane's selected row, in one line even when given several or styled ones;
+// it takes no keys, and with no row to attach to it sits at the bottom right above the key line.
+func TestNoteChipSitsOnSelectedRow(t *testing.T) {
+	m := fakeWith(fakeData(), 160, 50)
+	m.choose("develop")
+	m.toast(ToastTip, "Already in sync", "with "+fg(cKey).bold().r("origin"))
+	out := drive(t, m)
+	if l := lineWith(out, "› Already"); !strings.Contains(l, "develop  › Already in sync · with origin") {
+		t.Fatalf("chip not after the selected name: %q", l)
+	}
+	drive(t, m, key("down"))
+	if m.sel == "develop" || m.t == nil {
+		t.Fatalf("the down key should move the selection and leave the note: sel %s", m.sel)
+	}
+	m.focus = FocusGraph
+	m.gTo(hx("o4"))
+	if l := lineWith(drive(t, m), "› Already"); !strings.Contains(l, "리포트 차트") {
+		t.Fatalf("chip not on the commit cursor row: %q", l)
+	}
+	m.focus = FocusDiff
+	lines := strings.Split(drive(t, m), "\n")
+	if l := lines[len(lines)-2]; !strings.Contains(l, "› Already in sync · with origin") {
+		t.Fatalf("no fallback chip above the key line: %q", l)
 	}
 }

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -20,7 +21,13 @@ type logMsg struct {
 	err  error
 }
 
-type flashOff struct{}
+// fadeTick redraws while the selected tip row's highlight fades; at is the selection it belongs to.
+type fadeTick struct{ at time.Time }
+
+const (
+	tipFade   = 700 * time.Millisecond
+	fadeFrame = 33 * time.Millisecond // 30 fps is smooth for a short background fade and halves the redraws
+)
 
 const logBatch = 5000
 
@@ -263,6 +270,12 @@ func (m *Model) chips(h string, y, x0 int) string {
 	return strings.Join(parts, " ")
 }
 
+// tipBg is the selected tip row's background: bright when selected, easing out to a faint tint over tipFade.
+func (m *Model) tipBg() string {
+	p := min(max(float64(m.now().Sub(m.flashAt))/float64(tipFade), 0), 1)
+	return mix(cKey, cBg, .72-.5*(1-math.Pow(1-p, 3)))
+}
+
 func (m *Model) graphH() int { return max(m.p.Graph.H-2, 0) }
 
 // follow scrolls after the cursor with one line of margin when it leaves the pane (no margin if the pane is shorter than three lines).
@@ -374,6 +387,8 @@ func (m *Model) renderGraph(r Rect) []string {
 		if from := m.ownFrom(b); from != "" && !b.Root {
 			own, base = m.reachOf(b.Tip), m.reachOf(from)
 		}
+	} else if o := m.originSel(); o != nil {
+		tip = o.Tip
 	}
 	marks := m.oriMarks()
 	isOwn := func(c *git.Commit) bool {
@@ -407,10 +422,8 @@ func (m *Model) renderGraph(r Rect) []string {
 			mark, bg = fg(cKey).r("▌"), "#2B3550"
 		case on:
 			mark, bg = fg(cMut).r("▌"), "#232A3B"
-		case c.Hash == tip && m.flashOn:
-			mark, bg = fg(cKey).r("▶"), cKey
 		case c.Hash == tip:
-			mark, bg = fg(cKey).r("▶"), mix(cKey, cBg, .22)
+			bg = m.tipBg()
 		case isOwn(c):
 			mark, bg = fg(oc).r("▎"), mix(oc, cBg, .13)
 		}
@@ -457,6 +470,9 @@ func (m *Model) renderGraph(r Rect) []string {
 		}
 		mid += ms.r(c.Subject)
 		avail := w - lead - ansi.StringWidth(right)
+		if on && m.focus == FocusGraph {
+			m.anchor = &spot{r.X + 1 + lead + min(ansi.StringWidth(mid), max(avail, 0)), y}
+		}
 		line := mark + g.String() + " " + fit(mid, max(avail, 0)) + right
 		line = fit(line, w)
 		if bg != "" {

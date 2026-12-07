@@ -190,34 +190,44 @@ func (m *Model) renderKeys(y, w int) string {
 	return fit(b.String(), w)
 }
 
-var toastTitle = map[ToastKind]struct{ t, c, ic string }{
-	ToastOK: {"Done", cWt, "✓"}, ToastTip: {"Note", cKey, "›"}, ToastErr: {"Error", cErr, "✗"},
+var chipStyle = map[ToastKind]struct{ c, ic string }{ToastOK: {cWt, "✓"}, ToastTip: {cKey, "›"}}
+
+// spot is a screen cell.
+type spot struct{ x, y int }
+
+// anchorAt records where a note attaches (x is the end of the row's name) when the row is the selected one of the focused pane.
+func (m *Model) anchorAt(f Focus, sel bool, x, y int) {
+	if sel && m.focus == f {
+		m.anchor = &spot{x, y}
+	}
 }
 
-// renderToast overlays the toast box at the bottom right.
+// renderToast draws the current note or result: a chip right after the name on the focused pane's selected row (what it is about),
+// or at the bottom right when there is no such row. It never takes keys. (An error is a dialog: errBox.)
 func (m *Model) renderToast(screen []string) []string {
 	if m.t == nil {
 		return screen
 	}
-	tt := toastTitle[m.t.kind]
-	maxW := max(m.w-4, 10)
-	var body []string
-	wd := ansi.StringWidth("close") + 12
-	var lines []string
+	tt := chipStyle[m.t.kind]
+	var plain []string
 	for _, l := range m.t.lines {
-		lines = append(lines, strings.Split(ansi.Wrap(l, maxW-6, ""), "\n")...)
+		plain = append(plain, ansi.Strip(l))
 	}
-	for i, l := range lines {
-		p := "  "
-		if i == 0 {
-			p = fg(tt.c).bold().r(tt.ic) + " "
-		}
-		body = append(body, p+l)
-		wd = max(wd, ansi.StringWidth(l)+4)
+	text := tt.ic + " " + strings.Join(plain, " · ")
+	lines := strings.Split(ansi.Wrap(text, max(m.w-4, 10), ""), "\n")
+	cw := 0
+	for _, l := range lines {
+		cw = max(cw, ansi.StringWidth(l)+2)
 	}
-	wd = min(wd+2, maxW)
-	r := Rect{m.w - wd - 2, m.h - 3 - (len(body) + 2), wd, len(body) + 2}
-	r.Y = max(r.Y, 1)
-	m.hit(r, func(m *Model) tea.Cmd { m.t = nil; return nil })
-	return overlay(screen, boxc(r, tt.c, fg(tt.c).bold().r(tt.t), fg(cMut).r("close"), "", body), r.X, r.Y)
+	at := spot{m.w - cw - 1, m.h - 1 - len(lines)} // no row to attach to: above the key line
+	if a := m.anchor; a != nil && m.mod == nil {
+		at = spot{max(min(a.x+1, m.w-1-cw), 0), min(a.y, m.h-1-len(lines))}
+	}
+	chip := fg(cInk).bold().on(tt.c)
+	var out []string
+	for _, l := range lines {
+		out = append(out, chip.r(" "+fit(l, cw-2)+" "))
+	}
+	m.hit(Rect{at.x, at.y, cw, len(out)}, func(m *Model) tea.Cmd { m.t = nil; return nil })
+	return overlay(screen, out, at.x, at.y)
 }

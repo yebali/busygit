@@ -23,16 +23,16 @@ type pollMsg struct {
 	dir string
 }
 
-// poll lightly checks for outside changes when focused and idle.
+// poll lightly checks for outside changes when focused and idle, and fetches when the last fetch is getting old.
 func (m *Model) poll() tea.Cmd {
 	if !m.focused || m.busyOp != "" || m.loading {
 		return m.after(pollEvery, pollTick{})
 	}
 	dir, ctx := m.dir, m.ctx
-	return func() tea.Msg {
+	return tea.Batch(m.autoFetch(), func() tea.Msg {
 		s, err := git.ReadSig(ctx, dir)
 		return pollMsg{sig: s, err: err, dir: dir}
-	}
+	})
 }
 
 // applyPoll rereads only when something changed. If the ref tips are unchanged, history is not reread.

@@ -28,6 +28,7 @@ func TestFocusTriggersReload(t *testing.T) {
 func TestPollSkipsWhenUnchanged(t *testing.T) {
 	r := mainDevelopRepo(t)
 	m := repoModel(t, r, r.Dir)
+	m.bgFetchAt = m.now() // no background fetch in this test (TestAutoFetch covers it)
 	gen := m.gen
 	m.d.Log = append(m.d.Log, git.Commit{Hash: hx("sentinel"), Subject: "sentinel"}) // rereading history makes it disappear
 	m.logChanged()

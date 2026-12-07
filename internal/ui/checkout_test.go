@@ -67,7 +67,7 @@ func TestMoveToOwnWorktree(t *testing.T) {
 	if m.dir != wt || m.CdTarget() != wt || m.d.Snap.Here != "develop" {
 		t.Fatalf("dir %s cd %s here %s", m.dir, m.CdTarget(), m.d.Snap.Here)
 	}
-	if m.t == nil || !strings.Contains(strings.Join(m.t.lines, " "), "worktree · your shell follows when you quit") || !strings.Contains(out, "Done") {
+	if m.t == nil || !strings.Contains(strings.Join(m.t.lines, " "), "worktree · your shell follows when you quit") || !strings.Contains(out, "✓ Moved to the") {
 		t.Fatal("toast missing")
 	}
 	if got := r.Git("symbolic-ref", "--short", "HEAD"); got != "main" {

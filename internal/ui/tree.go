@@ -410,15 +410,19 @@ func (m *Model) renderTree(r Rect) []string {
 		}
 		if rows[j].Group {
 			body = append(body, m.groupLine(w))
+			if m.sel == originGroup && m.focus == FocusTree {
+				m.anchor = &spot{r.X + 1 + ansi.StringWidth(strings.TrimRight(ansi.Strip(body[len(body)-1]), " ")), y}
+			}
 			m.hit(Rect{r.X + 1, y, w, 1}, func(m *Model) tea.Cmd { m.focus = FocusTree; m.choose(originGroup); m.foldOrigin(); return nil })
 			continue
 		}
+		id, name := rows[j].id(), ""
 		if t := rows[j].T; t != nil {
-			body = append(body, m.tagLine(t, w))
+			body, name = append(body, m.tagLine(t, w)), t.Name
 		} else {
-			body = append(body, m.treeLine(rows[j].B, w))
+			body, name = append(body, m.treeLine(rows[j].B, w)), rows[j].B.Name
 		}
-		id := rows[j].id()
+		m.anchorAt(FocusTree, id == m.sel, r.X+min(4+ansi.StringWidth(name), w), y) // mark, dot or ◆, space, name
 		m.hit(Rect{r.X + 1, y, w, 1}, func(m *Model) tea.Cmd { m.focus = FocusTree; m.choose(id); return nil })
 	}
 	foot := fg(cAhead).r("↑") + fg(cMut).r(" to push  ") + fg(cBehind).r("↓") + fg(cMut).r(" to pull · same as in Commits")

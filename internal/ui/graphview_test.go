@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -32,12 +33,44 @@ func TestGraphShowsChipsAndColumns(t *testing.T) {
 	}
 }
 
-func TestGraphSelectedTipMarker(t *testing.T) {
+// The selected tip row lights up and eases back to a faint tint. Ticks run only for the latest selection and stop when the fade ends.
+func TestGraphSelectedTipFades(t *testing.T) {
+	now := time.Now()
+	clock := func() time.Time { return now }
+	lit, rest := sty{bg: mix(cKey, cBg, .72)}.sgr(), sty{bg: mix(cKey, cBg, .22)}.sgr()
 	m := fakeWith(fakeData(), 160, 50)
+	m.now = clock
 	m.choose("feature/old-report")
-	out := drive(t, m)
-	if l := lineWith(out, "o400000"); !strings.Contains(l, "▶") {
-		t.Fatalf("tip row %q", l)
+	drive(t, m)
+	row := func() string { return lineWith(m.View().Content, "o400000") }
+	if l := row(); !strings.Contains(l, lit) || strings.Contains(ansi.Strip(l), "▶") {
+		t.Fatalf("just selected %q", l)
+	}
+	now = now.Add(tipFade / 2)
+	if l := row(); strings.Contains(l, lit) || strings.Contains(l, rest) {
+		t.Fatalf("half way %q", l)
+	}
+	m.after = func(_ time.Duration, msg tea.Msg) tea.Cmd { return func() tea.Msg { return msg } }
+	if _, cmd := m.Update(fadeTick{m.flashAt}); cmd == nil {
+		t.Fatal("ticks stopped while fading")
+	}
+	if _, cmd := m.Update(fadeTick{m.flashAt.Add(-tipFade / 4)}); cmd != nil {
+		t.Fatal("an earlier selection's ticks kept running")
+	}
+	now = now.Add(tipFade)
+	if _, cmd := m.Update(fadeTick{m.flashAt}); cmd != nil {
+		t.Fatal("ticks kept running after the fade")
+	}
+	if l := row(); !strings.Contains(l, rest) {
+		t.Fatalf("faded %q", l)
+	}
+	// A branch only on origin lights its tip the same way.
+	m = fakeWith(withOriginOnly(fakeData()), 160, 50)
+	m.now = clock
+	m.choose("feature/refund")
+	drive(t, m)
+	if l := lineWith(m.View().Content, "리포트 필터"); !strings.Contains(l, lit) {
+		t.Fatalf("origin-only tip row %q", l)
 	}
 }
 

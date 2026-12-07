@@ -141,7 +141,7 @@ func commandList() []Cmd {
 			return "Push " + b.Name
 		}, En: "push", Aliases: []string{"푸시", "올리기"}, Why: whyKey("P"), Run: pressKey("P")},
 		{Key: "f", Any: true, Label: label("Fetch from origin"), En: "fetch", Aliases: []string{"ft", "패치"}, Why: func(m *Model, _ *git.Branch) string {
-			if m.fetching {
+			if m.fetching || m.bgFetch {
 				return "Already fetching"
 			}
 			return ""
