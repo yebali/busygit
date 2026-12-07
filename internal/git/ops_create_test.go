@@ -23,7 +23,7 @@ func cfg(r interface{ Git(...string) string }, key string) string {
 
 func TestCreateBranchRecords(t *testing.T) {
 	r := mainDevelop(t)
-	if err := CreateBranch(ctx, Runner{r.Dir}, "feature/x", "develop"); err != nil {
+	if err := CreateBranch(ctx, Runner{Dir: r.Dir}, "feature/x", "develop"); err != nil {
 		t.Fatal(err)
 	}
 	if r.Git("rev-parse", "feature/x") != r.Git("rev-parse", "develop") {
@@ -37,7 +37,7 @@ func TestCreateBranchRecords(t *testing.T) {
 func TestAddWorktreeNewBranch(t *testing.T) {
 	r := mainDevelop(t)
 	p := filepath.Join(r.Root, "work-y")
-	if err := AddWorktree(ctx, Runner{r.Dir}, p, "feature/y", "develop"); err != nil {
+	if err := AddWorktree(ctx, Runner{Dir: r.Dir}, p, "feature/y", "develop"); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.GitIn(p, "symbolic-ref", "--short", "HEAD"); got != "feature/y" {
@@ -53,7 +53,7 @@ func TestAddWorktreeExistingBranch(t *testing.T) {
 	r.Git("branch", "feature/z", "develop")
 	r.Git("config", "branch.feature/z.gh-merge-base", "main")
 	p := filepath.Join(r.Root, "work-z")
-	if err := AddWorktree(ctx, Runner{r.Dir}, p, "", "feature/z"); err != nil {
+	if err := AddWorktree(ctx, Runner{Dir: r.Dir}, p, "", "feature/z"); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.GitIn(p, "symbolic-ref", "--short", "HEAD"); got != "feature/z" {
@@ -69,7 +69,7 @@ func TestSetBaseKeepsAfterMerge(t *testing.T) {
 	r.Git("branch", "release")
 	r.Git("branch", "feature/s", "develop")
 	r.Git("config", "branch.feature/s.description", "PR: develop · 머지 뒤: release")
-	if err := SetBase(ctx, Runner{r.Dir}, "feature/s", "release"); err != nil {
+	if err := SetBase(ctx, Runner{Dir: r.Dir}, "feature/s", "release"); err != nil {
 		t.Fatal(err)
 	}
 	if g, d := cfg(r, "branch.feature/s.gh-merge-base"), cfg(r, "branch.feature/s.description"); g != "release" || d != "PR: release · 머지 뒤: release" {
@@ -77,7 +77,7 @@ func TestSetBaseKeepsAfterMerge(t *testing.T) {
 	}
 	// without a description, write only the PR line
 	r.Git("branch", "feature/t", "develop")
-	if err := SetBase(ctx, Runner{r.Dir}, "feature/t", "main"); err != nil {
+	if err := SetBase(ctx, Runner{Dir: r.Dir}, "feature/t", "main"); err != nil {
 		t.Fatal(err)
 	}
 	if d := cfg(r, "branch.feature/t.description"); d != "PR: main" {
@@ -88,7 +88,7 @@ func TestSetBaseKeepsAfterMerge(t *testing.T) {
 func TestCheckName(t *testing.T) {
 	r := mainDevelop(t)
 	s := mustLoad(t, r.Dir)
-	run := Runner{r.Dir}
+	run := Runner{Dir: r.Dir}
 	for name, want := range map[string]string{
 		"":            "Enter a name",
 		"a b":         "Names can't contain spaces",

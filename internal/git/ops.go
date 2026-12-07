@@ -16,29 +16,87 @@ func Fetch(ctx context.Context, r Runner) error {
 	return err
 }
 
+// Stage adds files to the index as they are now: changes, new files and deletions alike (git add -A, only the given paths, read literally).
+// A staged rename passes only its new path (git knows the old one nowhere any more); an unstaged one, shown as a rename before the reread, passes both so it stays one.
+func Stage(ctx context.Context, r Runner, fs []FileChange) error {
+	args := []string{"--literal-pathspecs", "add", "-A", "--"}
+	for _, f := range fs {
+		if args = append(args, f.Path); f.From != "" && !f.Staged {
+			args = append(args, f.From)
+		}
+	}
+	_, err := r.Out(ctx, args...)
+	return err
+}
+
+// Unstage takes files out of the index, back to HEAD, leaving the worktree as it is.
+// Only staged files belong here: git refuses paths it does not know.
+// shortcut: needs HEAD, like Discard (a repo with no commits fails with git's message).
+func Unstage(ctx context.Context, r Runner, fs []FileChange) error {
+	return restore(ctx, r, fs, "--staged")
+}
+
+// restore runs git restore with flags on fs, read literally; a rename brings its old path back too.
+func restore(ctx context.Context, r Runner, fs []FileChange, flags ...string) error {
+	args := append(append([]string{"--literal-pathspecs", "restore"}, flags...), "--")
+	for _, f := range fs {
+		if args = append(args, f.Path); f.From != "" {
+			args = append(args, f.From)
+		}
+	}
+	_, err := r.Out(ctx, args...)
+	return err
+}
+
+// Discard puts files back to HEAD: staged and unstaged changes are undone, untracked files are deleted.
+// Only the given paths are touched, read literally (a '*' in a name is not a pattern).
+// shortcut: needs HEAD (fails in a repo with no commits) and leaves the folders of deleted new files behind, which git does not show; handle both if anyone hits them.
+func Discard(ctx context.Context, r Runner, fs []FileChange) error {
+	var tracked []FileChange
+	var untracked []string
+	for _, f := range fs {
+		if f.Untracked {
+			untracked = append(untracked, f.Path)
+		} else {
+			tracked = append(tracked, f)
+		}
+	}
+	if len(tracked) > 0 {
+		if err := restore(ctx, r, tracked, "--source=HEAD", "--staged", "--worktree"); err != nil {
+			return err
+		}
+	}
+	if len(untracked) > 0 {
+		_, err := r.Out(ctx, append([]string{"--literal-pathspecs", "clean", "-f", "--"}, untracked...)...)
+		return err
+	}
+	return nil
+}
+
 func hasUpstream(ctx context.Context, r Runner, b string) bool {
 	_, err := r.Out(ctx, "rev-parse", "--abbrev-ref", "--verify", "-q", b+"@{u}")
 	return err == nil
 }
 
-// Pull only fast-forwards. A checked-out branch runs merge --ff-only in its worktree; otherwise fetch origin b:b.
-func Pull(ctx context.Context, s *Snapshot, b *Branch) error {
-	if b.WT != nil {
-		r := Runner{Dir: b.WT.Path}
-		up := "@{u}"
-		if !hasUpstream(ctx, r, b.Name) {
-			up = "origin/" + b.Name
-		}
-		_, err := r.Out(ctx, "merge", "--ff-only", up)
-		return err
+// FastForward pulls a checked-out branch: merge --ff-only its upstream (origin/<name> without one) in its worktree. It never reaches origin.
+func FastForward(ctx context.Context, b *Branch) error {
+	wt := Runner{Dir: b.WT.Path}
+	up := "@{u}"
+	if !hasUpstream(ctx, wt, b.Name) {
+		up = "origin/" + b.Name
 	}
-	_, err := Runner{Dir: s.Top}.Out(ctx, "fetch", "origin", b.Name+":"+b.Name)
+	_, err := wt.Out(ctx, "merge", "--ff-only", up)
 	return err
 }
 
-// Push uses -u the first time, and --force-with-lease if force.
-func Push(ctx context.Context, s *Snapshot, b *Branch, force bool) error {
-	r := Runner{Dir: s.Top}
+// Pull fast-forwards a branch that is not checked out: fetch origin b:b through r (the main folder's runner, see WithAccount).
+func Pull(ctx context.Context, r Runner, b *Branch) error {
+	_, err := r.Out(ctx, "fetch", "origin", b.Name+":"+b.Name)
+	return err
+}
+
+// Push uses -u the first time, and --force-with-lease if force. r is the main folder's runner (see WithAccount).
+func Push(ctx context.Context, r Runner, b *Branch, force bool) error {
 	args := []string{"push"}
 	if force {
 		args = append(args, "--force-with-lease")

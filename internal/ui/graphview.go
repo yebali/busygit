@@ -474,7 +474,7 @@ func (m *Model) renderGraph(r Rect) []string {
 	if m.focus == FocusGraph {
 		foot = "↑↓ commits  enter files  ? legend"
 	}
-	return box(r, 3, "Commits · all branches"+m.titleSpin(), fg(cMut).r(pos), fg(cMut).r(foot), m.focus == FocusGraph, body)
+	return box(r, 4, "Commits · all branches"+m.titleSpin(), fg(cMut).r(pos), fg(cMut).r(foot), m.focus == FocusGraph, body)
 }
 
 const (

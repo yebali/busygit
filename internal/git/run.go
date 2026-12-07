@@ -11,8 +11,11 @@ import (
 	"sync"
 )
 
-// Runner runs git in Dir.
-type Runner struct{ Dir string }
+// Runner runs git in Dir. One made by WithAccount reaches the remote as a gh account instead of the configured credentials.
+type Runner struct {
+	Dir string
+	as  *account
+}
 
 // Error is a failed git command. Error() is git's own message verbatim, so it shows up unchanged in notifications.
 type Error struct {
@@ -29,15 +32,22 @@ func (r Runner) Out(ctx context.Context, args ...string) (string, error) {
 	return strings.TrimRight(string(b), "\n"), err
 }
 
-// raw returns stdout as is (when trailing characters carry meaning, as in -z output).
+// cmd is git in Dir that fails rather than prompts; run as a gh account, its credentials come from that account alone.
 func (r Runner) cmd(ctx context.Context, args ...string) *exec.Cmd {
+	if r.as != nil {
+		args = append([]string{"-c", "credential.helper=", "-c", "credential.helper=" + tokenHelper}, args...)
+	}
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = r.Dir
 	// fail rather than ask for a password on the terminal (so it neither covers the screen nor steals keys)
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	if r.as != nil {
+		cmd.Env = append(cmd.Env, "BUSYGIT_GH_USER="+r.as.login, "BUSYGIT_GH_TOKEN="+r.as.token)
+	}
 	return cmd
 }
 
+// raw returns stdout as is (when trailing characters carry meaning, as in -z output).
 func (r Runner) raw(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := r.cmd(ctx, args...)
 	var out, errb bytes.Buffer

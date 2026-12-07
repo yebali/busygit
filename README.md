@@ -12,7 +12,7 @@ and the uncommitted work sitting in each worktree — on one screen.
 [![TUI](https://img.shields.io/badge/built%20with-Bubble%20Tea-ff69b4)](https://github.com/charmbracelet/bubbletea)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-<img src="assets/demo.gif" alt="busygit: moving through branches, the commit graph, the command palette and tabs" width="100%">
+<img src="assets/demo.gif" alt="busygit: staging files, the tags view, the commit graph, the command palette and tabs" width="100%">
 
 </div>
 
@@ -30,10 +30,11 @@ busygit puts those answers side by side:
 
 ## Features
 
-- 🌿 **Branch list with one ordering rule** — work in progress first, then branches with nothing of their own, then merged ones; most recent commit first within each group.
+- 🌿 **Branch list with one ordering rule** — work in progress first, then branches with nothing of their own, then merged ones; most recent commit first within each group. Branches that exist only on origin sit in their own group, and `[` `]` turns the pane into a list of tags.
 - 🪢 **Commit graph** across all branches, with smooth stems drawn as an image on terminals that support it (box-drawing characters elsewhere).
-- 📂 **Changes view** — uncommitted files of the selected branch's worktree, or the files of the selected commit, as a tree with a diff that shows old and new line numbers.
+- 📂 **Changes view** — uncommitted files of the selected branch's worktree, or the files of the selected commit, as a tree with a diff that shows old and new line numbers. Files are colored as in `git status` (green staged, red not staged); mark files (or all of them) to stage, unstage or discard them.
 - ⚡ **Everyday operations** — check out (jumps into the branch's worktree if it has one), rebase, merge (merge commit, fast-forward, squash or cherry-pick), pull (fast-forward only), push (asks before `--force-with-lease`), fetch, new branch, new worktree, change base, delete with a chosen scope.
+- 🔑 **Several GitHub accounts** — when origin refuses fetch, pull or push, busygit tries the other accounts logged in to the GitHub CLI (`gh`), for its own commands only, and remembers the one that worked for that repository.
 - 🧭 **Command palette** (`ctrl+p`) with fuzzy search. Commands that can't run right now stay visible and tell you why.
 - 🗂️ **Tabs** — one per project, reopened the next time you start; drag a tab to reorder.
 - 🖱️ **Mouse support** — click rows and labels, drag pane borders to resize and tabs to reorder.
@@ -82,8 +83,8 @@ The screen has five panes. Jump to any of them with its number, or walk through 
 |---|---|
 | **1 Folder** | The project in this tab. `enter` opens another project in a new tab. |
 | **2 Branches** | Every branch, its origin state, uncommitted file count and distance from its base; branches only on origin in their own group. `[` `]` switches to the tags, newest first. |
-| **3 Commits** | The graph of all branches. Branch labels are clickable; `↑`/`↓` mark commits to push/pull. |
-| **4 Uncommitted / Changes** | The selected branch's uncommitted files, or the selected commit's files. |
+| **3 Uncommitted / Changes** | The selected branch's uncommitted files, or the selected commit's files. |
+| **4 Commits** | The graph of all branches. Branch labels are clickable; `↑`/`↓` mark commits to push/pull. |
 | **5 Diff** | The selected file. |
 
 ## Keys
@@ -99,6 +100,8 @@ The screen has five panes. Jump to any of them with its number, or walk through 
 | `b` · `w` · `B` | New branch · New worktree · Change base |
 | `d` | Delete — choose how far (worktree, local branch, remote branch) |
 | `y` | Copy the worktree path |
+| `space` · `a` in Files | Mark a file · Mark all (or clear) |
+| `s` · `u` · `d` in Files | Stage · Unstage · Discard (new files are deleted) the marked uncommitted files, or the one under the cursor |
 | `/` | Search branches (or tags) |
 | `[` `]` | Switch the Branches pane between branches and tags |
 | `:` or `ctrl+p` | Command palette |
@@ -107,7 +110,7 @@ The screen has five panes. Jump to any of them with its number, or walk through 
 | `?` | All keys and the legend |
 | `q` | Quit |
 
-Press `?` any time for the full list and what every symbol means:
+The bottom line shows the keys of the focused pane. Press `?` any time for the full list and what every symbol means:
 
 <img src="assets/keys.png" alt="busygit help overlay listing every key and the legend" width="100%">
 
@@ -141,7 +144,7 @@ In the commit graph, the same commits carry `↑` (blue) or `↓` (orange) befor
 |---|---|
 | `BUSYGIT_STEMS=image` / `box` | Force image stems or box-drawing stems |
 
-Tabs, recent projects and pane sizes are stored in `~/Library/Application Support/busygit/`.
+Tabs, recent projects, pane sizes and the GitHub account each origin was reached with (the login name only, never a token) are stored in `~/Library/Application Support/busygit/`.
 
 ## Development
 

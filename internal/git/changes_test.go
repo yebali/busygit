@@ -40,7 +40,7 @@ func TestCommitFilesNumstat(t *testing.T) {
 	r.Write(r.Dir, "a.txt", "1\nX\n3\n4\n")
 	r.Git("add", "a.txt")
 	h := r.CommitFile("b.txt", "x\ny\nz\n", "c2")
-	fs, err := CommitFiles(context.Background(), Runner{r.Dir}, h)
+	fs, err := CommitFiles(context.Background(), Runner{Dir: r.Dir}, h)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestCommitFilesMergeFirstParent(t *testing.T) {
 	r.Commit("c2")
 	r.GitAt(r.Dir, "merge", "-q", "--no-ff", "-m", "merge feat", "feat")
 	h := r.Git("rev-parse", "HEAD")
-	fs, err := CommitFiles(context.Background(), Runner{r.Dir}, h)
+	fs, err := CommitFiles(context.Background(), Runner{Dir: r.Dir}, h)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestCommitFilesRename(t *testing.T) {
 	r.Git("mv", "old", "new")
 	r.GitAt(r.Dir, "commit", "-q", "-m", "mv")
 	h := r.Git("rev-parse", "HEAD")
-	fs, err := CommitFiles(context.Background(), Runner{r.Dir}, h)
+	fs, err := CommitFiles(context.Background(), Runner{Dir: r.Dir}, h)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,14 +85,14 @@ func TestCommitFilesRename(t *testing.T) {
 func TestCommitFilesRootCommit(t *testing.T) {
 	r := gittest.New(t)
 	h := r.CommitFile("a.txt", "1\n2\n", "c1")
-	fs, err := CommitFiles(context.Background(), Runner{r.Dir}, h)
+	fs, err := CommitFiles(context.Background(), Runner{Dir: r.Dir}, h)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := []fc{{"a.txt", 'A', 2, 0}}; !eqFC(brief(fs), want) {
 		t.Fatalf("got %+v", brief(fs))
 	}
-	d, err := CommitDiff(context.Background(), Runner{r.Dir}, h, fs[0])
+	d, err := CommitDiff(context.Background(), Runner{Dir: r.Dir}, h, fs[0])
 	if err != nil || d.Total != 2 {
 		t.Fatalf("diff=%+v err=%v", d, err)
 	}
@@ -105,14 +105,14 @@ func TestCommitFilesBinary(t *testing.T) {
 	r.Commit("c1")
 	h := r.CommitFile("img.png", png, "img")
 	ctx := context.Background()
-	fs, err := CommitFiles(ctx, Runner{r.Dir}, h)
+	fs, err := CommitFiles(ctx, Runner{Dir: r.Dir}, h)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(fs) != 1 || !fs[0].Binary {
 		t.Fatalf("got %+v", fs)
 	}
-	d, err := CommitDiff(ctx, Runner{r.Dir}, h, fs[0])
+	d, err := CommitDiff(ctx, Runner{Dir: r.Dir}, h, fs[0])
 	if err != nil || !d.Binary {
 		t.Fatalf("diff=%+v err=%v", d, err)
 	}
@@ -127,7 +127,7 @@ func TestWorktreeFiles(t *testing.T) {
 	r.Write(r.Dir, "u.txt", "2\n")
 	r.Write(r.Dir, "n/new.txt", "a\nb\nc\n")
 	ctx := context.Background()
-	fs, err := WorktreeFiles(ctx, Runner{r.Dir})
+	fs, err := WorktreeFiles(ctx, Runner{Dir: r.Dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,11 +145,11 @@ func TestWorktreeFiles(t *testing.T) {
 	if !n.Untracked || n.Status != 'A' || n.Add != 3 {
 		t.Fatalf("new %+v", n)
 	}
-	d, err := WorktreeDiff(ctx, Runner{r.Dir}, n)
+	d, err := WorktreeDiff(ctx, Runner{Dir: r.Dir}, n)
 	if err != nil || d.Total != 3 || d.Lines[0].Kind != '+' || d.Lines[0].New != 1 {
 		t.Fatalf("new diff %+v err=%v", d, err)
 	}
-	d, err = WorktreeDiff(ctx, Runner{r.Dir}, got["u.txt"])
+	d, err = WorktreeDiff(ctx, Runner{Dir: r.Dir}, got["u.txt"])
 	if err != nil || d.Total != 2 {
 		t.Fatalf("u diff %+v err=%v", d, err)
 	}

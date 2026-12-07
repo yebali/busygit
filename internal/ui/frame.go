@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -119,16 +120,39 @@ func ago(now, t time.Time) string {
 	return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 }
 
-// keyHints is the order of the key-hint line. When width runs short, entries are dropped from the end.
-var keyHints = []struct{ k, label string }{
-	{":", "commands"}, {"", "↑↓←→ 1–5 move"}, {"enter", "files"}, {"space", "checkout"}, {"[ ]", "tags"}, {"t", "new tab"}, {"{ }", "switch tab"}, {"x", "close tab"}, {"?", "all keys"}, {"f", "fetch"},
-	{"p", "pull"}, {"P", "push"}, {"b", "new branch"}, {"w", "worktree"}, {"B", "change base"}, {"y", "copy path"}, {"q", "quit"},
+type keyHint struct{ k, label string }
+
+// keyHints is the key-hint line for the focused pane: its main keys, most used first, between : and ? (which lead to every key) and q.
+// When width runs short, entries are dropped from the end.
+func (m *Model) keyHints() []keyHint {
+	var pane []keyHint
+	switch m.focus {
+	case FocusWD:
+		pane = []keyHint{{"", "↓ branches"}, {"enter", "open project"}, {"t", "new tab"}, {"{ }", "switch tab"}, {"x", "close tab"}}
+	case FocusTree:
+		if m.tagView {
+			pane = []keyHint{{"", "↑↓→ move"}, {"[ ]", "branches"}, {"/", "search"}, {"f", "fetch"}}
+			break
+		}
+		pane = []keyHint{{"", "↑↓→ move"}, {"enter", "files"}, {"space", "checkout"}, {"[ ]", "tags"}, {"/", "search"}, {"f", "fetch"}, {"p", "pull"}, {"P", "push"},
+			{"b", "new branch"}, {"w", "worktree"}, {"d", "delete"}, {"r", "rebase"}, {"m", "merge"}, {"B", "change base"}, {"y", "copy path"}}
+	case FocusGraph: // branch keys act on the branch whose chip the cursor last landed on
+		pane = []keyHint{{"", "↑↓ move  ← branches"}, {"enter", "files"}, {"space", "checkout"}, {"b", "new branch"}, {"w", "worktree"}, {"r", "rebase"}, {"m", "merge"}, {"f", "fetch"}}
+	case FocusFiles:
+		pane = []keyHint{{"", "↑↓ move  ← back"}, {"enter", "diff"}}
+		if src, _, _ := m.chgSrc(); src.Hash == "" {
+			pane = append(pane, keyHint{"space", "mark"}, keyHint{"a", "mark all"}, keyHint{"s", "stage"}, keyHint{"u", "unstage"}, keyHint{"d", "discard"})
+		}
+	case FocusDiff:
+		pane = []keyHint{{"", "↑↓ scroll  ← files"}}
+	}
+	return slices.Concat([]keyHint{{":", "commands"}, {"?", "all keys"}}, pane, []keyHint{{"q", "quit"}})
 }
 
 func (m *Model) renderKeys(y, w int) string {
 	var b strings.Builder
 	x := 0
-	for i, h := range keyHints {
+	for i, h := range m.keyHints() {
 		var s string
 		switch {
 		case h.k == ":":

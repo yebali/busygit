@@ -419,6 +419,7 @@ func TestTabBarMouse(t *testing.T) {
 	if m.d.Snap.Dir != r.Dir {
 		t.Fatalf("click on tab: %s", m.d.Snap.Dir)
 	}
+	m.focus = FocusWD // the Folder pane lists the tab keys
 	keysLine := strings.Split(drive(t, m), "\n")[m.h-1]
 	drive(t, m, tea.MouseClickMsg{X: at(t, keysLine, "{ }"), Y: m.h - 1, Button: tea.MouseLeft})
 	if m.d.Snap.Dir != other {
@@ -488,11 +489,11 @@ func TestWorkFolderShowsWorktree(t *testing.T) {
 	}
 }
 
-// Number keys move to a pane directly: 1 working folder · 2 branches · 3 commit graph · 4 changed files · 5 diff. The number appears before the pane title.
+// Number keys move to a pane directly: 1 working folder · 2 branches · 3 changed files · 4 commit graph · 5 diff. The number appears before the pane title.
 func TestNumberKeysJumpToPanes(t *testing.T) {
 	m := cartModel(t, false) // 3 files with uncommitted changes on feature/cart
 	out := drive(t, m)
-	for _, s := range []string{"─ 1 Folder", "2 Branches", "─ 3 Commits", "─ 4 Uncommitted", "─ 5 "} {
+	for _, s := range []string{"─ 1 Folder", "2 Branches", "─ 3 Uncommitted", "─ 4 Commits", "─ 5 "} {
 		if !strings.Contains(out, s) {
 			t.Errorf("title missing %q", s)
 		}
@@ -500,7 +501,7 @@ func TestNumberKeysJumpToPanes(t *testing.T) {
 	for _, c := range []struct {
 		k    string
 		want Focus
-	}{{"5", FocusDiff}, {"1", FocusWD}, {"3", FocusGraph}, {"4", FocusFiles}, {"2", FocusTree}, {"4", FocusFiles}, {"5", FocusDiff}, {"4", FocusFiles}} {
+	}{{"5", FocusDiff}, {"1", FocusWD}, {"4", FocusGraph}, {"3", FocusFiles}, {"2", FocusTree}, {"3", FocusFiles}, {"5", FocusDiff}, {"3", FocusFiles}} {
 		if drive(t, m, key(c.k)); m.focus != c.want {
 			t.Fatalf("%s → focus %v want %v", c.k, m.focus, c.want)
 		}
@@ -508,10 +509,10 @@ func TestNumberKeysJumpToPanes(t *testing.T) {
 	if out = drive(t, m, key("2")); !strings.Contains(out, "● 2 Branches") {
 		t.Fatal("focused title should show ● 2")
 	}
-	// on a branch with no changes, 4 and 5 do not move the pane but show a notice
+	// on a branch with no changes, 3 and 5 do not move the pane but show a notice
 	m.choose("main")
-	if out = drive(t, m, key("4")); m.focus != FocusTree || !strings.Contains(out, "Note") {
-		t.Fatalf("4 without changes: focus %v", m.focus)
+	if out = drive(t, m, key("3")); m.focus != FocusTree || !strings.Contains(out, "Note") {
+		t.Fatalf("3 without changes: focus %v", m.focus)
 	}
 	drive(t, m, key("esc"))
 	if drive(t, m, key("5")); m.focus != FocusTree {
@@ -522,8 +523,8 @@ func TestNumberKeysJumpToPanes(t *testing.T) {
 		t.Fatalf("1 in a short window: focus %v", m.focus)
 	}
 	// in the search line, digits are taken as text
-	drive(t, m, key("esc"), key("/"), key("3"))
-	if m.search == nil || m.search.q != "3" || m.focus == FocusGraph {
+	drive(t, m, key("esc"), key("/"), key("4"))
+	if m.search == nil || m.search.q != "4" || m.focus == FocusGraph {
 		t.Fatal("digits should go into the search")
 	}
 }

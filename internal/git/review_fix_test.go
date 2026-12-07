@@ -102,16 +102,16 @@ func TestDiffIgnoresUserDiffConfig(t *testing.T) {
 	h := r.CommitFile("a.txt", "1\n2\n", "c2")
 	r.Git("config", "diff.external", "/bin/echo")
 	r.Git("config", "color.ui", "always")
-	fs, err := CommitFiles(ctx, Runner{r.Dir}, h)
+	fs, err := CommitFiles(ctx, Runner{Dir: r.Dir}, h)
 	if err != nil || len(fs) != 1 || fs[0].Add != 1 {
 		t.Fatalf("files %+v err %v", fs, err)
 	}
-	d, err := CommitDiff(ctx, Runner{r.Dir}, h, fs[0])
+	d, err := CommitDiff(ctx, Runner{Dir: r.Dir}, h, fs[0])
 	if err != nil || d.Total != 1 {
 		t.Fatalf("commit diff %+v err %v", d, err)
 	}
 	r.Write(r.Dir, "a.txt", "1\n2\n3\n")
-	d, err = WorktreeDiff(ctx, Runner{r.Dir}, FileChange{Path: "a.txt", Status: 'M'})
+	d, err = WorktreeDiff(ctx, Runner{Dir: r.Dir}, FileChange{Path: "a.txt", Status: 'M'})
 	if err != nil || d.Total != 1 || !strings.HasPrefix(d.Lines[0].Text, "@@") && d.Lines[0].Kind != '@' {
 		t.Fatalf("worktree diff %+v err %v", d, err)
 	}

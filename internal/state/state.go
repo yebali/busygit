@@ -1,4 +1,4 @@
-// Package state reads and writes the state file that stores pane sizes, recently opened folders, and open tabs (there is no settings file).
+// Package state reads and writes the state file that stores pane sizes, recently opened folders, open tabs, and the gh account each origin was reached with (there is no settings file).
 package state
 
 import (
@@ -51,6 +51,18 @@ func read(path string, v any) bool {
 
 // SaveDirs saves the folder list the same way as Save.
 func SaveDirs(path string, dirs []string) error { return write(path, dirs) }
+
+// LoadMap is a string map (the gh account that reached each origin). It is nil if the file is missing or corrupt.
+func LoadMap(path string) map[string]string {
+	var m map[string]string
+	if !read(path, &m) {
+		return nil
+	}
+	return m
+}
+
+// SaveMap saves a string map the same way as Save.
+func SaveMap(path string, m map[string]string) error { return write(path, m) }
 
 func write(path string, v any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

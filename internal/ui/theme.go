@@ -29,6 +29,7 @@ const (
 	cChip    = "#262A33" // dark chip background (merged branch, origin)
 	cFocus   = "#8FA3C8"
 	cUnnamed = "#6E7480"
+	cMark    = "#D7A6FF" // names of marked files in the Files pane: a hue no status letter uses
 )
 
 var rootColors = map[string]string{"develop": "#6CA8FF", "main": "#FF8A80", "release": "#B79CFF"}

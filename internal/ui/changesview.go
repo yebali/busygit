@@ -20,6 +20,7 @@ type changesMsg struct {
 	tab   *tabState
 	key   string
 	gen   int
+	edits int // fEdits when the read started
 	files []git.FileChange
 	err   error
 }
@@ -138,6 +139,8 @@ func fileTree(fs []git.FileChange) ([]git.FileChange, []fileRow) {
 			rows = append(rows, fileRow{Depth: depth, Dir: name + "/", F: -1})
 			walk(c, depth+1)
 		}
+		// by name, not git's order (tracked before untracked), so staging or unstaging a file leaves it where it is
+		slices.SortFunc(n.files, func(a, b git.FileChange) int { return strings.Compare(a.Path, b.Path) })
 		for _, f := range n.files {
 			rows = append(rows, fileRow{Depth: depth, F: len(order)})
 			order = append(order, f)
@@ -178,10 +181,13 @@ func (m *Model) syncChanges() tea.Cmd {
 	tab := m.tabState
 	if (src.Key != m.filesKey || gen != m.filesGen) && (src.Key != m.filesWant || gen != m.filesWantGen) {
 		m.filesWant, m.filesWantGen = src.Key, gen
-		read := m.readFiles
+		read, edits := m.readFiles, m.fEdits
+		if len(m.stageQ) > 0 {
+			edits = -1 // git is partway through the shown stages, so this read is never current
+		}
 		cmds = append(cmds, func() tea.Msg {
 			fs, err := read(context.Background(), src)
-			return changesMsg{tab: tab, key: src.Key, gen: gen, files: fs, err: err}
+			return changesMsg{tab: tab, key: src.Key, gen: gen, edits: edits, files: fs, err: err}
 		})
 	}
 	if f, ok := m.curFile(src); ok {
@@ -202,14 +208,25 @@ func (m *Model) applyChanges(msg changesMsg) tea.Cmd {
 	if msg.key != m.filesWant || msg.gen != m.filesWantGen {
 		return nil
 	}
+	if msg.key == m.filesKey && msg.edits != m.fEdits { // read before a stage shown ahead of git: the reread after the stage brings the list (filesWant stays, so this gen isn't read again)
+		return nil
+	}
 	m.filesWant = ""
 	if msg.err != nil {
 		return m.toast(ToastErr, strings.Split(msg.err.Error(), "\n")...)
 	}
+	m.filesEdits = msg.edits
 	if msg.key != m.filesKey {
-		m.fi, m.fTop, m.dTop = 0, 0, 0
+		m.fi, m.fTop, m.dTop, m.fmarks = 0, 0, 0, nil
 	}
 	m.files, m.frows = fileTree(msg.files)
+	if len(m.fmarks) > 0 { // marks stay only on files still changed, so they are always among the shown files
+		keep := map[string]bool{}
+		for _, f := range m.marked(m.files) {
+			keep[f.Path] = true
+		}
+		m.fmarks = keep
+	}
 	m.filesKey, m.filesGen = msg.key, msg.gen
 	return nil
 }
@@ -260,8 +277,8 @@ func (m *Model) toFiles() tea.Cmd {
 	return nil
 }
 
-// goPane jumps straight to a pane by number key: 1 working folder · 2 branches · 3 commit graph · 4 uncommitted files · 5 diff (the order → and tab move through).
-// The way in matches the arrows (3 is →; 4 and 5 are like enter, going to the changes of the selected branch or commit).
+// goPane jumps straight to a pane by number key: 1 working folder · 2 branches · 3 changed files down the left column, 4 commit graph · 5 diff down the right.
+// The way in matches the arrows (4 is → into the graph; 3 and 5 are like enter, going to the changes of the selected branch or commit).
 func (m *Model) goPane(k string) tea.Cmd {
 	switch k {
 	case "1":
@@ -271,11 +288,11 @@ func (m *Model) goPane(k string) tea.Cmd {
 		m.focus = FocusWD
 	case "2":
 		m.focus = FocusTree
-	case "3":
+	case "4":
 		if m.focus != FocusGraph {
 			return m.toGraph()
 		}
-	default: // 4, 5
+	default: // 3, 5
 		if m.focus != FocusFiles && m.focus != FocusDiff {
 			if cmd := m.toFiles(); m.focus != FocusFiles {
 				return cmd // toast saying there is no file to view
@@ -309,10 +326,100 @@ func (m *Model) filesKey2(k string) (tea.Cmd, bool) {
 		if m.srcBranch {
 			m.focus = FocusTree
 		}
+	case "space", "a", "s", "u", "d": // here, not the branch keys of the same letters
+		if src.Hash != "" {
+			return m.toast(ToastTip, "Only uncommitted changes can be staged or discarded"), true
+		}
+		return m.markKey(k, src), true
 	default:
 		return nil, false
 	}
 	return nil, true
+}
+
+// markKey: space marks the file under the cursor, a marks every file (or clears them when all are marked).
+// s stages, u unstages and d asks to discard the marked files, or else the one under the cursor.
+func (m *Model) markKey(k string, src chgSource) tea.Cmd {
+	fs := m.shownFiles(src)
+	f, ok := m.curFile(src)
+	if !ok {
+		return nil
+	}
+	if m.fmarks == nil && (k == "space" || k == "a") {
+		m.fmarks = map[string]bool{}
+	}
+	targets := func() []git.FileChange {
+		if t := m.marked(fs); len(t) > 0 {
+			return t
+		}
+		return []git.FileChange{f}
+	}
+	switch k {
+	case "space":
+		if m.fmarks[f.Path] {
+			delete(m.fmarks, f.Path)
+		} else {
+			m.fmarks[f.Path] = true
+		}
+	case "a":
+		all := len(m.fmarks) == len(fs) // marks are only ever on shown files
+		clear(m.fmarks)
+		if !all {
+			for _, f := range fs {
+				m.fmarks[f.Path] = true
+			}
+		}
+	case "s", "u":
+		return m.stageNow(src, targets(), k == "s")
+	case "d":
+		if m.filesEdits != m.fEdits { // the list shows stages git hasn't done, or that haven't been reread yet
+			return m.toast(ToastTip, "Wait a moment · staging is still going")
+		}
+		m.askDiscard(src, targets())
+	}
+	return nil
+}
+
+// marked is the marked files among fs, in list order.
+func (m *Model) marked(fs []git.FileChange) []git.FileChange {
+	var out []git.FileChange
+	for _, f := range fs {
+		if m.fmarks[f.Path] {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// askDiscard confirms discarding fs in src's worktree. Cancel is the default button: it can't be undone.
+func (m *Model) askDiscard(src chgSource, fs []git.FileChange) {
+	body := []string{"Puts " + count(len(fs), "file") + " back to the last commit in " + home(src.Dir)}
+	n := 0
+	for _, f := range fs {
+		if f.Status == 'A' { // not in the last commit, staged or not: restore deletes it as clean does
+			n++
+		}
+	}
+	if n > 0 {
+		body = append(body, fg(cErr).r(count(n, "new file")+" will be deleted"))
+	}
+	body = append(body, "")
+	for i, f := range fs {
+		if i == 8 {
+			body = append(body, fg(cMut).r(fmt.Sprintf("… and %d more", len(fs)-i)))
+			break
+		}
+		body = append(body, fg(fileColor(f, true)).bold().r(string(f.Status))+" "+f.Path)
+	}
+	body = append(body, "", fg(cMut).r("This can't be undone"))
+	m.open(&confirmBox{title: "Discard changes", body: body, ok: "Discard", run: func(m *Model) tea.Cmd {
+		r := git.Runner{Dir: src.Dir}
+		// It moves no ref, so only the state is reread (light). With no file left, relayout takes focus back where it came from.
+		return m.startOp("Discarding", func(ctx context.Context) error { return git.Discard(ctx, r, fs) }, func(m *Model) tea.Cmd {
+			m.fmarks = nil
+			return m.toast(ToastOK, "Discarded "+count(len(fs), "file"))
+		}, true)
+	}})
 }
 
 func (m *Model) diffKey2(k string) (tea.Cmd, bool) {
@@ -339,30 +446,40 @@ func commas(n int) string {
 
 var stColor = map[byte]string{'M': cKey, 'A': cWt, 'D': cErr, 'R': cAhead}
 
-func ctag(f git.FileChange) string {
+// fileColor is a file's color. In a worktree's changes (wt) it follows git status: green staged, red not staged (changed or untracked), and the letter says the kind; in a commit it is the kind.
+func fileColor(f git.FileChange, wt bool) string {
 	switch {
+	case !wt:
+		return stColor[f.Status]
 	case f.Staged:
-		return fg(cWt).on("#1B2822").r(" staged ")
-	case f.Untracked:
-		return fg(cAhead).on("#1B2333").r(" untracked ")
+		return cWt
 	}
-	return ""
+	return cErr
 }
+
+// wtLegend is the Files pane foot for a worktree's changes, in the colors of fileColor.
+var wtLegend = fg(cWt).r("staged") + "  " + fg(cErr).r("unstaged") + fg(cMut).r(" · M A D R kind")
 
 func splitPath(p string) (name, dir string) {
 	i := strings.LastIndex(p, "/")
 	return p[i+1:], p[:i+1]
 }
 
-// fileLine is one file row: status letter, name, tag, and the added/removed line counts on the right.
-func (m *Model) fileLine(f git.FileChange, depth, w int, sel bool) string {
+// fileLine is one file row: status letter, name, and the added/removed line counts on the right. In a worktree's changes (wt) the letter and name take fileColor; a marked name is violet.
+func (m *Model) fileLine(f git.FileChange, depth, w int, sel, wt bool) string {
 	on := sel && m.focus == FocusFiles
 	mark := " "
 	if on {
 		mark = fg(cKey).r("▌")
 	}
 	name, _ := splitPath(f.Path)
-	ns := fg(cFg)
+	c, ns := fileColor(f, wt), fg(cFg)
+	switch {
+	case m.fmarks[f.Path]:
+		ns = fg(cMark)
+	case wt: // the name says staged, unstaged or new by its color
+		ns = fg(c)
+	}
 	if sel {
 		ns = ns.bold()
 	}
@@ -374,10 +491,7 @@ func (m *Model) fileLine(f git.FileChange, depth, w int, sel bool) string {
 		}
 		right += " "
 	}
-	left := mark + filePad(depth, w) + fg(stColor[f.Status]).bold().r(string(f.Status)) + " " + ns.r(name)
-	if t := ctag(f); t != "" {
-		left += " " + t
-	}
+	left := mark + filePad(depth, w) + fg(c).bold().r(string(f.Status)) + " " + ns.r(name)
 	line := fit(fit(left, max(w-ansi.StringWidth(right), 1))+right, w)
 	switch {
 	case on:
@@ -402,12 +516,13 @@ func dirLine(row fileRow, w int) string {
 
 func tabs(s string) string { return strings.ReplaceAll(strings.ReplaceAll(s, "\t", "    "), "\r", "") }
 
-func (m *Model) diffLines(f git.FileChange, w int) []string {
+func (m *Model) diffLines(f git.FileChange, w int, wt bool) []string {
 	name, dir := splitPath(f.Path)
-	head := fg(cMut).r(" "+dir) + fg(cFg).bold().r(name)
-	if t := ctag(f); t != "" {
-		head += "  " + t
+	ns := fg(cFg)
+	if wt {
+		ns = fg(fileColor(f, true))
 	}
+	head := fg(cMut).r(" "+dir) + ns.bold().r(name)
 	out := []string{fit(head, w)}
 	d := m.diff
 	if d.Binary || f.Binary {
@@ -500,12 +615,19 @@ func (m *Model) renderFiles(r Rect) []string {
 				body = append(body, dirLine(row, w))
 				continue
 			}
-			body = append(body, m.fileLine(fs[row.F], row.Depth, w, row.F == m.fi))
+			body = append(body, m.fileLine(fs[row.F], row.Depth, w, row.F == m.fi, src.Hash == ""))
 			fi := row.F
 			m.hit(Rect{r.X + 1, r.Y + 1 + i, w, 1}, func(m *Model) tea.Cmd { m.fi, m.focus = fi, FocusFiles; return nil })
 		}
 	}
-	return box(r, 4, title, hint, fg(cMut).r(chgLegend), m.focus == FocusFiles, body)
+	foot := fg(cMut).r(chgLegend)
+	if src.Hash == "" {
+		foot = wtLegend
+	}
+	if k := len(m.fmarks); k > 0 && len(fs) > 0 { // the legend gives way while files are marked (the keys are on the bottom line)
+		foot = fg(cMark).bold().r(fmt.Sprintf("%d of %d marked", k, len(fs)))
+	}
+	return box(r, 3, title, hint, foot, m.focus == FocusFiles, body)
 }
 
 // renderDiff draws the diff pane (border included). The top line is the file's full path.
@@ -521,7 +643,7 @@ func (m *Model) renderDiff(r Rect) []string {
 		m.hit(r, func(m *Model) tea.Cmd { m.focus = FocusDiff; return nil })
 		w, ih := r.W-2, r.H-2
 		title, _ = splitPath(f.Path)
-		body = m.diffLines(f, w)
+		body = m.diffLines(f, w, src.Hash == "")
 		var lines []string
 		if src.Key+"\x00"+f.Path == m.diffKey {
 			lines = m.diffBody(w)

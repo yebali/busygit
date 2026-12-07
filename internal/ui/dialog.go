@@ -176,8 +176,9 @@ func dim(screen []string) []string {
 }
 
 type opDone struct {
-	err  error
-	done func(*Model) tea.Cmd
+	err   error
+	done  func(*Model) tea.Cmd
+	light bool // reread only the state afterwards (the operation moved no ref)
 }
 
 type spinTick struct{}
@@ -196,13 +197,18 @@ func (m *Model) titleSpin() string {
 
 // runOp shows the busy indicator and runs the command. On success it reloads and then runs done; on failure it shows the git message as an error toast and leaves the screen data as is.
 func (m *Model) runOp(label string, op func(ctx context.Context) error, done func(*Model) tea.Cmd) tea.Cmd {
+	return m.startOp(label, op, done, false)
+}
+
+// startOp is runOp; light is for an operation that moves no ref (discard), after which only the state is reread and the history is kept.
+func (m *Model) startOp(label string, op func(ctx context.Context) error, done func(*Model) tea.Cmd, light bool) tea.Cmd {
 	if m.busyOp != "" {
 		return m.toast(ToastTip, "Already working on it")
 	}
 	spin := m.startSpin()
 	m.busyOp = label
 	ctx := m.ctx
-	return tea.Batch(spin, func() tea.Msg { return opDone{err: op(ctx), done: done} })
+	return tea.Batch(spin, func() tea.Msg { return opDone{err: op(ctx), done: done, light: light} })
 }
 
 func (m *Model) applyOp(msg opDone) tea.Cmd {
@@ -213,7 +219,7 @@ func (m *Model) applyOp(msg opDone) tea.Cmd {
 	if msg.err != nil {
 		return m.toast(ToastErr, errLines(msg.err)...)
 	}
-	return m.reloadThen(msg.done)
+	return m.load(msg.done, msg.light)
 }
 
 func errLines(err error) []string {

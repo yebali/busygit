@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 
 	"github.com/yebali/busygit/internal/git"
 	"github.com/yebali/busygit/internal/gittest"
+	"github.com/yebali/busygit/internal/state"
 )
 
 // realModel builds a Model from a gittest repository (main, develop, pushed to origin).
@@ -74,5 +76,21 @@ func TestBusyBlocksSecondOp(t *testing.T) {
 	m.busyOp = "Fetching"
 	if out := drive(t, m, key("f")); !strings.Contains(out, "Already working on it") {
 		t.Fatal("second op should be blocked")
+	}
+}
+
+// The gh account that reached an origin is kept per origin across runs, and dropped once the configured credentials work again.
+func TestRememberAccount(t *testing.T) {
+	m, _ := stateModel(t)
+	const o = "https://github.com/o/r.git"
+	saved := func() map[string]string { return state.LoadMap(accountsPath(m.statePath)) }
+	m.rememberAccount(o, "me")
+	m.rememberAccount("", "me") // not https: nothing to remember by
+	if want := map[string]string{o: "me"}; !maps.Equal(m.accounts, want) || !maps.Equal(saved(), want) {
+		t.Fatalf("remembered %v, saved %v", m.accounts, saved())
+	}
+	m.rememberAccount(o, "")
+	if len(m.accounts) != 0 || len(saved()) != 0 {
+		t.Fatalf("forgot %v, saved %v", m.accounts, saved())
 	}
 }

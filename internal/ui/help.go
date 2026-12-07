@@ -10,22 +10,25 @@ import (
 // helpKeys is all keys and the legend (symbols of the Commits and Uncommitted panes).
 var helpKeys = [][2]string{
 	{"↑↓", "Move"}, {"←→  tab", "Switch pane · → steps into Branches → Commits → Files → Diff, ← steps back out"},
-	{"1–5", "Jump to a pane · 1 Folder  2 Branches  3 Commits  4 Files  5 Diff (the number in each pane title)"},
+	{"1–5", "Jump to a pane · 1 Folder  2 Branches  3 Files  4 Commits  5 Diff (the number in each pane title)"},
 	{"enter", "Show the selected branch's uncommitted changes · the selected commit's files · on 'origin only', fold or open the group"}, {"/", "Search branches, or tags in the tags view (↑↓ prev·next)"}, {"[  ]", "Branches pane: switch between branches and tags (◆ newest first)"}, {":  ctrl+p", "Commands"},
 	{"f", "Fetch · only refreshes where origin is"}, {"p", "Pull · fast-forward only, suggests r if diverged"},
 	{"P", "Push · -u the first time, asks for --force-with-lease if diverged"},
 	{"b", "New branch · creates just the branch"}, {"B", "Change base"},
 	{"r", "Rebase · moves the current branch (✓) onto the selected one. On the current branch, onto the latest base. Updates the saved base if it changes"},
 	{"m", "Merge · merges the selected branch into the current one (✓). Pick merge commit, fast-forward, squash or cherry-pick"},
-	{"d", "Delete · choose how far"},
-	{"space", "Check out · a branch with its own worktree takes you to that worktree · a branch only on origin (○): here or in a new worktree"},
+	{"d", "Delete · choose how far · in Files: discard the marked uncommitted changes, or the file under the cursor (new files are deleted)"},
+	{"space", "Check out · a branch with its own worktree takes you to that worktree · a branch only on origin (○): here or in a new worktree · in Files: mark a file"},
+	{"a", "In Files: mark every uncommitted file, or clear the marks"},
+	{"s", "In Files: stage the marked uncommitted files, or the file under the cursor"}, {"u", "In Files: unstage the marked files, or the file under the cursor"},
 	{"w", "New worktree · on a new branch, or for this branch"}, {"y", "Copy the worktree path"},
 	{"t", "New tab · open another project from recent, same folder or worktrees, or type a path starting with ~/"}, {"{  }", "Previous · next tab · drag a tab to move it"}, {"x", "Close tab"},
 	{"Folder", "↑ at the top of Branches · enter opens a project in a new tab"},
 	{"=", "Reset pane sizes · drag the borders between panes to resize"}, {"?", "All keys"}, {"esc", "Cancel · back"}, {"q", "Quit"},
 	{"Legend", "✓ current branch  ▣ worktree  ● commit  ◉ merge  ◌ uncommitted changes  ±3 uncommitted files  ▶ tip of the selected branch  ○ only on origin  ◆ tag"},
 	{"", "origin after a name: origin has the same commit  origin/name where origin is  ↑ to push  ↓ to pull (before the hash)  ∅ no remote  ✗ remote gone"},
-	{"", "dim chip merged  gray deleted branch  M modified  A added  D deleted  R renamed  staged = added for the next commit"},
+	{"", "dim chip merged  gray deleted branch  M modified  A added  D deleted  R renamed"},
+	{"", "uncommitted files, colored as in git status: green staged (added for the next commit)  red not staged (changed or new)  violet marked"},
 }
 
 type help struct {

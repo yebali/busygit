@@ -74,8 +74,15 @@ func whyKey(k string) func(*Model, *git.Branch) string {
 
 func noWhy(*Model, *git.Branch) string { return "" }
 
+// pressKey runs a command as its key. A branch action goes straight to runAction, since the focused pane may give its letter another meaning (space and d in Files).
 func pressKey(k string) func(*Model, *git.Branch) tea.Cmd {
-	return func(m *Model, _ *git.Branch) tea.Cmd { return m.press(k) }
+	return func(m *Model, _ *git.Branch) tea.Cmd {
+		if runs[k] != nil {
+			cmd, _ := m.runAction(k)
+			return cmd
+		}
+		return m.press(k)
+	}
 }
 
 func hereName(m *Model) string {

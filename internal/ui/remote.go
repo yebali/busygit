@@ -2,15 +2,59 @@ package ui
 
 import (
 	"context"
+	"maps"
+	"path/filepath"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/yebali/busygit/internal/git"
+	"github.com/yebali/busygit/internal/state"
 )
 
 func init() {
 	runs["p"] = (*Model).pull
 	runs["P"] = (*Model).push
+}
+
+func accountsPath(statePath string) string {
+	return filepath.Join(filepath.Dir(statePath), "accounts.json")
+}
+
+// remoteOp runs a command that reaches origin. If origin refuses access, git.WithAccount tries the other gh accounts; the one that works is remembered
+// for that origin and named after done's message in the success toast.
+func (m *Model) remoteOp(label string, run func(context.Context, git.Runner) error, done func(*Model) string) tea.Cmd {
+	dir, known := m.d.Snap.Top, maps.Clone(m.accounts)
+	var used, origin string // written by the op before it reports back, read in done
+	return m.runOp(label, func(ctx context.Context) error {
+		var err error
+		used, origin, err = git.WithAccount(ctx, dir, known, func(r git.Runner) error { return run(ctx, r) })
+		return err
+	}, func(m *Model) tea.Cmd {
+		m.rememberAccount(origin, used)
+		msg := done(m)
+		if used != "" {
+			msg += " · as " + used
+		}
+		return m.toast(ToastOK, msg)
+	})
+}
+
+// rememberAccount keeps the gh account that reached origin, or forgets it once the configured credentials do.
+func (m *Model) rememberAccount(origin, used string) {
+	if origin == "" || m.accounts[origin] == used {
+		return
+	}
+	if used == "" {
+		delete(m.accounts, origin)
+	} else {
+		if m.accounts == nil {
+			m.accounts = map[string]string{}
+		}
+		m.accounts[origin] = used
+	}
+	if m.statePath != "" {
+		_ = state.SaveMap(accountsPath(m.statePath), m.accounts)
+	}
 }
 
 // fetch refreshes only the origin position and reports how many new commits appeared.
@@ -22,8 +66,7 @@ func (m *Model) fetch() tea.Cmd {
 	for _, c := range m.d.Log {
 		old[c.Hash] = true
 	}
-	r := git.Runner{Dir: m.d.Snap.Top}
-	cmd := m.runOp("Fetching from origin", func(ctx context.Context) error { return git.Fetch(ctx, r) }, func(m *Model) tea.Cmd {
+	cmd := m.remoteOp("Fetching from origin", git.Fetch, func(m *Model) string {
 		n := 0
 		for _, c := range m.d.Log {
 			if c.WIP == "" && !old[c.Hash] {
@@ -31,19 +74,19 @@ func (m *Model) fetch() tea.Cmd {
 			}
 		}
 		if n > 0 {
-			return m.toast(ToastOK, "Fetched from origin · "+count(n, "new commit"))
+			return "Fetched from origin · " + count(n, "new commit")
 		}
-		return m.toast(ToastOK, "Fetched from origin")
+		return "Fetched from origin"
 	})
 	m.fetching = true
 	return cmd
 }
 
 func (m *Model) pull(b *git.Branch) tea.Cmd {
-	s := m.d.Snap
-	return m.runOp("Pulling "+b.Name, func(ctx context.Context) error { return git.Pull(ctx, s, b) }, func(m *Model) tea.Cmd {
-		return m.toast(ToastOK, "Pulled")
-	})
+	if b.WT != nil { // a fast-forward in its worktree: nothing reaches origin
+		return m.runOp("Pulling "+b.Name, func(ctx context.Context) error { return git.FastForward(ctx, b) }, func(m *Model) tea.Cmd { return m.toast(ToastOK, "Pulled") })
+	}
+	return m.remoteOp("Pulling "+b.Name, func(ctx context.Context, r git.Runner) error { return git.Pull(ctx, r, b) }, func(*Model) string { return "Pulled" })
 }
 
 func (m *Model) push(b *git.Branch) tea.Cmd {
@@ -55,8 +98,5 @@ func (m *Model) push(b *git.Branch) tea.Cmd {
 }
 
 func (m *Model) doPush(b *git.Branch, force bool) tea.Cmd {
-	s := m.d.Snap
-	return m.runOp("Pushing "+b.Name, func(ctx context.Context) error { return git.Push(ctx, s, b, force) }, func(m *Model) tea.Cmd {
-		return m.toast(ToastOK, "Pushed")
-	})
+	return m.remoteOp("Pushing "+b.Name, func(ctx context.Context, r git.Runner) error { return git.Push(ctx, r, b, force) }, func(*Model) string { return "Pushed" })
 }

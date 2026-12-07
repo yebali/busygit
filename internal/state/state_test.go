@@ -45,3 +45,19 @@ func TestDirsRoundTrip(t *testing.T) {
 		t.Fatalf("missing → %v", got)
 	}
 }
+
+func TestMapRoundTrip(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a", "accounts.json")
+	if err := SaveMap(p, map[string]string{"https://github.com/o/r.git": "me"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadMap(p); len(got) != 1 || got["https://github.com/o/r.git"] != "me" {
+		t.Fatalf("got %v", got)
+	}
+	if err := os.WriteFile(p, []byte("{broken"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadMap(p); got != nil {
+		t.Fatalf("broken → %v", got)
+	}
+}

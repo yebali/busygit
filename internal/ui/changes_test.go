@@ -42,10 +42,15 @@ func TestChangesFollowTreeSelection(t *testing.T) {
 	if m.sel != "feature/cart" {
 		t.Fatalf("sel %s", m.sel)
 	}
-	for _, s := range []string{"Uncommitted · feature/cart", "3 files", "▾ src/cart/", "staged", "untracked", "Cart.kt", "+4"} {
+	for _, s := range []string{"Uncommitted · feature/cart", "3 files", "▾ src/cart/", "Cart.kt", "+4", "staged  unstaged · M A D R kind"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("missing %q", s)
 		}
+	}
+	// Files not staged, changed or new, are red as in git status; no tag names their state.
+	raw := m.View().Content
+	if !strings.Contains(raw, fg(cErr).r("CartApi.kt")) || !strings.Contains(raw, fg(cErr).r("Total.kt")) || strings.Contains(out, "untracked") {
+		t.Errorf("file colors:\n%s", out)
 	}
 }
 

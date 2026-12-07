@@ -103,20 +103,24 @@ type tabState struct {
 	diffGen          int
 	diffWant         string
 	diffWantGen      int
-	fi, fTop, dTop   int     // selected file, top of the file list, top of the diff
-	fFollow          bool    // on the next draw the file list follows the selected line
-	loading          bool    // reloading
-	loadSeq, applied int     // last started / last applied load sequence number
-	sig              git.Sig // signature of the last loaded state
+	fi, fTop, dTop   int             // selected file, top of the file list, top of the diff
+	fFollow          bool            // on the next draw the file list follows the selected line
+	fmarks           map[string]bool // files marked (space, a) in the uncommitted changes shown, by path
+	fEdits           int             // stages and unstages shown before git did them (stageNow)
+	filesEdits       int             // fEdits when the shown file list was read: behind fEdits, the list is ahead of git
+	loading          bool            // reloading
+	loadSeq, applied int             // last started / last applied load sequence number
+	sig              git.Sig         // signature of the last loaded state
 }
 
 type Model struct {
 	*tabState               // current tab
 	tabs                    []*tabState
-	opening                 string   // name of the folder being opened in a new tab
-	pending                 []string // folders of last session's tabs being reopened
-	order                   []string // folder order of the tabs left open last time (where reopened tabs get slotted in)
-	recent                  []string // recently opened folders (new-tab picker)
+	opening                 string            // name of the folder being opened in a new tab
+	pending                 []string          // folders of last session's tabs being reopened
+	order                   []string          // folder order of the tabs left open last time (where reopened tabs get slotted in)
+	recent                  []string          // recently opened folders (new-tab picker)
+	accounts                map[string]string // origin URL → the gh account that last reached it, when not the configured one
 	statePath               string
 	w, h                    int
 	p                       Panes
@@ -143,7 +147,8 @@ type Model struct {
 	search                  *searchState // open search line
 	hinted                  map[string]bool
 	fetching                bool
-	busyOp                  string // name of the running operation
+	busyOp                  string     // name of the running operation
+	stageQ                  []stageJob // stages and unstages waiting for git, in order
 	spin                    int
 	ctx                     context.Context // operation context, canceled on exit
 	cancel                  context.CancelFunc
@@ -210,6 +215,7 @@ func New(dir, statePath string) (*Model, error) {
 	if statePath != "" {
 		m.sizes = state.Load(statePath)
 		m.recent = state.LoadDirs(recentPath(statePath))
+		m.accounts = state.LoadMap(accountsPath(statePath))
 		m.remember(d.Snap.Dir)
 		m.restoreTabs()
 		m.relayout()
@@ -434,6 +440,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.hereFlash = false
 	case opDone:
 		return m.applyOp(msg)
+	case stageDone:
+		return m.applyStage(msg)
 	case tea.FocusMsg:
 		m.focused = true
 		imeIn()
