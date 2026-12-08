@@ -137,7 +137,7 @@ func TestBackgroundFetchHoldsRemoteOps(t *testing.T) {
 	if out := drive(t, m, key("f")); !strings.Contains(out, "Already fetching") || m.busyOp != "" {
 		t.Fatalf("f during a background fetch:\n%s", out)
 	}
-	m.remoteOp("Pushing", nil, nil)
+	m.remoteOp("main", "Pushing main", "Pushed main", nil, nil)
 	if out := drive(t, m); !strings.Contains(out, "Fetching in the background") || m.busyOp != "" {
 		t.Fatalf("remote op during a background fetch:\n%s", out)
 	}

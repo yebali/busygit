@@ -76,7 +76,31 @@ func TestSpaceOnOriginOnlyAsksWhere(t *testing.T) {
 		}
 	}
 	drive(t, m, key("esc"))
-	if out := drive(t, m, key("d")); !strings.Contains(out, whyOriginOnly) {
-		t.Errorf("d on an origin-only branch:\n%s", out)
+	if out := drive(t, m, key("r")); !strings.Contains(out, whyOriginOnly) {
+		t.Errorf("r on an origin-only branch:\n%s", out)
+	}
+}
+
+func TestDeleteOriginOnlyBranch(t *testing.T) {
+	r := mainDevelopRepo(t)
+	const name = "feature/refund"
+	r.Git("push", "-q", "origin", "HEAD:refs/heads/"+name)
+	m := repoModel(t, r, r.Dir)
+	m.choose(name)
+	out := drive(t, m, key("d"))
+	if !strings.Contains(out, "Delete the remote branch origin/feature/refund?") {
+		t.Fatal(out)
+	}
+	drive(t, m, key("esc"))
+	if m.mod != nil || m.sel != name || r.Git("ls-remote", "--heads", "origin", name) == "" {
+		t.Fatal("cancel did not preserve the selected remote branch")
+	}
+	out = drive(t, m, key("d"), key("enter"))
+	pane := branchPane(m)
+	if !strings.Contains(pane, "✓ Deleted") || !strings.Contains(pane, "/refund") || !strings.Contains(out, "Deleted origin/"+name) || m.d.Snap.GetOriginOnly(name) != nil {
+		t.Fatalf("remote deletion result:\n%s", out)
+	}
+	if r.Git("ls-remote", "--heads", "origin", name) != "" || r.Git("branch", "--list", name) != "" {
+		t.Fatal("branch still exists after remote deletion")
 	}
 }

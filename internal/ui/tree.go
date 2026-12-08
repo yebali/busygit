@@ -14,10 +14,11 @@ import (
 // Group is the "origin only" title row (B is nil); below it come the branches that exist only on origin (B.OriginOnly).
 // In the tags view every row is a tag (T).
 type TreeRow struct {
-	B     *git.Branch
-	T     *git.Tag
-	Ghost bool
-	Group bool
+	B       *git.Branch
+	T       *git.Tag
+	Pending string // not selectable until git creates the branch
+	Ghost   bool
+	Group   bool
 }
 
 // originGroup is m.sel while the "origin only" title row is selected. It has a space, so no branch can have this name.
@@ -59,7 +60,10 @@ func (m *Model) branchRows() []TreeRow {
 			out = append(out, TreeRow{Ghost: true})
 		}
 	}
-	if !m.hasOrigin() {
+	if a := m.activity; a.running && a.row != originGroup && m.d.Snap.Get(a.row) == nil && m.d.Snap.GetOriginOnly(a.row) == nil {
+		out = append(out, TreeRow{Pending: a.row})
+	}
+	if !m.hasOrigin() && !(m.activity.row == originGroup && m.activity.running) {
 		return out
 	}
 	out = append(out, TreeRow{Group: true})
@@ -150,9 +154,6 @@ func (m *Model) abText(b *git.Branch, bare bool) string {
 		return fg(ac).r(fmt.Sprintf("%3s", as)) + " " + fg(cBehind).r(fmt.Sprintf("%4s", bs))
 	}
 	if b.Root {
-		if m.fetching {
-			return pad + fg(cKey).r(fmt.Sprintf("%8s", m.spinner()))
-		}
 		return pad + strings.Repeat(" ", 8)
 	}
 	base := m.d.Snap.Get(b.Base)
@@ -298,12 +299,15 @@ func (m *Model) treeLine(b *git.Branch, w int) string {
 	} else if m.isHere(b) {
 		dot = fg(cWt).bold().r("✓") + " "
 	}
+	if row, symbol, _ := m.branchStatus(); row == b.Name {
+		dot = symbol + dot
+	}
 	ab := ""
 	if w >= 30 {
 		ab = m.abText(b, w < 46)
 	}
 	cw := m.dirtyW()
-	avail := w - 3 - cw
+	avail := w - 1 - ansi.StringWidth(dot) - cw
 	if ab != "" {
 		avail -= ansi.StringWidth(ab) + 1
 	}
@@ -401,6 +405,11 @@ func (m *Model) renderTree(r Rect) []string {
 			continue
 		}
 		y := r.Y + 1 + len(sline) + i
+		if name := rows[j].Pending; name != "" {
+			_, symbol, _ := m.branchStatus()
+			body = append(body, " "+symbol+" "+name)
+			continue
+		}
 		if rows[j].Ghost {
 			body = append(body, m.ghostLine(w))
 			m.ghost = &ghostRow{r.X + 1, y, body[len(body)-1]}
@@ -429,6 +438,15 @@ func (m *Model) renderTree(r Rect) []string {
 		if len(rows) == 0 && len(body) > len(sline) {
 			body[len(sline)] = fg(cMut).r(" No tags yet")
 		}
+	}
+	if _, symbol, text := m.branchStatus(); text != "" {
+		// Keep the end of a long ref visible even in a narrow Branches pane.
+		verb, detail, _ := strings.Cut(text, " ")
+		room := max(1, w-3-ansi.StringWidth(verb)-3)
+		if n := ansi.StringWidth(detail); n > room {
+			detail = ansi.TruncateLeft(detail, n-room+1, "…")
+		}
+		foot = symbol + " " + fg(cFg).r(verb+" "+detail)
 	}
 	title, ox, ow := m.viewTitle()
 	head := 4 // "╭─ " and the pane number ("2 ")

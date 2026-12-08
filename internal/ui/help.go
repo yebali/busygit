@@ -17,7 +17,7 @@ var helpKeys = [][2]string{
 	{"b", "New branch · creates just the branch"}, {"B", "Change base"},
 	{"r", "Rebase · moves the current branch (✓) onto the selected one. On the current branch, onto the latest base. Updates the saved base if it changes"},
 	{"m", "Merge · merges the selected branch into the current one (✓). Pick merge commit, fast-forward, squash or cherry-pick"},
-	{"d", "Delete · choose how far · in Files: discard the marked uncommitted changes, or the file under the cursor (new files are deleted)"},
+	{"d", "Delete · choose how far, or delete the selected origin-only branch · in Files: discard the marked uncommitted changes, or the file under the cursor (new files are deleted)"},
 	{"space", "Check out · a branch with its own worktree takes you to that worktree · a branch only on origin (○): here or in a new worktree · in Files: mark a file"},
 	{"a", "In Files: mark every uncommitted file, or clear the marks"},
 	{"s", "In Files: stage the marked uncommitted files, or the file under the cursor"}, {"u", "In Files: unstage the marked files, or the file under the cursor"},

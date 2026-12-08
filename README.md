@@ -33,6 +33,7 @@ busygit puts those answers side by side:
 - 🌿 **Branch list with one ordering rule** — work in progress first, then branches with nothing of their own, then merged ones; most recent commit first within each group. Branches that exist only on origin sit in their own group, and `[` `]` turns the pane into a list of tags.
 - 🪢 **Commit graph** across all branches, with smooth stems drawn as an image on terminals that support it (box-drawing characters elsewhere). Selecting a branch lights up its tip commit, also for a branch that exists only on origin.
 - 📂 **Changes view** — uncommitted files of the selected branch's worktree, or the files of the selected commit, as a tree with a diff that shows old and new line numbers. Files are colored as in `git status` (green staged, red not staged); mark files (or all of them) to stage, unstage or discard them.
+- **Branch and worktree activity.** A spinner marks the target row while an operation runs. The Branches pane footer names the operation and keeps its latest result, even after a deleted branch disappears. Fetch marks the origin group.
 - ⚡ **Everyday operations** — check out (jumps into the branch's worktree if it has one), rebase, merge (merge commit, fast-forward, squash or cherry-pick), pull (fetches, then fast-forwards only), push (asks before `--force-with-lease`), fetch, new branch, new worktree, change base, delete with a chosen scope.
 - 🔑 **Several GitHub accounts** — when origin refuses fetch, pull or push, busygit tries the other accounts logged in to the GitHub CLI (`gh`), for its own commands only, and remembers the one that worked for that repository.
 - 💬 **Feedback where you look** — notes and results show up as a small chip right next to the row they are about and never take a key; an error is a dialog you close with `enter` or `esc`, so a stray key can't act behind it.
@@ -159,7 +160,7 @@ The screen has five panes. Jump to any of them with its number, or walk through 
 | `f` · `p` · `P` | Fetch now · Pull (fetches first) · Push |
 | `r` · `m` | Rebase the current branch onto the selected one · Merge the selected branch into the current one |
 | `b` · `w` · `B` | New branch · New worktree · Change base |
-| `d` | Delete — choose how far (worktree, local branch, remote branch) |
+| `d` | Delete — choose how far (worktree, local branch, remote branch). On an `origin only` branch, confirm to delete it directly from origin |
 | `y` | Copy the worktree path |
 | `space` · `a` in Files | Mark a file · Mark all (or clear) |
 | `s` · `u` · `d` in Files | Stage · Unstage · Discard (new files are deleted) the marked uncommitted files, or the one under the cursor |

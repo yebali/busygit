@@ -83,6 +83,6 @@ func (m *Model) viewTitle() (title string, ox, ow int) {
 		other = fmt.Sprintf("Branches · %d", len(m.d.Snap.Branches))
 		return fg(cDim).r(other) + "  " + fg(cFg).bold().r("Tags"), 0, ansi.StringWidth(other)
 	}
-	shown := fg(cFg).bold().r("Branches") + m.titleSpin()
+	shown := fg(cFg).bold().r("Branches")
 	return shown + "  " + fg(cDim).r(other), ansi.StringWidth(shown) + 2, ansi.StringWidth(other)
 }

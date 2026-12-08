@@ -207,9 +207,10 @@ func dim(screen []string) []string {
 }
 
 type opDone struct {
-	err   error
-	done  func(*Model) tea.Cmd
-	light bool // reread only the state afterwards (the operation moved no ref)
+	noReload bool
+	err      error
+	done     func(*Model) tea.Cmd
+	light    bool // reread only the state afterwards (the operation moved no ref)
 }
 
 type spinTick struct{}
@@ -226,12 +227,7 @@ func (m *Model) titleSpin() string {
 	return ""
 }
 
-// runOp shows the busy indicator and runs the command. On success it reloads and then runs done; on failure it shows the git message in the error dialog and leaves the screen data as is.
-func (m *Model) runOp(label string, op func(ctx context.Context) error, done func(*Model) tea.Cmd) tea.Cmd {
-	return m.startOp(label, op, done, false)
-}
-
-// startOp is runOp; light is for an operation that moves no ref (discard), after which only the state is reread and the history is kept.
+// startOp runs a file operation and refreshes the affected view on success.
 func (m *Model) startOp(label string, op func(ctx context.Context) error, done func(*Model) tea.Cmd, light bool) tea.Cmd {
 	if m.busyOp != "" {
 		return m.toast(ToastTip, "Already working on it")
@@ -243,6 +239,12 @@ func (m *Model) startOp(label string, op func(ctx context.Context) error, done f
 }
 
 func (m *Model) applyOp(msg opDone) tea.Cmd {
+	if m.activity.running {
+		if msg.err == nil && !msg.noReload && !m.quitting {
+			return m.load(dataMsg{branchRefresh: true, then: msg.done})
+		}
+		m.activity.finish(msg.err)
+	}
 	m.busyOp, m.fetching = "", false
 	if m.quitting {
 		return m.quit(true)
@@ -250,7 +252,10 @@ func (m *Model) applyOp(msg opDone) tea.Cmd {
 	if msg.err != nil {
 		return m.toast(ToastErr, errLines(msg.err)...)
 	}
-	return m.load(msg.done, msg.light)
+	if msg.noReload {
+		return msg.done(m)
+	}
+	return m.load(dataMsg{then: msg.done, light: msg.light})
 }
 
 func errLines(err error) []string {

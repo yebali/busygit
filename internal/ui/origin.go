@@ -67,19 +67,21 @@ func (m *Model) groupLine(w int) string {
 	if sel {
 		line = fg(cKey).r("▌")
 	}
+	if row, symbol, _ := m.branchStatus(); row == originGroup {
+		line += symbol
+	} else {
+		line += " "
+	}
 	switch {
 	case n == 0:
-		line += "   " + fg(cDim).bold().r("origin only") + fg(cDim).r(" · none")
+		line += "  " + fg(cDim).bold().r("origin only") + fg(cDim).r(" · none")
 	default:
 		arrow := "▾"
 		if !m.originOpen() {
 			arrow = "▸"
 		}
-		line += " " + fg(cMut).r(arrow) + " " + fg(cMut).bold().r("origin only") + fg(cDim).r(fmt.Sprintf(" · %d", n))
-		switch {
-		case m.fetching:
-			line += fg(cDim).r(" · fetching ") + fg(cKey).r(m.spinner())
-		case !m.originOpen():
+		line += fg(cMut).r(arrow) + " " + fg(cMut).bold().r("origin only") + fg(cDim).r(fmt.Sprintf(" · %d", n))
+		if !m.originOpen() {
 			o := slices.MaxFunc(m.d.Snap.OriginOnly, func(x, y *git.Branch) int { return x.Date.Compare(y.Date) })
 			line += fg(cDim).r(" · newest ") + m.nameText(o, false) + " " + fg(cMut).r(m.age(o.Date))
 		}
@@ -108,6 +110,12 @@ func (m *Model) originAction(key string) (tea.Cmd, bool) {
 	switch {
 	case o == nil:
 		return nil, false
+	case key == "d":
+		if why := m.whyDelete(o); why != "" {
+			return m.toast(ToastTip, why), true
+		}
+		m.deleteOrigin(o)
+		return nil, true
 	case key == "space":
 		m.checkoutOrigin(o)
 		return nil, true
@@ -137,12 +145,12 @@ func (m *Model) checkoutOrigin(o *git.Branch) {
 	m.list("Check out "+name, []string{top}, items, sel, foot, "Check out", func(m *Model, i int) tea.Cmd {
 		if i == 0 {
 			dir := m.dir
-			return m.runOp("Checking out "+name, func(ctx context.Context) error { return git.CheckoutOrigin(ctx, dir, name) }, func(m *Model) tea.Cmd {
+			return m.runBranch(name, "Checking out "+name, "Checked out "+name, func(ctx context.Context) error { return git.CheckoutOrigin(ctx, dir, name) }, func(m *Model) tea.Cmd {
 				return tea.Batch(m.afterSwitch(name), m.toast(ToastOK, "Checked out "+name+" · tracking origin/"+name))
 			})
 		}
 		r := git.Runner{Dir: s.Top}
-		return m.runOp("Creating a worktree", func(ctx context.Context) error { return git.WorktreeOrigin(ctx, r, path, name) },
+		return m.runBranch(name, "Creating worktree for "+name, "Created worktree for "+name, func(ctx context.Context) error { return git.WorktreeOrigin(ctx, r, path, name) },
 			created(name, "Created a worktree at "+home(path)+" · tracking origin/"+name))
 	})
 }

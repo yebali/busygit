@@ -19,17 +19,21 @@ func (m *Model) checkout(b *git.Branch) tea.Cmd {
 	name := b.Name
 	if b.WT != nil {
 		path := b.WT.Path
+		if m.busyOp != "" {
+			return m.toast(ToastTip, "Already working on it")
+		}
+		spin := m.beginBranch(name, "Opening worktree for "+name, "Opened worktree for "+name)
 		m.dir = path
-		return m.reloadThen(func(m *Model) tea.Cmd {
+		return tea.Batch(spin, m.load(dataMsg{branchRefresh: true, then: func(m *Model) tea.Cmd {
 			msg := "Moved to the " + home(path) + " worktree"
 			if os.Getenv("BUSYGIT_CD_FILE") != "" {
 				msg += " · your shell follows when you quit"
 			}
 			return tea.Batch(m.afterSwitch(name), m.toast(ToastOK, msg))
-		})
+		}}))
 	}
 	dir := m.dir
-	return m.runOp("Checking out "+name, func(ctx context.Context) error { return git.Switch(ctx, dir, name) }, func(m *Model) tea.Cmd {
+	return m.runBranch(name, "Checking out "+name, "Checked out "+name, func(ctx context.Context) error { return git.Switch(ctx, dir, name) }, func(m *Model) tea.Cmd {
 		return m.afterSwitch(name)
 	})
 }

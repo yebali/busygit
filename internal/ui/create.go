@@ -159,14 +159,14 @@ func (nb *newBox) create(m *Model) tea.Cmd {
 	r, base, name, path := git.Runner{Dir: m.d.Snap.Top}, nb.opts[nb.oi], nb.name, nb.path(m)
 	switch {
 	case nb.kind == 'b':
-		return m.runOp("Creating "+name, func(ctx context.Context) error { return git.CreateBranch(ctx, r, name, base) },
+		return m.runBranch(name, "Creating "+name, "Created "+name, func(ctx context.Context) error { return git.CreateBranch(ctx, r, name, base) },
 			created(name, "Created the "+name+" branch"))
 	case nb.pick == 'k':
 		src := nb.src.Name
-		return m.runOp("Creating a worktree", func(ctx context.Context) error { return git.AddWorktree(ctx, r, path, "", src) },
+		return m.runBranch(src, "Creating worktree for "+src, "Created worktree for "+src, func(ctx context.Context) error { return git.AddWorktree(ctx, r, path, "", src) },
 			created(src, "Created a worktree at "+home(path)))
 	}
-	return m.runOp("Creating a worktree", func(ctx context.Context) error { return git.AddWorktree(ctx, r, path, name, base) },
+	return m.runBranch(name, "Creating worktree for "+name, "Created worktree for "+name, func(ctx context.Context) error { return git.AddWorktree(ctx, r, path, name, base) },
 		created(name, "Created a worktree at "+home(path)))
 }
 
@@ -351,7 +351,7 @@ func (m *Model) openBase(b *git.Branch) tea.Cmd {
 			return m.toast(ToastTip, "That's already the base")
 		}
 		r := git.Runner{Dir: m.d.Snap.Top}
-		return m.runOp("Changing the base", func(ctx context.Context) error { return git.SetBase(ctx, r, name, x) }, func(m *Model) tea.Cmd {
+		return m.runBranch(name, "Changing base of "+name+" to "+x, "Changed base of "+name+" to "+x, func(ctx context.Context) error { return git.SetBase(ctx, r, name, x) }, func(m *Model) tea.Cmd {
 			m.choose(name)
 			return m.toast(ToastOK, "Changed the base to "+x+" · saved to gh-merge-base")
 		})
@@ -361,8 +361,14 @@ func (m *Model) openBase(b *git.Branch) tea.Cmd {
 
 // copyPath handles y: puts the worktree path on the clipboard.
 func (m *Model) copyPath(b *git.Branch) tea.Cmd {
-	if err := copyText(b.WT.Path); err != nil {
-		return m.toast(ToastErr, errLines(err)...)
+	if m.busyOp != "" {
+		return m.toast(ToastTip, "Already working on it")
 	}
-	return m.toast(ToastOK, "Copied the path · "+home(b.WT.Path))
+	path := b.WT.Path
+	spin := m.beginBranch(b.Name, "Copying worktree path for "+b.Name, "Copied worktree path for "+b.Name)
+	return tea.Batch(spin, func() tea.Msg {
+		return opDone{err: copyText(path), noReload: true, done: func(m *Model) tea.Cmd {
+			return m.toast(ToastOK, "Copied the path · "+home(path))
+		}}
+	})
 }

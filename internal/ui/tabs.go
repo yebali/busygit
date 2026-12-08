@@ -149,7 +149,9 @@ func (m *Model) loadTab(dir string, restore bool) tea.Cmd {
 }
 
 // spinning reports whether there is work for the spinner (operation, opening a new tab, reopening past tabs).
-func (m *Model) spinning() bool { return m.busyOp != "" || m.opening != "" || len(m.pending) > 0 }
+func (m *Model) spinning() bool {
+	return m.busyOp != "" || m.opening != "" || len(m.pending) > 0 || slices.ContainsFunc(m.tabs, func(t *tabState) bool { return t.bgFetch })
+}
 
 // startSpin starts the spinner tick. Call it before starting work: if it is already spinning, it does not start another chain.
 func (m *Model) startSpin() tea.Cmd {

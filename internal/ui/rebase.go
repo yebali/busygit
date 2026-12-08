@@ -70,7 +70,7 @@ func (m *Model) openRebase(b *git.Branch) tea.Cmd {
 	}
 	here, dir := h, m.dir
 	m.confirm("Rebase", body, "Rebase", func(m *Model) tea.Cmd {
-		return m.runOp("Rebasing", func(ctx context.Context) error {
+		return m.runBranch(here.Name, "Rebasing "+here.Name+" onto "+to, "Rebased "+here.Name+" onto "+to, func(ctx context.Context) error {
 			err := git.Rebase(ctx, dir, here, onto, from, ff, record)
 			return conflictLines(err, "Rebasing "+here.Name+" onto "+to+" hit a conflict, so it was undone", "rebase")
 		}, func(m *Model) tea.Cmd {
@@ -143,7 +143,20 @@ func (m *Model) openMerge(b *git.Branch) tea.Cmd {
 	here, dir := h.Name, m.dir
 	m.list("Merge · how?", top, items, 0, foot, "Merge", func(m *Model, i int) tea.Cmd {
 		w := hows[i].h
-		return m.runOp("Merging", func(ctx context.Context) error {
+		action, result := "Merging", "Merged"
+		switch w {
+		case git.MergeFF:
+			action, result = "Fast-forwarding", "Fast-forwarded"
+		case git.MergeSquash:
+			action, result = "Squashing", "Squashed"
+		case git.MergePick:
+			action, result = "Cherry-picking", "Cherry-picked"
+		}
+		target := src + " into " + here
+		if w == git.MergeFF {
+			target = here + " to " + src
+		}
+		return m.runBranch(here, action+" "+target, result+" "+target, func(ctx context.Context) error {
 			err := git.Merge(ctx, dir, here, src, w)
 			return conflictLines(err, "Merging "+src+" into ✓ "+here+" hit a conflict, so it was undone", "merge")
 		}, func(m *Model) tea.Cmd {

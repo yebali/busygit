@@ -47,7 +47,7 @@ func (m *Model) applyPoll(msg pollMsg) tea.Cmd {
 	case msg.sig.Refs != m.sig.Refs:
 		return tea.Batch(next, m.reload())
 	case msg.sig != m.sig:
-		return tea.Batch(next, m.load(nil, true))
+		return tea.Batch(next, m.load(dataMsg{light: true}))
 	}
 	return next
 }

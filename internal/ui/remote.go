@@ -32,25 +32,30 @@ type bgFetchDone struct {
 	err          error
 }
 
-// autoFetch fetches in the background once the last fetch is older than fetchEvery: no spinner, no toast, and the origin state
+// autoFetch fetches in the background once the last fetch is older than fetchEvery. The origin state
 // stays on screen until the poll sees the moved refs and rereads. It is not tied to m.ctx, so quitting lets git finish rather than killing it mid-write.
 func (m *Model) autoFetch() tea.Cmd {
 	now := m.now()
 	if m.bgFetch || !m.hasOrigin() || now.Sub(m.d.Snap.FetchedAt) < fetchEvery || now.Sub(m.bgFetchAt) < fetchEvery {
 		return nil
 	}
+	spin := m.startSpin()
+	m.activity = branchActivity{row: originGroup, label: "Auto-fetching origin", result: "Auto-fetch complete · origin", autoFetch: true}
 	m.bgFetch, m.bgFetchAt = true, now
 	dir, known, tab := m.d.Snap.Top, maps.Clone(m.accounts), m.tabState
-	return func() tea.Msg {
+	return tea.Batch(spin, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
 		used, origin, err := git.WithAccount(ctx, dir, known, func(r git.Runner) error { return git.Fetch(ctx, r) })
 		return bgFetchDone{tab: tab, used: used, origin: origin, err: err}
-	}
+	})
 }
 
 func (m *Model) applyBgFetch(msg bgFetchDone) {
 	m.bgFetch, m.fetchFailed = false, msg.err != nil
+	if m.activity.autoFetch {
+		m.activity.finish(msg.err)
+	}
 	if msg.err == nil {
 		m.d.Snap.FetchedAt = m.now()
 		m.rememberAccount(msg.origin, msg.used)
@@ -59,13 +64,13 @@ func (m *Model) applyBgFetch(msg bgFetchDone) {
 
 // remoteOp runs a command that reaches origin. If origin refuses access, git.WithAccount tries the other gh accounts; the one that works is remembered
 // for that origin and named after done's message in the success toast.
-func (m *Model) remoteOp(label string, run func(context.Context, git.Runner) error, done func(*Model) string) tea.Cmd {
+func (m *Model) remoteOp(row, label, result string, run func(context.Context, git.Runner) error, done func(*Model) string) tea.Cmd {
 	if m.bgFetch { // two fetches at once would fight over the same ref locks
 		return m.toast(ToastTip, "Fetching in the background · try again in a moment")
 	}
 	dir, known := m.d.Snap.Top, maps.Clone(m.accounts)
 	var used, origin string // written by the op before it reports back, read in done
-	return m.runOp(label, func(ctx context.Context) error {
+	return m.runBranch(row, label, result, func(ctx context.Context) error {
 		var err error
 		used, origin, err = git.WithAccount(ctx, dir, known, func(r git.Runner) error { return run(ctx, r) })
 		return err
@@ -109,7 +114,7 @@ func (m *Model) fetch() tea.Cmd {
 	for _, c := range m.d.Log {
 		old[c.Hash] = true
 	}
-	cmd := m.remoteOp("Fetching from origin", git.Fetch, func(m *Model) string {
+	cmd := m.remoteOp(originGroup, "Fetching origin", "Fetched origin", git.Fetch, func(m *Model) string {
 		m.fetchFailed = false
 		n := 0
 		for _, c := range m.d.Log {
@@ -127,7 +132,7 @@ func (m *Model) fetch() tea.Cmd {
 }
 
 func (m *Model) pull(b *git.Branch) tea.Cmd {
-	return m.remoteOp("Pulling "+b.Name, func(ctx context.Context, r git.Runner) error {
+	return m.remoteOp(b.Name, "Pulling "+b.Name, "Pulled "+b.Name, func(ctx context.Context, r git.Runner) error {
 		if b.WT == nil {
 			return git.Pull(ctx, r, b)
 		}
@@ -147,5 +152,5 @@ func (m *Model) push(b *git.Branch) tea.Cmd {
 }
 
 func (m *Model) doPush(b *git.Branch, force bool) tea.Cmd {
-	return m.remoteOp("Pushing "+b.Name, func(ctx context.Context, r git.Runner) error { return git.Push(ctx, r, b, force) }, func(*Model) string { return "Pushed" })
+	return m.remoteOp(b.Name, "Pushing "+b.Name, "Pushed "+b.Name, func(ctx context.Context, r git.Runner) error { return git.Push(ctx, r, b, force) }, func(*Model) string { return "Pushed" })
 }

@@ -244,7 +244,9 @@ func (p *palette) refresh(m *Model) {
 	for o := range commands {
 		c := &commands[o]
 		it := palItem{c: c, order: o, label: c.Label(m, b)}
-		if b == nil && !c.Any {
+		if c.Key == "d" && m.originSel() != nil && !m.tagView {
+			it.why = m.whyDelete(m.originSel())
+		} else if b == nil && !c.Any {
 			it.why = "Pick a branch first"
 		} else {
 			it.why = c.Why(m, b)

@@ -1,0 +1,61 @@
+package ui
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+)
+
+func branchPane(m *Model) string {
+	return ansi.Strip(strings.Join(m.renderTree(m.p.Tree), "\n"))
+}
+
+func TestCheckoutProgressFollowsTargetThroughRefresh(t *testing.T) {
+	m, _ := realModel(t)
+	m.choose("develop")
+	work := m.press("space")
+	m.choose("main")
+	screen := branchPane(m)
+	if !strings.Contains(screen, m.spinner()+"  develop") || !strings.Contains(screen, "Checking out develop") {
+		t.Fatalf("checkout activity moved with selection:\n%s", screen)
+	}
+	pump(m, work())
+	screen = branchPane(m)
+	if m.busyOp != "" || !strings.Contains(screen, "✓ Checked out develop") || m.d.Snap.Here != "develop" {
+		t.Fatalf("checkout completion:\n%s", screen)
+	}
+}
+
+func TestFetchProgressAndFailureInBranchPane(t *testing.T) {
+	m, r := realModel(t)
+	r.Git("remote", "set-url", "origin", r.Root+"/missing.git")
+	work := m.press("f")
+	if line := ansi.Strip(m.groupLine(50)); !strings.Contains(line, m.spinner()) || !strings.Contains(branchPane(m), "Fetching origin") {
+		t.Fatalf("missing origin activity: %s", line)
+	}
+	pump(m, work())
+	if screen := branchPane(m); !strings.Contains(screen, "× Fetching") || m.activity.running {
+		t.Fatalf("missing failure:\n%s", screen)
+	}
+}
+
+func TestPushProgressAndResultInBranchPane(t *testing.T) {
+	r := mainDevelopRepo(t)
+	r.Git("switch", "-q", "-c", "demo")
+	tip := r.Commit("local work")
+	m := repoModel(t, r, r.Dir)
+	m.choose("demo")
+	work := m.press("P")
+	m.choose("develop")
+	if screen := branchPane(m); !strings.Contains(screen, "Pushing demo") || !strings.Contains(ansi.Strip(m.treeLine(m.d.Snap.Get("demo"), 50)), m.spinner()) {
+		t.Fatalf("missing push indicator on demo:\n%s", screen)
+	}
+	pump(m, work())
+	if screen := branchPane(m); !strings.Contains(screen, "✓ Pushed demo") || m.busyOp != "" {
+		t.Fatalf("missing push result:\n%s", screen)
+	}
+	if got := r.GitIn(r.Origin, "rev-parse", "refs/heads/demo"); got != tip {
+		t.Fatalf("remote tip %s, want %s", got, tip)
+	}
+}

@@ -52,16 +52,17 @@ type toastBox struct {
 type toastExpire struct{ id int }
 
 type dataMsg struct {
-	d        *Data
-	logr     *git.LogReader
-	err      error
-	then     func(*Model) tea.Cmd // what to do after the reload
-	dir      string               // folder that was read
-	vanished bool                 // the current worktree vanished, so the main folder was read
-	light    bool                 // status only (history left as is)
-	sig      git.Sig              // signature just before the read
-	seq      int                  // read sequence number (stale older reads are dropped)
-	tab      *tabState            // tab that started the read
+	branchRefresh bool // completes the active branch operation after its view is refreshed
+	d             *Data
+	logr          *git.LogReader
+	err           error
+	then          func(*Model) tea.Cmd // what to do after the reload
+	dir           string               // folder that was read
+	vanished      bool                 // the current worktree vanished, so the main folder was read
+	light         bool                 // status only (history left as is)
+	sig           git.Sig              // signature just before the read
+	seq           int                  // read sequence number (stale older reads are dropped)
+	tab           *tabState            // tab that started the read
 }
 
 type hitArea struct {
@@ -72,6 +73,7 @@ type hitArea struct {
 // tabState is the view state one tab keeps for itself: repo, selected branch, cursor, scroll, loaded changes.
 // It is embedded in Model so the current tab's fields are used directly as m.d, m.sel; switching tabs swaps the whole thing.
 type tabState struct {
+	activity         branchActivity
 	dir              string
 	d                *Data
 	logr             *git.LogReader
@@ -573,25 +575,21 @@ func (m *Model) toast(k ToastKind, lines ...string) tea.Cmd {
 func (m *Model) hit(r Rect, act func(*Model) tea.Cmd) { m.hits = append(m.hits, hitArea{r, act}) }
 
 // reload rereads the repo and returns it as a dataMsg.
-func (m *Model) reload() tea.Cmd { return m.reloadThen(nil) }
-
-// reloadThen applies the reloaded state, then runs then.
-func (m *Model) reloadThen(then func(*Model) tea.Cmd) tea.Cmd { return m.load(then, false) }
+func (m *Model) reload() tea.Cmd { return m.load(dataMsg{}) }
 
 // load reloads. If light, it reads only the state and keeps the current history.
-func (m *Model) load(then func(*Model) tea.Cmd, light bool) tea.Cmd {
+func (m *Model) load(msg dataMsg) tea.Cmd {
 	dir, top, prev, ctx, tab := m.dir, m.d.Snap.Top, m.d.Colors, m.ctx, m.tabState
 	m.loading = true
 	m.loadSeq++
-	seq := m.loadSeq
+	msg.seq, msg.tab = m.loadSeq, tab
 	return func() tea.Msg {
-		vanished := false
+		msg.dir = dir
 		if _, err := os.Stat(dir); err != nil && top != "" {
-			dir, vanished, light = top, true, false
+			dir, msg.dir, msg.vanished, msg.light = top, top, true, false
 		}
-		msg := dataMsg{then: then, dir: dir, vanished: vanished, light: light, seq: seq, tab: tab}
 		msg.sig, _ = git.ReadSig(ctx, dir)
-		if light {
+		if msg.light {
 			msg.d, msg.err = loadSnap(ctx, dir, prev)
 		} else {
 			msg.d, msg.logr, msg.err = loadData(ctx, dir, prev)
@@ -602,6 +600,13 @@ func (m *Model) load(then func(*Model) tea.Cmd, light bool) tea.Cmd {
 
 // apply switches to the reloaded state. The selected branch is kept by name; on failure the previous state is kept as is.
 func (m *Model) apply(msg dataMsg) tea.Cmd {
+	if msg.branchRefresh {
+		m.busyOp, m.fetching = "", false
+		m.activity.finish(msg.err)
+		if m.quitting {
+			return m.quit(true)
+		}
+	}
 	if msg.seq == m.loadSeq {
 		m.loading = false
 	}

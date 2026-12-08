@@ -256,11 +256,14 @@ func Delete(ctx context.Context, s *Snapshot, p DeletePlan) error {
 		}
 	}
 	if p.Scope == ScopeRemote {
-		if _, err := r.Out(ctx, "push", "origin", "--delete", p.Branch); err != nil {
-			return err
-		}
+		return DeleteRemoteBranch(ctx, r, p.Branch)
 	}
 	return nil
+}
+
+func DeleteRemoteBranch(ctx context.Context, r Runner, name string) error {
+	_, err := r.Out(ctx, "push", "origin", "--delete", "refs/heads/"+name)
+	return err
 }
 
 func isAncestor(ctx context.Context, r Runner, a, b string) bool {
