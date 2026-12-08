@@ -95,6 +95,26 @@ func TestDraw(t *testing.T) {
 	}
 }
 
+func TestScrolledImageMatchesFullGraph(t *testing.T) {
+	rows := []Row{{Hash: "~w", Parents: []string{"M"}, WIP: true}, r("M", "A", "B"), r("B", "C"), r("A", "C"), r("C")}
+	l, _ := render(rows, []Head{{"~w", "#FFA552", "feature"}, {"B", "#6CA8FF", "other"}})
+	const cw, ch = 8, 16
+	full := l.Draw(0, len(rows), l.Width, cw, ch)
+	if full.NRGBAAt(cw/2, ch/2).A != 0 || full.NRGBAAt(cw/2, ch+ch/2).A == 0 {
+		t.Fatal("expected a hollow worktree dot and a filled center in the merge dot")
+	}
+	for top := range len(rows) {
+		im := l.Draw(top, 1, l.Width, cw, ch)
+		for y := range ch {
+			for x := range im.Bounds().Dx() {
+				if im.NRGBAAt(x, y) != full.NRGBAAt(x, y+top*ch) {
+					t.Fatalf("scrolling to row %d changed pixel (%d,%d)", top, x, y)
+				}
+			}
+		}
+	}
+}
+
 // synth builds a history, in date order (most recent first), of n commits on the main lane where, every 100 commits, a 20-commit branch splits off and is merged back after 25 commits.
 func synth(n int) ([]Row, []Head) {
 	var chrono []Row

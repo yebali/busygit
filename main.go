@@ -17,23 +17,46 @@ import (
 	"github.com/yebali/busygit/internal/ui"
 )
 
-const zshInit = `busygit() {
+const unixShellInit = `busygit() {
   local f s d
-  f=$(mktemp -t busygit) || return
-  BUSYGIT_CD_FILE="$f" command busygit "$@"
-  s=$?
+  f=$(mktemp "${TMPDIR:-/tmp}/busygit.XXXXXXXXXX") || return
+  s=0
+  BUSYGIT_CD_FILE="$f" command busygit "$@" || s=$?
   if [ -s "$f" ]; then d=$(<"$f"); [ -d "$d" ] && [ "$d" != "$PWD" ] && cd "$d"; fi
   rm -f "$f"
   return $s
 }
 `
 
+const powershellInit = `function busygit {
+  $previous = $env:BUSYGIT_CD_FILE
+  $file = [IO.Path]::GetTempFileName()
+  try {
+    $env:BUSYGIT_CD_FILE = $file
+    & busygit.exe @args
+    $code = $LASTEXITCODE
+    $dir = [IO.File]::ReadAllText($file)
+    if ($dir -and (Test-Path -LiteralPath $dir -PathType Container)) {
+      Set-Location -LiteralPath $dir
+    }
+    $global:LASTEXITCODE = $code
+  } finally {
+    $env:BUSYGIT_CD_FILE = $previous
+    [IO.File]::Delete($file)
+  }
+}
+`
+
 // ShellInit is a shell function that makes the terminal follow into the worktree that was switched to on exit.
 func ShellInit(shell string) (string, error) {
-	if shell != "zsh" {
-		return "", errors.New("only zsh is supported")
+	switch shell {
+	case "bash", "zsh":
+		return unixShellInit, nil
+	case "powershell":
+		return powershellInit, nil
+	default:
+		return "", errors.New("supported shells: bash, zsh, powershell")
 	}
-	return zshInit, nil
 }
 
 // Bubble Tea runs Update on the goroutine that called Run. Locking main to the main thread lets the IME API be called from the main thread.

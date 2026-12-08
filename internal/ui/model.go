@@ -335,7 +335,7 @@ func (m *Model) Init() tea.Cmd {
 
 // CdTarget is the folder the shell should follow on exit: the current folder's path if it differs from the start folder.
 func (m *Model) CdTarget() string {
-	if m.dir != m.startDir {
+	if !sameDir(m.dir, m.startDir) {
 		return m.dir
 	}
 	return ""

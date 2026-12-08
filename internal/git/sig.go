@@ -8,7 +8,7 @@ type Sig struct{ Refs, Rest string }
 // ReadSig reads the ref tips, the HEAD and changed files of the dir worktree, and the worktree list (three git calls).
 func ReadSig(ctx context.Context, dir string) (Sig, error) {
 	r := Runner{Dir: dir}
-	refs, err := r.Out(ctx, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/remotes/origin")
+	refs, err := r.Out(ctx, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/remotes/origin", "refs/tags")
 	if err != nil {
 		return Sig{}, err
 	}

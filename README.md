@@ -8,7 +8,7 @@ Every branch measured against its base, what still needs a push or a pull,
 and the uncommitted work sitting in each worktree — on one screen.
 
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](go.mod)
-[![Platform](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)](#requirements)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](#requirements)
 [![TUI](https://img.shields.io/badge/built%20with-Bubble%20Tea-ff69b4)](https://github.com/charmbracelet/bubbletea)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -43,10 +43,11 @@ busygit puts those answers side by side:
 
 ## Requirements
 
-- macOS (the input-method handling is macOS-only; the rest builds elsewhere but is untested)
-- Git
-- Go 1.27 or newer, only when installing with `go install`
-- zsh, for the optional "follow me into the worktree" shell hook
+- macOS, Linux or Windows (Windows Terminal with PowerShell on Windows)
+- Git on your PATH (Git for Windows on Windows)
+- Go 1.27.4 or newer when building from source
+- Bash, zsh or Windows PowerShell/PowerShell for the optional shell hook
+- For the `y` clipboard shortcut on Linux, install `wl-clipboard` on Wayland or `xclip`/`xsel` on X11. Other commands work in a text-only terminal.
 - For image stems: a terminal with kitty-graphics Unicode placeholders — detected automatically on iTerm2, kitty and Ghostty (tested on iTerm2 3.7)
 
 ## Install
@@ -63,10 +64,22 @@ Or with Go:
 go install github.com/yebali/busygit@latest
 ```
 
+To build the current checkout on Windows, run `go build -o busygit.exe .` in its root and start `.\busygit.exe` from PowerShell.
+
+On Linux or macOS, build the checkout with `go build -o busygit .` and run `./busygit` inside a Git repository.
+
 Optional: let your shell follow you into the worktree you switched to when you quit busygit. Add this to `~/.zshrc`:
 
 ```sh
 eval "$(busygit shell-init zsh)"
+```
+
+For Bash, add `eval "$(busygit shell-init bash)"` to `~/.bashrc`. Both shell hooks expect `busygit` on your PATH.
+
+On Windows, put `busygit.exe` on your PATH and add this to your PowerShell profile (`$PROFILE`):
+
+```powershell
+Invoke-Expression ((busygit.exe shell-init powershell) -join [Environment]::NewLine)
 ```
 
 ## Quick start
@@ -145,7 +158,7 @@ In the commit graph, the same commits carry `↑` (blue) or `↓` (orange) befor
 |---|---|
 | `BUSYGIT_STEMS=image` / `box` | Force image stems or box-drawing stems |
 
-Tabs, recent projects, pane sizes and the GitHub account each origin was reached with (the login name only, never a token) are stored in `~/Library/Application Support/busygit/`.
+Tabs, recent projects, pane sizes and the GitHub account each origin was reached with (the login name only, never a token) are stored in `~/Library/Application Support/busygit/` on macOS, `$XDG_CONFIG_HOME/busygit/` (default `~/.config/busygit/`) on Linux, and `%AppData%\busygit\` on Windows.
 
 ## Development
 
@@ -155,6 +168,11 @@ go test -race ./...
 ```
 
 Tests create throwaway Git repositories, so `git` must be on your `PATH`.
+
+On macOS or Linux, run `go build -o busygit .` and `python3 tests/terminal_smoke.py ./busygit` to check the built app in a pseudo-terminal with color enabled and disabled.
+On Windows, install the test dependency with `python -m pip install pywinpty==3.1.2`, build `busygit.exe`, and run `python tests/terminal_smoke.py .\busygit.exe`.
+
+The native clipboard round-trip test writes to the desktop clipboard. CI runs it on disposable desktops. To opt in locally, set `BUSYGIT_TEST_DESKTOP_CLIPBOARD=1` and run `go test ./internal/ui -run '^TestDesktopClipboardRoundTrip$' -count=1`.
 
 ## License
 

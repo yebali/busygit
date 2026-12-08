@@ -7,6 +7,23 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+func TestSearchHighlightsOriginalUnicodeText(t *testing.T) {
+	style := fg(cFg)
+	for _, tc := range []struct{ name, query, before, match, after string }{
+		{"feature/k", "K", "feature/", "k", ""},
+		{"K/한글", "한", "K/", "한", "글"},
+		{"feature/K", "K", "feature/", "K", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &Model{search: &searchState{q: tc.query}}
+			want := style.r(tc.before) + fg(cKey).bold().under().r(tc.match) + style.r(tc.after)
+			if got := m.highlight(tc.name, style); got != want {
+				t.Errorf("highlight(%q, %q) = %q, want %q", tc.name, tc.query, got, want)
+			}
+		})
+	}
+}
+
 func TestSearchMovesCursor(t *testing.T) {
 	m := fakeWith(fakeData(), 160, 50)
 	out := drive(t, m, append([]tea.Msg{key("/")}, keys("old")...)...)

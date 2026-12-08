@@ -6,13 +6,13 @@ import (
 )
 
 func TestWorktreePath(t *testing.T) {
-	if got := WorktreePath("/s/shop-backend", "feature/order-history"); got != "/s/shop-backend-order-history" {
+	if got := WorktreePath("/s/shop-backend", "feature/order-history"); got != filepath.FromSlash("/s/shop-backend-order-history") {
 		t.Fatalf("got %s", got)
 	}
-	if got := WorktreePath("/s/repo", "a/b/c"); got != "/s/repo-b-c" {
+	if got := WorktreePath("/s/repo", "a/b/c"); got != filepath.FromSlash("/s/repo-b-c") {
 		t.Fatalf("got %s", got)
 	}
-	if got := WorktreePath("/s/repo", "solo"); got != "/s/repo-solo" {
+	if got := WorktreePath("/s/repo", "solo"); got != filepath.FromSlash("/s/repo-solo") {
 		t.Fatalf("got %s", got)
 	}
 }

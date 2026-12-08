@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -69,7 +70,7 @@ func TestSpaceOnOriginOnlyAsksWhere(t *testing.T) {
 	drive(t, m)
 	m.choose("feature/refund")
 	out := drive(t, m, key("space"))
-	for _, s := range []string{"Check out feature/refund", "Here", "New worktree", "code/shop-api-refund", "2 commits not in develop", "Tracks origin/feature/refund"} {
+	for _, s := range []string{"Check out feature/refund", "Here", "New worktree", filepath.Join("code", "shop-api-refund"), "2 commits not in develop", "Tracks origin/feature/refund"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("missing %q", s)
 		}

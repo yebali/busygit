@@ -103,7 +103,22 @@ func (m *Model) closeTab() tea.Cmd {
 
 // tabAt is the tab viewing dir, or -1 if there is none.
 func (m *Model) tabAt(dir string) int {
-	return slices.IndexFunc(m.tabs, func(t *tabState) bool { return t.d.Snap.Dir == dir || t.dir == dir })
+	return slices.IndexFunc(m.tabs, func(t *tabState) bool { return sameDir(t.d.Snap.Dir, dir) || sameDir(t.dir, dir) })
+}
+
+// Windows paths may arrive from Git, the shell, or an older saved session.
+func sameDir(a, b string) bool {
+	if a == b || filepath.Separator != '\\' || a == "" || b == "" {
+		return a == b
+	}
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if a == b || !strings.EqualFold(a, b) {
+		return a == b
+	}
+	// Some Windows directories are case-sensitive.
+	x, errA := os.Stat(a)
+	y, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(x, y)
 }
 
 func (m *Model) openPicker() tea.Cmd {
@@ -193,7 +208,7 @@ func (m *Model) applyRestore(msg tabMsg) tea.Cmd {
 	}
 	t := &tabState{dir: msg.dir, d: msg.d, logr: msg.logr, sig: msg.sig}
 	rank := func(t *tabState) int {
-		if i := slices.IndexFunc(m.order, func(p string) bool { return p == t.d.Snap.Dir || p == t.dir }); i >= 0 {
+		if i := slices.IndexFunc(m.order, func(p string) bool { return sameDir(p, t.d.Snap.Dir) || sameDir(p, t.dir) }); i >= 0 {
 			return i
 		}
 		return len(m.order) // tabs that were not saved (the folder started this time) go last
@@ -213,7 +228,7 @@ func tabsPath(statePath string) string { return filepath.Join(filepath.Dir(state
 func (m *Model) restoreTabs() {
 	m.order = state.LoadDirs(tabsPath(m.statePath))
 	for _, p := range m.order {
-		if m.tabAt(p) < 0 && !slices.Contains(m.pending, p) {
+		if m.tabAt(p) < 0 && !slices.ContainsFunc(m.pending, func(dir string) bool { return sameDir(dir, p) }) {
 			m.pending = append(m.pending, p)
 		}
 	}
@@ -257,7 +272,7 @@ func (m *Model) remember(dir string) {
 func (m *Model) forget(dir string) { m.setRecent(without(m.recent, dir)) }
 
 func without(dirs []string, dir string) []string {
-	return slices.DeleteFunc(slices.Clone(dirs), func(s string) bool { return s == dir })
+	return slices.DeleteFunc(slices.Clone(dirs), func(s string) bool { return sameDir(s, dir) })
 }
 
 // ───────── tab line (top) ─────────
@@ -455,7 +470,7 @@ func pathLine(p string, w int) string {
 func (m *Model) renderWD(r Rect) []string {
 	on, s := m.focus == FocusWD, m.d.Snap
 	right := fg(cDim).r(" " + count(len(s.Branches), "branch") + " ")
-	if s.Dir != s.Top {
+	if !sameDir(s.Dir, s.Top) {
 		right = fg(cWt).r(" worktree ")
 	}
 	lead := " " + fg(cConn).r("▸ ")
@@ -582,7 +597,7 @@ func (m *Model) pickerBase() []pkRow {
 		}
 	}
 	for _, w := range s.Worktrees { // the branch is already in the loaded worktree list
-		if w.Path != s.Dir {
+		if !sameDir(w.Path, s.Dir) {
 			add(pkRow{path: w.Path, sec: "worktree · " + s.Name, br: w.Branch, git: true, wt: !w.Main})
 		}
 	}
@@ -610,7 +625,9 @@ func listDirs(dir, sec string) []pkRow {
 	return out
 }
 
-func pathMode(q string) bool { return strings.HasPrefix(q, "~") || strings.HasPrefix(q, "/") }
+func pathMode(q string) bool {
+	return strings.HasPrefix(q, "~") || strings.HasPrefix(filepath.ToSlash(q), "/") || filepath.IsAbs(q)
+}
 
 func expand(p string) string {
 	if rest, ok := strings.CutPrefix(p, "~"); ok {
@@ -623,15 +640,12 @@ func expand(p string) string {
 
 // pathRows are the lines for a path search: folders inside the folder before the last / that start with the characters after it.
 func (pk *picker) pathRows(q string) []pkRow {
-	dir, pre := "~", ""
-	if cut := strings.LastIndex(q, "/"); cut >= 0 {
-		dir, pre = q[:cut], q[cut+1:]
-		if dir == "" {
-			dir = "/"
-		}
+	dir, pre := filepath.Split(filepath.FromSlash(q))
+	if dir == "" {
+		dir, pre = "~", ""
 	}
 	if pk.ls.rows == nil || pk.ls.dir != dir {
-		pk.ls.dir, pk.ls.rows = dir, listDirs(expand(dir), strings.TrimSuffix(dir, "/")+"/")
+		pk.ls.dir, pk.ls.rows = dir, listDirs(expand(dir), strings.TrimSuffix(filepath.ToSlash(dir), "/")+"/")
 	}
 	var out []pkRow
 	for _, r := range pk.ls.rows {
@@ -696,9 +710,9 @@ func (pk *picker) key(m *Model, k string) tea.Cmd {
 	case "tab":
 		switch {
 		case !pathMode(strings.TrimSpace(pk.q)):
-			pk.setQ(strings.TrimSuffix(home(filepath.Dir(m.d.Snap.Dir)), "/") + "/")
+			pk.setQ(strings.TrimSuffix(filepath.ToSlash(home(filepath.Dir(m.d.Snap.Dir))), "/") + "/")
 		case pk.i < len(rows):
-			q := home(rows[pk.i].path)
+			q := filepath.ToSlash(home(rows[pk.i].path))
 			if !rows[pk.i].git {
 				q += "/"
 			}
@@ -735,7 +749,7 @@ func (pk *picker) enter(m *Model, r pkRow) tea.Cmd {
 		return m.toast(ToastErr, home(r.path)+" doesn't exist", "It was probably moved or deleted. Removed it from Recent")
 	}
 	if !r.git {
-		pk.setQ(home(r.path) + "/")
+		pk.setQ(filepath.ToSlash(home(r.path)) + "/")
 		return nil
 	}
 	m.closeModal()
@@ -772,7 +786,7 @@ func (pk *picker) view(m *Model) []string {
 	}
 	nq := q
 	if pm {
-		nq = q[strings.LastIndex(q, "/")+1:]
+		_, nq = filepath.Split(filepath.FromSlash(q))
 	}
 	if len(rows) == 0 { // the path is shown on the input line, so it is not repeated
 		msg := fmt.Sprintf("No project matches ‘%s’ · press tab to search by path", q)

@@ -214,7 +214,7 @@ func (m *Model) whyCheckout(b *git.Branch) string {
 		n = w.Dirty
 	}
 	switch {
-	case m.isHere(b), b.WT != nil && b.WT.Path == m.d.Snap.Dir:
+	case m.isHere(b), b.WT != nil && sameDir(b.WT.Path, m.d.Snap.Dir):
 		return "Already the current branch"
 	case b.WT == nil && n > 0:
 		return uncommitted(n) + ". Commit or stash first"
@@ -225,7 +225,7 @@ func (m *Model) whyCheckout(b *git.Branch) string {
 // hereWT is the worktree busygit is currently in.
 func (m *Model) hereWT() *git.Worktree {
 	for _, w := range m.d.Snap.Worktrees {
-		if w.Path == m.d.Snap.Dir {
+		if sameDir(w.Path, m.d.Snap.Dir) {
 			return w
 		}
 	}
