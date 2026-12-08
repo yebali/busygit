@@ -9,9 +9,39 @@ import (
 	"github.com/yebali/busygit/internal/git"
 )
 
+func TestPollTracksExternalTagChanges(t *testing.T) {
+	r := mainDevelopRepo(t)
+	first := r.Git("rev-parse", "HEAD")
+	second := r.Commit("next")
+	m := repoModel(t, r, r.Dir)
+	m.bgFetchAt = m.now()
+	drive(t, m, key("]"))
+	const name = "v1.0"
+	r.Git("tag", "-a", name, "-m", "release", first)
+	out := drive(t, m, pollTick{})
+	if tag := m.d.Snap.Tag(name); tag == nil || tag.Hash != first || !strings.Contains(out, name) {
+		t.Fatalf("created annotated tag missing or points to wrong commit: %+v", tag)
+	}
+	r.Git("tag", "-f", name, second)
+	drive(t, m, pollTick{})
+	if tag := m.d.Snap.Tag(name); tag == nil || tag.Hash != second {
+		t.Fatalf("moved tag: %+v", tag)
+	}
+	r.Git("tag", "-d", name)
+	if out := drive(t, m, pollTick{}); m.d.Snap.Tag(name) != nil || strings.Contains(out, name) {
+		t.Fatal("deleted tag is still visible")
+	}
+}
+
 func TestFocusTriggersReload(t *testing.T) {
 	r := mainDevelopRepo(t)
 	m := repoModel(t, r, r.Dir)
+	beforeIn, beforeOut := imeIn, imeOut
+	t.Cleanup(func() { imeIn, imeOut = beforeIn, beforeOut })
+	var events []string
+	imeIn = func() { events = append(events, "ascii") }
+	imeOut = func() { events = append(events, "restore") }
+	drive(t, m, tea.BlurMsg{})
 	other := r.Clone()
 	h := r.CommitFileIn(other, "x.txt", "x\n", "남이 올린 커밋")
 	r.GitIn(other, "push", "-q", "origin", "main")
@@ -20,6 +50,9 @@ func TestFocusTriggersReload(t *testing.T) {
 		t.Fatal("commit visible before focus")
 	}
 	out := drive(t, m, tea.FocusMsg{})
+	if got := strings.Join(events, ","); got != "restore,ascii" {
+		t.Errorf("IME hooks on blur and focus: %s", got)
+	}
 	if !strings.Contains(out, h[:7]) {
 		t.Fatalf("fetched commit %s not shown after focus:\n%s", h[:7], out)
 	}

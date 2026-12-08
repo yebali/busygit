@@ -109,7 +109,7 @@ func TestPickerPathMode(t *testing.T) {
 	}
 	drive(t, m, tea.PasteMsg{Content: "pl"}, key("enter")) // a non-repo folder is entered
 	pk := m.mod.(*picker)
-	if pk.q != filepath.Join(r.Root, "plain")+"/" || len(m.tabs) != 1 {
+	if pk.q != filepath.ToSlash(home(filepath.Join(r.Root, "plain")))+"/" || len(m.tabs) != 1 {
 		t.Fatalf("q %q tabs %d", pk.q, len(m.tabs))
 	}
 	if out = drive(t, m); !strings.Contains(out, "No folders in here") {
@@ -120,7 +120,7 @@ func TestPickerPathMode(t *testing.T) {
 		t.Fatal("esc should clear the query first")
 	}
 	drive(t, m, key("tab")) // while searching by name, tab switches to a path search next to the current folder
-	if pk.q != r.Root+"/" {
+	if pk.q != filepath.ToSlash(home(r.Root))+"/" {
 		t.Fatalf("tab q %q", pk.q)
 	}
 }
@@ -343,6 +343,7 @@ func TestPickerHiddenFoldersAndCompletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", r.Root)
+	t.Setenv("USERPROFILE", r.Root)
 	out := drive(t, m, key("t"), tea.PasteMsg{Content: "~/"})
 	if strings.Contains(out, ".hidden") || !strings.Contains(out, "other") || !strings.Contains(out, "work") {
 		t.Fatalf("~/ listing:\n%s", out)
@@ -533,6 +534,14 @@ func TestNumberKeysJumpToPanes(t *testing.T) {
 func TestTabsComeBack(t *testing.T) {
 	r, other, m := twoRepos(t)
 	openOther(t, m)
+	left := m.p.LW
+	drive(t, m,
+		tea.MouseClickMsg{X: left, Y: 10, Button: tea.MouseLeft},
+		tea.MouseMotionMsg{X: left + 6, Y: 10, Button: tea.MouseLeft},
+		tea.MouseReleaseMsg{X: left + 6, Y: 10, Button: tea.MouseLeft})
+	if m.p.LW != left+6 {
+		t.Fatal("splitter drag did not resize the pane")
+	}
 	tp := tabsPath(m.statePath)
 	if got := state.LoadDirs(tp); !slices.Equal(got, []string{r.Dir, other}) {
 		t.Fatalf("saved %v", got)
@@ -546,6 +555,9 @@ func TestTabsComeBack(t *testing.T) {
 		t.Fatalf("tab bar while reopening:\n%s", out)
 	}
 	pump(m2, m2.Init()())
+	if m2.p.LW != m.p.LW {
+		t.Fatalf("reopening tabs lost pane width: got %d, want %d", m2.p.LW, m.p.LW)
+	}
 	if dirs := tabDirs(m2); !slices.Equal(dirs, []string{r.Dir, other}) || m2.d.Snap.Dir != other || m2.CdTarget() != "" || len(m2.pending) != 0 {
 		t.Fatalf("tabs %v now %s cd %q pending %v", dirs, m2.d.Snap.Dir, m2.CdTarget(), m2.pending)
 	}

@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 
@@ -20,11 +19,7 @@ func init() {
 }
 
 // copyText puts text on the clipboard (tests swap it out).
-var copyText = func(s string) error {
-	cmd := exec.Command("pbcopy")
-	cmd.Stdin = strings.NewReader(s)
-	return cmd.Run()
-}
+var copyText = copyToClipboard
 
 // newBox is the create dialog for b (branch only) and w (worktree). ↑↓ moves through the fields in fields order.
 type newBox struct {

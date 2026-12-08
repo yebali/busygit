@@ -3,8 +3,29 @@ package state
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
+
+func TestConfigDirectoryForCurrentOS(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("APPDATA", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	want := filepath.Join(dir, "busygit", "state.json")
+	if runtime.GOOS == "darwin" {
+		want = filepath.Join(dir, "Library", "Application Support", "busygit", "state.json")
+	}
+	if got, err := Path(); got != want || err != nil {
+		t.Fatalf("Path = %q, %v; want %q", got, err, want)
+	}
+	if runtime.GOOS == "linux" {
+		t.Setenv("XDG_CONFIG_HOME", "")
+		if got, err := Path(); got != filepath.Join(dir, ".config", "busygit", "state.json") || err != nil {
+			t.Fatalf("default Linux config path = %q, %v", got, err)
+		}
+	}
+}
 
 func TestStateRoundTrip(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "a", "state.json")
@@ -59,5 +80,27 @@ func TestMapRoundTrip(t *testing.T) {
 	}
 	if got := LoadMap(p); got != nil {
 		t.Fatalf("broken → %v", got)
+	}
+}
+
+func TestReplacingStateAndFailedRename(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	for _, sizes := range []Sizes{{Left: 0.4, Tree: 0.6}, {Diff: 0.2}} {
+		if err := Save(path, sizes); err != nil || Load(path) != sizes {
+			t.Fatalf("saving %+v: loaded %+v, err %v", sizes, Load(path), err)
+		}
+	}
+	// A directory in place of the destination causes rename to fail after the temp file is written.
+	child := filepath.Join(dir, "recent.json")
+	if err := os.Mkdir(child, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveDirs(child, []string{"work"}); err == nil {
+		t.Fatal("saving over a directory succeeded")
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 2 || !files[0].IsDir() || Load(path) != (Sizes{Diff: 0.2}) {
+		t.Fatalf("failed save left unexpected state: %v, %v", files, err)
 	}
 }

@@ -4,6 +4,31 @@ import (
 	"testing"
 )
 
+func TestDivergenceProtectsBothHistories(t *testing.T) {
+	r := mainDevelop(t)
+	r.Git("switch", "-q", "develop")
+	local := r.CommitFile("local", "local work", "local")
+	other := r.Clone()
+	r.GitIn(other, "switch", "-q", "develop")
+	remote := r.CommitFileIn(other, "remote", "someone else's work", "remote")
+	r.GitIn(other, "push", "-q", "origin", "develop")
+	s := mustLoad(t, r.Dir)
+	b, runner := s.Get("develop"), Runner{Dir: r.Dir}
+	if err := Push(ctx, runner, b, true); err == nil {
+		t.Fatal("force-with-lease accepted a stale tracking ref")
+	}
+	if err := Fetch(ctx, runner); err != nil {
+		t.Fatal(err)
+	}
+	if err := FastForward(ctx, b); err == nil {
+		t.Fatal("fast-forward accepted diverged histories")
+	}
+	if r.Git("rev-parse", "HEAD") != local || r.GitIn(r.Origin, "rev-parse", "develop") != remote {
+		t.Fatal("a rejected operation moved a branch tip")
+	}
+	clean(t, r)
+}
+
 func TestPullFastForwardCheckedOut(t *testing.T) {
 	r := mainDevelop(t)
 	c := r.Clone()

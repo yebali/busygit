@@ -106,13 +106,18 @@ func (m *Model) highlight(name string, s sty) string {
 		return s.r(name)
 	}
 	q := strings.TrimSpace(m.search.q)
-	i := strings.Index(strings.ToLower(name), strings.ToLower(q))
+	lower := strings.ToLower(name)
+	i := strings.Index(lower, strings.ToLower(q))
 	if q == "" || i < 0 {
 		return s.r(name)
 	}
 	u := s
 	u.fg = cKey
-	return s.r(name[:i]) + u.bold().under().r(name[i:i+len(q)]) + s.r(name[i+len(q):])
+	// Lowercasing can change UTF-8 byte widths (for example K to k).
+	start := utf8.RuneCountInString(lower[:i])
+	end := start + utf8.RuneCountInString(q)
+	runes := []rune(name)
+	return s.r(string(runes[:start])) + u.bold().under().r(string(runes[start:end])) + s.r(string(runes[end:]))
 }
 
 func (m *Model) searchLine(w int) string {

@@ -106,7 +106,7 @@ func Load(ctx context.Context, dir string) (*Snapshot, error) {
 		return nil, err
 	}
 	top, common, _ := strings.Cut(loc, "\n")
-	s := &Snapshot{Dir: top}
+	s := &Snapshot{Dir: filepath.FromSlash(top)}
 	if here, err := r.Out(ctx, "symbolic-ref", "-q", "--short", "HEAD"); err == nil {
 		s.Here = here
 	}
@@ -123,7 +123,7 @@ func Load(ctx context.Context, dir string) (*Snapshot, error) {
 		return nil, err
 	}
 	if s.Top == "" {
-		s.Top = top
+		s.Top = s.Dir
 	}
 	s.Name = filepath.Base(s.Top)
 	if fi, err := os.Stat(filepath.Join(common, "FETCH_HEAD")); err == nil {
@@ -201,7 +201,7 @@ func (s *Snapshot) readWorktrees(ctx context.Context, r Runner) error {
 			k, v, _ := strings.Cut(l, " ")
 			switch k {
 			case "worktree":
-				w.Path = v
+				w.Path = filepath.FromSlash(v)
 			case "branch":
 				w.Branch = strings.TrimPrefix(v, "refs/heads/")
 			case "bare", "prunable":

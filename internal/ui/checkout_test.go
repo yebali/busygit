@@ -58,6 +58,7 @@ func TestSwitchNoWorktree(t *testing.T) {
 }
 
 func TestMoveToOwnWorktree(t *testing.T) {
+	t.Setenv("BUSYGIT_CD_FILE", filepath.Join(t.TempDir(), "cd"))
 	r := mainDevelopRepo(t)
 	wt := filepath.Join(r.Root, "wt-dev")
 	r.Git("worktree", "add", "-q", wt, "develop")

@@ -14,6 +14,27 @@ type fc struct {
 	Add, Del int
 }
 
+func TestDiffOnlyShowsTheSelectedLiteralPath(t *testing.T) {
+	r := gittest.New(t)
+	r.Commit("base")
+	const name = "한글 [ab].txt"
+	const neighbor = "한글 a.txt"
+	r.Write(r.Dir, name, "selected\n")
+	r.Write(r.Dir, neighbor, "neighbor\n")
+	r.Git("add", "-A")
+	run := Runner{Dir: r.Dir}
+	f := FileChange{Path: name}
+	check := func(d FileDiff, err error) {
+		t.Helper()
+		if err != nil || d.Total != 1 || len(d.Lines) != 2 || d.Lines[1].Text != "selected" {
+			t.Fatalf("selected file diff: %+v, %v", d, err)
+		}
+	}
+	check(WorktreeDiff(ctx, run, f))
+	r.GitAt(r.Dir, "commit", "-qm", "add both files")
+	check(CommitDiff(ctx, run, "HEAD", f))
+}
+
 func brief(fs []FileChange) []fc {
 	var out []fc
 	for _, f := range fs {

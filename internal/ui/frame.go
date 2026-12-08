@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -93,15 +92,6 @@ func overlay(base, top []string, x, y int) []string {
 		out[row] = left + reset + t + reset + strings.Repeat(" ", max(gap, 0)) + right
 	}
 	return out
-}
-
-func home(p string) string {
-	if h, err := os.UserHomeDir(); err == nil && h != "" {
-		if rest, ok := strings.CutPrefix(p, h); ok && (rest == "" || rest[0] == '/') {
-			return "~" + rest
-		}
-	}
-	return p
 }
 
 func ago(now, t time.Time) string {

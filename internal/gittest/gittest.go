@@ -24,13 +24,14 @@ var base = time.Date(2026, 12, 1, 9, 0, 0, 0, time.Local)
 // New pins the environment so the user's git config does not interfere (this also applies to the git that product code calls) and creates the repository.
 func New(t testing.TB) *Repo {
 	t.Helper()
-	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "unused.gitconfig"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_AUTHOR_NAME", "t")
 	t.Setenv("GIT_AUTHOR_EMAIL", "t@t")
 	t.Setenv("GIT_COMMITTER_NAME", "t")
 	t.Setenv("GIT_COMMITTER_EMAIL", "t@t")
-	root, err := filepath.EvalSymlinks(t.TempDir()) // macOS /var → /private/var: match the path git returns
+	// Git reports the resolved path, including long names for Windows 8.3 aliases.
+	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

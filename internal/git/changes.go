@@ -141,7 +141,8 @@ func CommitDiff(ctx context.Context, r Runner, hash string, f FileChange) (FileD
 }
 
 func pathDiff(ctx context.Context, r Runner, base []string, f FileChange) (FileDiff, error) {
-	args := append(base, "--")
+	args := append([]string{"--literal-pathspecs"}, base...)
+	args = append(args, "--")
 	if f.From != "" {
 		args = append(args, f.From)
 	}

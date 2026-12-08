@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"os"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -20,7 +21,11 @@ func (m *Model) checkout(b *git.Branch) tea.Cmd {
 		path := b.WT.Path
 		m.dir = path
 		return m.reloadThen(func(m *Model) tea.Cmd {
-			return tea.Batch(m.afterSwitch(name), m.toast(ToastOK, "Moved to the "+home(path)+" worktree · your shell follows when you quit"))
+			msg := "Moved to the " + home(path) + " worktree"
+			if os.Getenv("BUSYGIT_CD_FILE") != "" {
+				msg += " · your shell follows when you quit"
+			}
+			return tea.Batch(m.afterSwitch(name), m.toast(ToastOK, msg))
 		})
 	}
 	dir := m.dir

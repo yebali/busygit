@@ -8,7 +8,7 @@ Every branch measured against its base, what still needs a push or a pull,
 and the uncommitted work sitting in each worktree — on one screen.
 
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](go.mod)
-[![Platform](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)](#requirements)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](#requirements)
 [![TUI](https://img.shields.io/badge/built%20with-Bubble%20Tea-ff69b4)](https://github.com/charmbracelet/bubbletea)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -43,13 +43,35 @@ busygit puts those answers side by side:
 
 ## Requirements
 
-- macOS (the input-method handling is macOS-only; the rest builds elsewhere but is untested)
-- Git
-- Go 1.27 or newer, only when installing with `go install`
-- zsh, for the optional "follow me into the worktree" shell hook
+- macOS, Linux or Windows (Windows Terminal with PowerShell on Windows)
+- Git on your PATH (Git for Windows on Windows)
+- Go 1.27.4 or newer when building from source
+- Bash, zsh or Windows PowerShell/PowerShell for the optional shell hook
+- For the `y` clipboard shortcut on Linux, install `wl-clipboard` on Wayland or `xclip`/`xsel` on X11. Other commands work in a text-only terminal.
 - For image stems: a terminal with kitty-graphics Unicode placeholders — detected automatically on iTerm2, kitty and Ghostty (tested on iTerm2 3.7)
 
 ## Install
+
+On Windows and Linux, the release installation commands below require the first cross-platform release. To try the app before that release, build a checkout that includes Windows and Linux support.
+
+After installing with Go, add the directory reported by `go env GOBIN` to your PATH. If `GOBIN` is empty, use the `bin` subdirectory of `go env GOPATH`.
+
+### Windows
+
+With Git for Windows and Go installed, open PowerShell in Windows Terminal and run:
+
+```powershell
+go install github.com/yebali/busygit@latest
+```
+
+To build and run the current checkout, run these commands from its root:
+
+```powershell
+go build -o busygit.exe .
+.\busygit.exe
+```
+
+### Linux
 
 With [Homebrew](https://brew.sh):
 
@@ -57,16 +79,54 @@ With [Homebrew](https://brew.sh):
 brew install yebali/tap/busygit
 ```
 
-Or with Go:
+With Go:
 
 ```sh
 go install github.com/yebali/busygit@latest
 ```
 
-Optional: let your shell follow you into the worktree you switched to when you quit busygit. Add this to `~/.zshrc`:
+To build and run the current checkout, run these commands from its root:
+
+```sh
+go build -o busygit .
+./busygit
+```
+
+### macOS
+
+```sh
+brew install yebali/tap/busygit
+```
+
+The [Go install and build commands](#linux) also work on macOS.
+
+### Homebrew upgrades
+
+On macOS and Linux, update an existing Homebrew installation with:
+
+```sh
+brew update
+brew upgrade yebali/tap/busygit
+```
+
+`brew info yebali/tap/busygit` shows the stable version offered by the tap and the installed version. If Homebrew asks you to trust the formula, run `brew trust --formula yebali/tap/busygit`. Use `type -a busygit` if your shell still starts an older copy.
+
+### Optional shell integration
+
+The shell hook follows you into the worktree you switched to when you quit busygit. Make sure `busygit` is on your PATH.
+
+For zsh, add this to `~/.zshrc`:
 
 ```sh
 eval "$(busygit shell-init zsh)"
+```
+
+For Bash, add `eval "$(busygit shell-init bash)"` to `~/.bashrc`.
+
+On Windows, add this to your PowerShell profile (`$PROFILE`):
+
+```powershell
+Invoke-Expression ((busygit.exe shell-init powershell) -join [Environment]::NewLine)
 ```
 
 ## Quick start
@@ -145,9 +205,15 @@ In the commit graph, the same commits carry `↑` (blue) or `↓` (orange) befor
 |---|---|
 | `BUSYGIT_STEMS=image` / `box` | Force image stems or box-drawing stems |
 
-Tabs, recent projects, pane sizes and the GitHub account each origin was reached with (the login name only, never a token) are stored in `~/Library/Application Support/busygit/`.
+Tabs, recent projects, pane sizes and the GitHub account each origin was reached with (the login name only, never a token) are stored in `~/Library/Application Support/busygit/` on macOS, `$XDG_CONFIG_HOME/busygit/` (default `~/.config/busygit/`) on Linux, and `%AppData%\busygit\` on Windows.
 
 ## Development
+
+### Homebrew releases
+
+Push a stable `vMAJOR.MINOR.PATCH` tag on the commit to release. GitHub Actions tests the tagged source, verifies Homebrew installation and upgrade on Linux and macOS, creates the GitHub release, and pushes the tested formula and archive checksum to `yebali/homebrew-tap`. Store a fine-grained personal access token scoped to `yebali/homebrew-tap` with Contents read and write permission as the `HOMEBREW_TAP_PAT` Actions secret in `yebali/busygit`. Packaging PRs exercise the installation and upgrade against a preview of the next patch version.
+
+### Tests
 
 ```sh
 go vet ./...
@@ -155,6 +221,11 @@ go test -race ./...
 ```
 
 Tests create throwaway Git repositories, so `git` must be on your `PATH`.
+
+On macOS or Linux, run `go build -o busygit .` and `python3 tests/terminal_smoke.py ./busygit` to check the built app in a pseudo-terminal with color enabled and disabled.
+On Windows, install the test dependency with `python -m pip install pywinpty==3.1.2`, build `busygit.exe`, and run `python tests/terminal_smoke.py .\busygit.exe`.
+
+The native clipboard round-trip test writes to the desktop clipboard. CI runs it on disposable desktops. To opt in locally, set `BUSYGIT_TEST_DESKTOP_CLIPBOARD=1` and run `go test ./internal/ui -run '^TestDesktopClipboardRoundTrip$' -count=1`.
 
 ## License
 

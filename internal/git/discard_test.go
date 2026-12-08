@@ -23,7 +23,7 @@ func TestDiscard(t *testing.T) {
 	r.Git("rm", "-q", "gone.txt")          // deleted
 	r.Git("mv", "old.txt", "renamed.txt")  // renamed
 	r.Write(r.Dir, "sub/new.txt", "new\n") // untracked, in a new folder
-	r.Write(r.Dir, "a*b.txt", "new\n")     // untracked, a name git would read as a pattern
+	r.Write(r.Dir, "a[X]b.txt", "new\n")   // untracked, a name git would read as a pattern
 	r.Write(r.Dir, "aXb.txt", "new\n")     // untracked, would match that pattern: stays
 	run := Runner{Dir: r.Dir}
 	fs, err := WorktreeFiles(ctx, run)
