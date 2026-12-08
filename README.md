@@ -52,31 +52,78 @@ busygit puts those answers side by side:
 
 ## Install
 
+On Windows and Linux, the release installation commands below require the first cross-platform release. To try the app before that release, build a checkout that includes Windows and Linux support.
+
+After installing with Go, add the directory reported by `go env GOBIN` to your PATH. If `GOBIN` is empty, use the `bin` subdirectory of `go env GOPATH`.
+
+### Windows
+
+With Git for Windows and Go installed, open PowerShell in Windows Terminal and run:
+
+```powershell
+go install github.com/yebali/busygit@latest
+```
+
+To build and run the current checkout, run these commands from its root:
+
+```powershell
+go build -o busygit.exe .
+.\busygit.exe
+```
+
+### Linux
+
 With [Homebrew](https://brew.sh):
 
 ```sh
 brew install yebali/tap/busygit
 ```
 
-Or with Go:
+With Go:
 
 ```sh
 go install github.com/yebali/busygit@latest
 ```
 
-To build the current checkout on Windows, run `go build -o busygit.exe .` in its root and start `.\busygit.exe` from PowerShell.
+To build and run the current checkout, run these commands from its root:
 
-On Linux or macOS, build the checkout with `go build -o busygit .` and run `./busygit` inside a Git repository.
+```sh
+go build -o busygit .
+./busygit
+```
 
-Optional: let your shell follow you into the worktree you switched to when you quit busygit. Add this to `~/.zshrc`:
+### macOS
+
+```sh
+brew install yebali/tap/busygit
+```
+
+The [Go install and build commands](#linux) also work on macOS.
+
+### Homebrew upgrades
+
+On macOS and Linux, update an existing Homebrew installation with:
+
+```sh
+brew update
+brew upgrade yebali/tap/busygit
+```
+
+`brew info yebali/tap/busygit` shows the stable version offered by the tap and the installed version. If Homebrew asks you to trust the formula, run `brew trust --formula yebali/tap/busygit`. Use `type -a busygit` if your shell still starts an older copy.
+
+### Optional shell integration
+
+The shell hook follows you into the worktree you switched to when you quit busygit. Make sure `busygit` is on your PATH.
+
+For zsh, add this to `~/.zshrc`:
 
 ```sh
 eval "$(busygit shell-init zsh)"
 ```
 
-For Bash, add `eval "$(busygit shell-init bash)"` to `~/.bashrc`. Both shell hooks expect `busygit` on your PATH.
+For Bash, add `eval "$(busygit shell-init bash)"` to `~/.bashrc`.
 
-On Windows, put `busygit.exe` on your PATH and add this to your PowerShell profile (`$PROFILE`):
+On Windows, add this to your PowerShell profile (`$PROFILE`):
 
 ```powershell
 Invoke-Expression ((busygit.exe shell-init powershell) -join [Environment]::NewLine)
@@ -161,6 +208,12 @@ In the commit graph, the same commits carry `↑` (blue) or `↓` (orange) befor
 Tabs, recent projects, pane sizes and the GitHub account each origin was reached with (the login name only, never a token) are stored in `~/Library/Application Support/busygit/` on macOS, `$XDG_CONFIG_HOME/busygit/` (default `~/.config/busygit/`) on Linux, and `%AppData%\busygit\` on Windows.
 
 ## Development
+
+### Homebrew releases
+
+Push a stable `vMAJOR.MINOR.PATCH` tag on the commit to release. GitHub Actions tests the tagged source, verifies Homebrew installation and upgrade on Linux and macOS, creates the GitHub release, and pushes the tested formula and archive checksum to `yebali/homebrew-tap`. Store a fine-grained personal access token scoped to `yebali/homebrew-tap` with Contents read and write permission as the `HOMEBREW_TAP_PAT` Actions secret in `yebali/busygit`. Packaging PRs exercise the installation and upgrade against a preview of the next patch version.
+
+### Tests
 
 ```sh
 go vet ./...
