@@ -32,7 +32,7 @@ busygit puts those answers side by side:
 
 - 🌿 **Branch list with one ordering rule** — work in progress first, then branches with nothing of their own, then merged ones; most recent commit first within each group. Branches that exist only on origin sit in their own group, and `[` `]` turns the pane into a list of tags.
 - 🪢 **Commit graph** across all branches, with smooth stems drawn as an image on terminals that support it (box-drawing characters elsewhere). Selecting a branch lights up its tip commit, also for a branch that exists only on origin.
-- 📂 **Changes view** — uncommitted files of the selected branch's worktree, or the files of the selected commit, as a tree with a diff that shows old and new line numbers. Files are colored as in `git status` (green staged, red not staged); mark files (or all of them) to stage, unstage or discard them.
+- 📂 **Changes view** — the Files pane keeps the uncommitted files of the folder you are in; the Diff pane shows the files of the selected commit (or another worktree's uncommitted files) as a tree on the left and the diff, with old and new line numbers, on the right. Folders fold with `enter`. Files are colored as in `git status` (green staged, red not staged); mark files (or all of them) to stage, unstage or discard them.
 - **Branch and worktree activity.** A spinner marks the target row while an operation runs. The Branches pane footer names the operation and keeps its latest result, even after a deleted branch disappears. Fetch marks the origin group.
 - ⚡ **Everyday operations** — check out (jumps into the branch's worktree if it has one), rebase, merge (merge commit, fast-forward, squash or cherry-pick), pull (fetches, then fast-forwards; when diverged it asks how: rebase, merge or reset to origin), push (asks before `--force-with-lease`), fetch, new branch, new worktree, change base, delete with a chosen scope.
 - 🔑 **Several GitHub accounts** — when origin refuses fetch, pull, push or a remote branch delete, busygit tries the other accounts logged in to the GitHub CLI (`gh`), for its own commands only, and remembers the one that worked for that repository.
@@ -146,9 +146,9 @@ The screen has five panes. Jump to any of them with its number, or walk through 
 |---|---|
 | **1 Folder** | The project in this tab. `enter` opens another project in a new tab. |
 | **2 Branches** | Every branch, its origin state, uncommitted file count and distance from its base; branches only on origin in their own group. `[` `]` switches to the tags, newest first. |
-| **3 Uncommitted / Changes** | The selected branch's uncommitted files, or the selected commit's files. |
+| **3 Uncommitted** | The uncommitted files of this folder (the ✓ branch), as a folder tree. `enter` on a folder folds it (`▸`, with its file count) or opens it. |
 | **4 Commits** | The graph of all branches. Branch labels are clickable; `↑`/`↓` mark commits to push/pull. |
-| **5 Diff** | The selected file. |
+| **5 Diff** | On the left, the files of the selected commit, of another worktree's uncommitted changes, or (coming from 3) the same tree as 3; on the right, the diff of the file under that tree's cursor. |
 
 ## Keys
 
@@ -156,15 +156,16 @@ The screen has five panes. Jump to any of them with its number, or walk through 
 |---|---|
 | `↑` `↓` | Move |
 | `←` `→` `tab`, `1`–`5` | Switch pane |
-| `enter` | Show the selected branch's uncommitted changes / the selected commit's files |
+| `enter` | Show the selected branch's uncommitted changes (the ✓ branch's in 3, another worktree's in 5) / the selected commit's files in 5 |
 | `space` | Check out (or jump to the branch's worktree) |
 | `f` · `p` · `P` | Fetch now · Pull (fetches first; asks how when diverged) · Push |
 | `r` · `m` | Rebase the current branch onto the selected one · Merge the selected branch into the current one |
 | `b` · `w` · `B` | New branch · New worktree · Change base |
 | `d` | Delete — choose how far (worktree, local branch, remote branch). On an `origin only` branch, confirm to delete it directly from origin |
 | `y` | Copy the worktree path |
-| `space` · `a` in Files | Mark a file · Mark all (or clear) |
-| `s` · `u` · `d` in Files | Stage · Unstage · Discard (new files are deleted) the marked uncommitted files, or the one under the cursor |
+| `enter` on a file tree | Show the diff · on a folder, fold or open it (folds stay while you move between commits) |
+| `space` · `a` on uncommitted files | Mark a file (on a folder, its files) · Mark all (or clear) |
+| `s` · `u` · `d` on uncommitted files | Stage · Unstage · Discard (new files are deleted) the marked files, or the file or folder under the cursor |
 | `/` | Search branches (or tags) |
 | `[` `]` | Switch the Branches pane between branches and tags |
 | `:` or `ctrl+p` | Command palette |

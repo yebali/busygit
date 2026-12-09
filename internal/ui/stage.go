@@ -17,10 +17,10 @@ type stageJob struct {
 
 type stageDone struct{ err error }
 
-// stageNow shows fs staged (on) or unstaged at once, then queues the git command. Jobs run one at a time, since they share
+// stageNow shows fs staged (on) or unstaged in l at once, then queues the git command. Jobs run one at a time, since they share
 // git's index lock, so keys pressed in a row all go through; once the queue is empty the state is reread to match git.
 // The job at the head of m.stageQ is the one running.
-func (m *Model) stageNow(src chgSource, fs []git.FileChange, on bool) tea.Cmd {
+func (m *Model) stageNow(l *fileList, src chgSource, fs []git.FileChange, on bool) tea.Cmd {
 	if !on {
 		if fs = slices.DeleteFunc(fs, func(f git.FileChange) bool { return !f.Staged }); len(fs) == 0 {
 			return m.toast(ToastTip, "Nothing staged to unstage")
@@ -34,15 +34,15 @@ func (m *Model) stageNow(src chgSource, fs []git.FileChange, on bool) tea.Cmd {
 	for _, f := range fs {
 		in[f.Path] = true
 	}
-	for i := range m.files {
-		if f := &m.files[i]; in[f.Path] {
+	for i := range l.files {
+		if f := &l.files[i]; in[f.Path] {
 			f.Staged = on
 			if f.Status == 'A' { // a new file is untracked again once unstaged
 				f.Untracked = !on
 			}
 		}
 	}
-	m.fmarks = nil
+	l.marks = nil
 	m.fEdits++ // file reads started before this are out of date
 	m.stageQ = append(m.stageQ, stageJob{src.Dir, fs, on})
 	if running {

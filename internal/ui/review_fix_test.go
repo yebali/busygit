@@ -102,16 +102,22 @@ func TestWheelScrollsFilesAndDiff(t *testing.T) {
 		}
 		return fs, nil
 	}
+	hereDirty(m)
 	m.choose("feature/cart")
 	drive(t, m, key("down"), key("up"))
-	wheel := func(r Rect) {
-		drive(t, m, tea.MouseWheelMsg{X: r.X + 2, Y: r.Y + 2, Button: tea.MouseWheelDown})
+	wheel := func(x, y int) {
+		drive(t, m, tea.MouseWheelMsg{X: x, Y: y, Button: tea.MouseWheelDown})
 	}
-	wheel(m.p.Files)
-	if m.fTop != 3 {
-		t.Fatalf("files fTop %d", m.fTop)
+	wheel(m.p.Files.X+2, m.p.Files.Y+2)
+	if m.wt.top != 3 {
+		t.Fatalf("files top %d", m.wt.top)
 	}
-	wheel(m.p.DiffB)
+	d := m.p.DiffB
+	wheel(d.X+2, d.Y+2) // the Diff pane's file tree
+	if m.pick.top != 3 || m.dTop != 0 {
+		t.Fatalf("diff tree top %d, diff top %d", m.pick.top, m.dTop)
+	}
+	wheel(d.X+d.W-4, d.Y+2)
 	if m.dTop != 3 {
 		t.Fatalf("diff dTop %d", m.dTop)
 	}

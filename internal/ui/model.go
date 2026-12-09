@@ -32,7 +32,8 @@ const (
 	FocusGraph
 	FocusFiles
 	FocusDiff
-	FocusWD // Folder pane
+	FocusWD    // Folder pane
+	FocusDTree // the file tree on the left of the Diff pane
 )
 
 type ToastKind int
@@ -81,7 +82,8 @@ type tabState struct {
 	sel              string                // selected branch name, or tagPrefix + tag name
 	tagView          bool                  // the Branches pane lists tags
 	otherSel         string                // the selection the other view ([ ]) comes back to
-	srcBranch        bool                  // the changes pane shows the selected branch's uncommitted changes (otherwise the cursor commit's changes)
+	srcBranch        bool                  // the Diff pane shows the selected branch's uncommitted changes (otherwise the cursor commit's changes)
+	diffFrom3        bool                  // the Diff pane shows the Files pane's list: the way in was the Files pane
 	tTop             int                   // top line of the tree
 	tFollow          bool                  // on the next draw the tree follows the selected line
 	originFold       bool                  // the "origin only" group is folded into its title row
@@ -89,33 +91,26 @@ type tabState struct {
 	tagIdx           map[string][]*git.Tag // hash → tags (tagsAt)
 	reach            map[string]map[string]bool
 	lay              *graph.Layout
-	marks            map[string]byte  // hash → commits to push/pull (oriMarks)
-	gTop             int              // top line of the commit graph
-	gCursor          string           // cursor commit hash
-	centerTip        bool             // on the next draw, center the selected branch's tip
-	gen              int              // number of times state was reloaded (basis for reloading worktree changes)
-	files            []git.FileChange // folder-tree order
-	frows            []fileRow        // lines of the files pane (including folder lines)
-	filesKey         string
-	filesGen         int
-	filesWant        string
-	filesWantGen     int
+	marks            map[string]byte // hash → commits to push/pull (oriMarks)
+	gTop             int             // top line of the commit graph
+	gCursor          string          // cursor commit hash
+	centerTip        bool            // on the next draw, center the selected branch's tip
+	gen              int             // number of times state was reloaded (basis for reloading worktree changes)
+	wt               fileList        // the Files pane's list: this folder's uncommitted changes
+	pick             fileList        // the Diff pane's own list, for changes the Files pane doesn't list
 	diff             git.FileDiff
 	diffKey          string
 	diffGen          int
 	diffWant         string
 	diffWantGen      int
-	fi, fTop, dTop   int             // selected file, top of the file list, top of the diff
-	fFollow          bool            // on the next draw the file list follows the selected line
-	fmarks           map[string]bool // files marked (space, a) in the uncommitted changes shown, by path
-	fEdits           int             // stages and unstages shown before git did them (stageNow)
-	filesEdits       int             // fEdits when the shown file list was read: behind fEdits, the list is ahead of git
-	loading          bool            // reloading
-	loadSeq, applied int             // last started / last applied load sequence number
-	sig              git.Sig         // signature of the last loaded state
-	bgFetch          bool            // a background fetch is running (autoFetch)
-	bgFetchAt        time.Time       // when the last background fetch started: paces them, failed ones too
-	fetchFailed      bool            // the last background fetch failed (shown next to "last fetch")
+	dTop             int       // top line of the diff
+	fEdits           int       // stages and unstages shown before git did them (stageNow)
+	loading          bool      // reloading
+	loadSeq, applied int       // last started / last applied load sequence number
+	sig              git.Sig   // signature of the last loaded state
+	bgFetch          bool      // a background fetch is running (autoFetch)
+	bgFetchAt        time.Time // when the last background fetch started: paces them, failed ones too
+	fetchFailed      bool      // the last background fetch failed (shown next to "last fetch")
 }
 
 type Model struct {
@@ -262,16 +257,25 @@ func (m *Model) initTab() {
 
 // relayout recomputes the pane layout. It depends on the number of branches and whether there is a file to view, so it is called at the end of every Update.
 func (m *Model) relayout() {
-	if m.focus == FocusTree || m.focus == FocusWD {
-		m.srcBranch = true
+	switch m.focus {
+	case FocusTree, FocusWD:
+		m.srcBranch, m.diffFrom3 = true, false
+	case FocusGraph:
+		m.diffFrom3 = false
+	case FocusFiles:
+		m.diffFrom3 = true
 	}
-	has, known := m.hasFiles()
-	if known && !has && (m.focus == FocusFiles || m.focus == FocusDiff) { // if the file being viewed disappears, return to the pane we came from
-		m.focus = FocusGraph
-		if m.srcBranch {
-			m.focus = FocusTree
+	for range 2 { // the files being viewed are gone (committed, discarded): back where they came from, which may have lost them too
+		if m.focus != FocusFiles && m.focus != FocusDTree && m.focus != FocusDiff {
+			break
 		}
+		v := m.listOf(m.focus)
+		if has, known := v.has(); !known || has {
+			break
+		}
+		m.focus = v.back
 	}
+	has, _ := m.hasFiles()
 	gh := m.graphH()
 	m.p = Compute(m.w, m.h, m.sizes, Hint{TreeRows: len(m.branchRows()), TreeFit: m.treeFit(), HasFiles: has})
 	if m.focus == FocusWD && m.p.WD.H == 0 { // the window got short and the Folder pane was dropped
@@ -429,9 +433,14 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.gTop += d
 			m.clampG()
 		case in(m.p.Files, mm.X, mm.Y):
-			m.fTop, m.fFollow = max(m.fTop+d, 0), false
+			m.wt.top, m.wt.follow = max(m.wt.top+d, 0), false
 		case in(m.p.DiffB, mm.X, mm.Y):
-			m.dTop = max(m.dTop+d, 0)
+			if tree, _ := splitDiff(m.p.DiffB); in(tree, mm.X, mm.Y) {
+				l := m.listOf(FocusDTree).l
+				l.top, l.follow = max(l.top+d, 0), false
+			} else {
+				m.dTop = max(m.dTop+d, 0)
+			}
 		}
 	case toastExpire:
 		if m.t != nil && m.t.id == msg.id {
@@ -567,8 +576,8 @@ func (m *Model) press(k string) tea.Cmd {
 		if cmd, ok := m.graphKey(k); ok {
 			return cmd
 		}
-	case FocusFiles:
-		if cmd, ok := m.filesKey2(k); ok {
+	case FocusFiles, FocusDTree:
+		if cmd, ok := m.listKey(k); ok {
 			return cmd
 		}
 	case FocusDiff:

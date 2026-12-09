@@ -56,7 +56,7 @@ func TestStageQueueRecoversFromLockedIndex(t *testing.T) {
 	if _, ok := m.mod.(*errBox); !ok || len(m.stageQ) != 0 || m.busyOp != "" {
 		t.Fatalf("after failure: dialog %T, queued %d, busy %q", m.mod, len(m.stageQ), m.busyOp)
 	}
-	for _, f := range m.files {
+	for _, f := range m.wt.files {
 		if f.Staged {
 			t.Fatalf("screen still shows %q as staged", f.Path)
 		}

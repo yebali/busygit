@@ -3,8 +3,6 @@ package ui
 import (
 	"context"
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -13,11 +11,12 @@ import (
 	"github.com/yebali/busygit/internal/git"
 )
 
-// chgSource is what the Changes pane shows. If Hash is "", it is the uncommitted changes of the Dir worktree.
+// chgSource is a list of changed files to read. If Hash is "", it is the uncommitted changes of the Dir worktree.
 type chgSource struct{ Key, Hash, Dir string }
 
 type changesMsg struct {
 	tab   *tabState
+	list  *fileList // the list it was read for
 	key   string
 	gen   int
 	edits int // fEdits when the read started
@@ -49,9 +48,30 @@ func defaultReadDiff(ctx context.Context, src chgSource, f git.FileChange) (git.
 	return git.WorktreeDiff(ctx, r, f)
 }
 
-// chgSrc is the change to show now: if a branch is selected (srcBranch), that worktree's uncommitted changes; if a commit is selected, that commit's changes.
+// wtChanges is the uncommitted changes of worktree wt, titled with its branch's name. With no worktree or no changes, it returns the empty-state text.
+func wtChanges(name string, wt *git.Worktree) (chgSource, string, string) {
+	title := "Uncommitted · " + name
+	switch {
+	case wt == nil:
+		return chgSource{}, title, "No worktree, so no uncommitted changes"
+	case wt.Dirty == 0:
+		return chgSource{}, title, "No uncommitted changes"
+	}
+	return chgSource{Key: "~" + wt.Path, Dir: wt.Path}, title, ""
+}
+
+// wtSrc is what the Files pane (3) lists: the uncommitted changes of this tab's folder, where the ✓ branch is checked out.
+func (m *Model) wtSrc() (chgSource, string, string) {
+	name := "detached HEAD"
+	if b := m.here(); b != nil {
+		name = b.Name
+	}
+	return wtChanges(name, m.hereWT())
+}
+
+// pickSrc is the changes picked outside the Files pane: if a branch is selected (srcBranch), that worktree's uncommitted changes; if a commit is selected, that commit's changes.
 // If there is nothing to read, it returns the empty-state text.
-func (m *Model) chgSrc() (chgSource, string, string) {
+func (m *Model) pickSrc() (chgSource, string, string) {
 	var b *git.Branch
 	if !m.srcBranch {
 		if c := m.commit(m.gCursor); c != nil {
@@ -76,125 +96,73 @@ func (m *Model) chgSrc() (chgSource, string, string) {
 		}
 		return chgSource{}, "Changes", "No branch selected"
 	}
-	title := "Uncommitted · " + b.Name
-	if b.WT == nil {
-		return chgSource{}, title, "No worktree, so no uncommitted changes"
-	}
-	if b.WT.Dirty == 0 {
-		return chgSource{}, title, "No uncommitted changes"
-	}
-	return chgSource{Key: "~" + b.Name, Dir: b.WT.Path}, title, ""
+	return wtChanges(b.Name, b.WT)
 }
 
-// hasFiles decides whether to show the diff pane. While a commit's files are being read, the current layout is kept so the pane does not flicker.
+// listView is a file list as a pane shows it: the list, the changes it holds (or why there are none), its title, and the pane ← goes back to.
+type listView struct {
+	l            *fileList
+	src          chgSource
+	title, empty string
+	back         Focus
+}
+
+// listOf is the list focus f is on. The Files pane (FocusFiles) lists this folder's uncommitted changes. The Diff pane's tree (FocusDTree, and FocusDiff beside it)
+// lists the Files pane's after coming from it, else pickSrc's; changes the Files pane already lists share its list, so both panes keep one cursor on them.
+func (m *Model) listOf(f Focus) listView {
+	ws, wt, we := m.wtSrc()
+	switch {
+	case f == FocusFiles:
+		return listView{&m.wt, ws, wt, we, FocusTree}
+	case m.diffFrom3:
+		return listView{&m.wt, ws, wt, we, FocusFiles}
+	}
+	v := listView{l: &m.pick, back: FocusGraph}
+	if m.srcBranch {
+		v.back = FocusTree
+	}
+	if v.src, v.title, v.empty = m.pickSrc(); v.src.Key != "" && v.src.Key == ws.Key {
+		v.l = &m.wt
+	}
+	return v
+}
+
+// has reports whether v lists files. known is false while they are still being read.
+func (v listView) has() (has, known bool) {
+	switch {
+	case v.empty != "":
+		return false, true
+	case v.src.Key == v.l.key:
+		return len(v.l.files) > 0, true
+	}
+	return false, false
+}
+
+// hasFiles decides whether to show the Diff pane. While a commit's files are being read, the current layout is kept so the pane does not flicker.
 // If known is false, the files are still being read and the value is an estimate.
 func (m *Model) hasFiles() (has, known bool) {
-	src, _, empty := m.chgSrc()
-	switch {
-	case empty != "":
-		return false, true
-	case src.Key == m.filesKey:
-		return len(m.files) > 0, true
+	v := m.listOf(FocusDTree)
+	if has, known = v.has(); !known {
+		has = v.src.Hash == "" || m.p.DH > 0
 	}
-	return src.Hash == "" || m.p.DH > 0, false
+	return has, known
 }
 
-// fileRow is one row of the files pane. F is -1 for a folder row.
-type fileRow struct {
-	Depth int
-	Dir   string
-	F     int // index into files
-}
-
-type fnode struct {
-	dirs  map[string]*fnode
-	files []git.FileChange
-}
-
-// fileTree reorders files into folder-tree order (folders first, then by name) and builds the rows. A folder whose only child is a folder is joined into a single row.
-func fileTree(fs []git.FileChange) ([]git.FileChange, []fileRow) {
-	root := &fnode{dirs: map[string]*fnode{}}
-	for _, f := range fs {
-		n := root
-		segs := strings.Split(f.Path, "/")
-		for _, s := range segs[:len(segs)-1] {
-			if n.dirs[s] == nil {
-				n.dirs[s] = &fnode{dirs: map[string]*fnode{}}
-			}
-			n = n.dirs[s]
-		}
-		n.files = append(n.files, f)
-	}
-	var order []git.FileChange
-	var rows []fileRow
-	var walk func(n *fnode, depth int)
-	walk = func(n *fnode, depth int) {
-		for _, name := range slices.Sorted(maps.Keys(n.dirs)) {
-			c := n.dirs[name]
-			for len(c.dirs) == 1 && len(c.files) == 0 {
-				for k, v := range c.dirs {
-					name, c = name+"/"+k, v
-				}
-			}
-			rows = append(rows, fileRow{Depth: depth, Dir: name + "/", F: -1})
-			walk(c, depth+1)
-		}
-		// by name, not git's order (tracked before untracked), so staging or unstaging a file leaves it where it is
-		slices.SortFunc(n.files, func(a, b git.FileChange) int { return strings.Compare(a.Path, b.Path) })
-		for _, f := range n.files {
-			rows = append(rows, fileRow{Depth: depth, F: len(order)})
-			order = append(order, f)
-		}
-	}
-	walk(root, 0)
-	return order, rows
-}
-
-// shownFiles is the file list to show now (nil if the loaded files belong to a different source).
-func (m *Model) shownFiles(src chgSource) []git.FileChange {
-	if src.Key != "" && src.Key == m.filesKey {
-		return m.files
-	}
-	return nil
-}
-
-func (m *Model) curFile(src chgSource) (git.FileChange, bool) {
-	fs := m.shownFiles(src)
-	if len(fs) == 0 {
-		return git.FileChange{}, false
-	}
-	m.fi = max(min(m.fi, len(fs)-1), 0)
-	return fs[m.fi], true
-}
-
-// syncChanges issues a read command if the changes/diff to show are not loaded yet. Worktree changes are re-read every time the status is re-read.
+// syncChanges issues read commands for the file lists and the diff to show that aren't loaded yet. Worktree changes are re-read every time the status is re-read.
 func (m *Model) syncChanges() tea.Cmd {
-	src, _, empty := m.chgSrc()
-	if empty != "" {
-		return nil
-	}
-	gen := m.gen
-	if src.Hash != "" {
-		gen = 0 // a commit never changes
-	}
 	var cmds []tea.Cmd
-	tab := m.tabState
-	if (src.Key != m.filesKey || gen != m.filesGen) && (src.Key != m.filesWant || gen != m.filesWantGen) {
-		m.filesWant, m.filesWantGen = src.Key, gen
-		read, edits := m.readFiles, m.fEdits
-		if len(m.stageQ) > 0 {
-			edits = -1 // git is partway through the shown stages, so this read is never current
+	for _, f := range []Focus{FocusFiles, FocusDTree} { // the Diff pane's list may be the Files pane's: readList skips what is loaded or being read
+		if v := m.listOf(f); v.empty == "" {
+			cmds = append(cmds, m.readList(v.l, v.src))
 		}
-		cmds = append(cmds, func() tea.Msg {
-			fs, err := read(context.Background(), src)
-			return changesMsg{tab: tab, key: src.Key, gen: gen, edits: edits, files: fs, err: err}
-		})
 	}
-	if f, ok := m.curFile(src); ok {
-		dk := src.Key + "\x00" + f.Path
+	v := m.listOf(FocusDTree)
+	if f, ok := v.l.cur(v.src); ok { // a folder row has no diff
+		gen := srcGen(m, v.src)
+		dk := v.src.Key + "\x00" + f.Path
 		if (dk != m.diffKey || gen != m.diffGen) && (dk != m.diffWant || gen != m.diffWantGen) {
 			m.diffWant, m.diffWantGen = dk, gen
-			read := m.readDiff
+			read, tab, src := m.readDiff, m.tabState, v.src
 			cmds = append(cmds, func() tea.Msg {
 				d, err := read(context.Background(), src, f)
 				return diffMsg{tab: tab, key: dk, gen: gen, d: d, err: err}
@@ -204,30 +172,45 @@ func (m *Model) syncChanges() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+// srcGen is the state generation src's files belong to: a commit never changes, uncommitted changes go with every reread of the state.
+func srcGen(m *Model, src chgSource) int {
+	if src.Hash != "" {
+		return 0
+	}
+	return m.gen
+}
+
+// readList reads src's files into l unless they are loaded or being read already.
+func (m *Model) readList(l *fileList, src chgSource) tea.Cmd {
+	gen := srcGen(m, src)
+	if src.Key == l.key && gen == l.gen || src.Key == l.want && gen == l.wantGen {
+		return nil
+	}
+	l.want, l.wantGen = src.Key, gen
+	read, edits, tab := m.readFiles, m.fEdits, m.tabState
+	if len(m.stageQ) > 0 {
+		edits = -1 // git is partway through the shown stages, so this read is never current
+	}
+	return func() tea.Msg {
+		fs, err := read(context.Background(), src)
+		return changesMsg{tab: tab, list: l, key: src.Key, gen: gen, edits: edits, files: fs, err: err}
+	}
+}
+
 func (m *Model) applyChanges(msg changesMsg) tea.Cmd {
-	if msg.key != m.filesWant || msg.gen != m.filesWantGen {
+	l := msg.list
+	if msg.key != l.want || msg.gen != l.wantGen {
 		return nil
 	}
-	if msg.key == m.filesKey && msg.edits != m.fEdits { // read before a stage shown ahead of git: the reread after the stage brings the list (filesWant stays, so this gen isn't read again)
+	if msg.key == l.key && msg.edits != m.fEdits { // read before a stage shown ahead of git: the reread after the stage brings the list (want stays, so this gen isn't read again)
 		return nil
 	}
-	m.filesWant = ""
+	l.want = ""
 	if msg.err != nil {
 		return m.toast(ToastErr, strings.Split(msg.err.Error(), "\n")...)
 	}
-	m.filesEdits = msg.edits
-	if msg.key != m.filesKey {
-		m.fi, m.fTop, m.dTop, m.fmarks = 0, 0, 0, nil
-	}
-	m.files, m.frows = fileTree(msg.files)
-	if len(m.fmarks) > 0 { // marks stay only on files still changed, so they are always among the shown files
-		keep := map[string]bool{}
-		for _, f := range m.marked(m.files) {
-			keep[f.Path] = true
-		}
-		m.fmarks = keep
-	}
-	m.filesKey, m.filesGen = msg.key, msg.gen
+	l.edits = msg.edits
+	l.load(msg.key, msg.gen, msg.files)
 	return nil
 }
 
@@ -264,21 +247,21 @@ func (m *Model) toGraph() tea.Cmd {
 	return nil
 }
 
-// toFiles goes to the file list. If there are no files, the empty-state text is shown as a toast.
-func (m *Model) toFiles() tea.Cmd {
-	src, _, empty := m.chgSrc()
-	if empty != "" {
-		return m.toast(ToastTip, empty)
+// toList goes to the file list pane f: the Files pane, or the Diff pane's tree. With nothing to list, a toast says why instead.
+func (m *Model) toList(f Focus) tea.Cmd {
+	v := m.listOf(f)
+	if has, known := v.has(); known && !has {
+		if v.empty == "" {
+			v.empty = "No changed files"
+		}
+		return m.toast(ToastTip, v.empty)
 	}
-	if fs := m.shownFiles(src); src.Key == m.filesKey && len(fs) == 0 {
-		return m.toast(ToastTip, "No changed files")
-	}
-	m.focus = FocusFiles
+	m.focus = f
 	return nil
 }
 
-// goPane jumps straight to a pane by number key: 1 working folder · 2 branches · 3 changed files down the left column, 4 commit graph · 5 diff down the right.
-// The way in matches the arrows (4 is → into the graph; 3 and 5 are like enter, going to the changes of the selected branch or commit).
+// goPane jumps straight to a pane by number key: 1 working folder · 2 branches · 3 uncommitted files down the left column, 4 commit graph · 5 diff down the right.
+// The way in matches the arrows (4 is → into the graph, 5 is enter into the files of the selected branch or commit); 3 and 5 say so when there is nothing to show.
 func (m *Model) goPane(k string) tea.Cmd {
 	switch k {
 	case "1":
@@ -288,111 +271,106 @@ func (m *Model) goPane(k string) tea.Cmd {
 		m.focus = FocusWD
 	case "2":
 		m.focus = FocusTree
+	case "3":
+		return m.toList(FocusFiles)
 	case "4":
 		if m.focus != FocusGraph {
 			return m.toGraph()
 		}
-	default: // 3, 5
-		if m.focus != FocusFiles && m.focus != FocusDiff {
-			if cmd := m.toFiles(); m.focus != FocusFiles {
+	default: // 5: the diff of the file under the tree's cursor, or the tree when the cursor is on a folder
+		if m.focus != FocusDTree && m.focus != FocusDiff {
+			if cmd := m.toList(FocusDTree); m.focus != FocusDTree {
 				return cmd // toast saying there is no file to view
 			}
 		}
-		m.focus = FocusFiles
-		if k == "5" && m.p.DiffB.W > 0 {
+		m.focus = FocusDTree
+		if m.p.DiffB.W > 0 && m.listOf(FocusDTree).l.dir == "" {
 			m.focus = FocusDiff
 		}
 	}
 	return nil
 }
 
-func (m *Model) filesKey2(k string) (tea.Cmd, bool) {
-	src, _, _ := m.chgSrc()
-	n := len(m.shownFiles(src))
+// listKey is the keys of a file list pane (the Files pane, the Diff pane's tree): ↑↓ move over its rows; on a folder enter folds or opens it and → only opens it;
+// on a file enter and → go into its diff; ← goes back where the list came from. space, a, s, u and d mark, stage, unstage and discard uncommitted files.
+func (m *Model) listKey(k string) (tea.Cmd, bool) {
+	v := m.listOf(m.focus)
+	l := v.l
 	switch k {
-	case "up", "down":
-		d := 1
-		if k == "up" {
-			d = -1
-		}
-		m.fi = max(min(m.fi+d, n-1), 0)
-		m.fFollow = true
-	case "right", "enter":
-		if n > 0 {
+	case "left":
+		m.focus = v.back
+	case "up":
+		l.move(-1)
+	case "down":
+		l.move(1)
+	case "enter", "right":
+		switch {
+		case l.dir != "":
+			if k == "enter" || l.fold[l.dir] {
+				l.toggle()
+			}
+		case len(l.shown(v.src)) > 0:
 			m.focus = FocusDiff
 		}
-	case "left": // go back to where we came from
-		m.focus = FocusGraph
-		if m.srcBranch {
-			m.focus = FocusTree
-		}
 	case "space", "a", "s", "u", "d": // here, not the branch keys of the same letters
-		if src.Hash != "" {
+		if v.src.Hash != "" {
 			return m.toast(ToastTip, "Only uncommitted changes can be staged or discarded"), true
 		}
-		return m.markKey(k, src), true
+		return m.markKey(l, k, v.src), true
 	default:
 		return nil, false
 	}
 	return nil, true
 }
 
-// markKey: space marks the file under the cursor, a marks every file (or clears them when all are marked).
-// s stages, u unstages and d asks to discard the marked files, or else the one under the cursor.
-func (m *Model) markKey(k string, src chgSource) tea.Cmd {
-	fs := m.shownFiles(src)
-	f, ok := m.curFile(src)
-	if !ok {
+// markKey: space marks the file under the cursor (on a folder, its files), a marks every file (or clears them when all are marked).
+// s stages, u unstages and d asks to discard the marked files, or else the ones under the cursor.
+func (m *Model) markKey(l *fileList, k string, src chgSource) tea.Cmd {
+	fs := l.shown(src)
+	under := l.under(src)
+	if len(under) == 0 {
 		return nil
 	}
-	if m.fmarks == nil && (k == "space" || k == "a") {
-		m.fmarks = map[string]bool{}
+	if l.marks == nil && (k == "space" || k == "a") {
+		l.marks = map[string]bool{}
 	}
 	targets := func() []git.FileChange {
-		if t := m.marked(fs); len(t) > 0 {
+		if t := l.marked(fs); len(t) > 0 {
 			return t
 		}
-		return []git.FileChange{f}
+		return under
 	}
 	switch k {
-	case "space":
-		if m.fmarks[f.Path] {
-			delete(m.fmarks, f.Path)
-		} else {
-			m.fmarks[f.Path] = true
+	case "space": // clears the marks when they are all marked
+		all := len(l.marked(under)) == len(under)
+		for _, f := range under {
+			if all {
+				delete(l.marks, f.Path)
+			} else {
+				l.marks[f.Path] = true
+			}
 		}
 	case "a":
-		all := len(m.fmarks) == len(fs) // marks are only ever on shown files
-		clear(m.fmarks)
+		all := len(l.marks) == len(fs) // marks are only ever on shown files
+		clear(l.marks)
 		if !all {
 			for _, f := range fs {
-				m.fmarks[f.Path] = true
+				l.marks[f.Path] = true
 			}
 		}
 	case "s", "u":
-		return m.stageNow(src, targets(), k == "s")
+		return m.stageNow(l, src, targets(), k == "s")
 	case "d":
-		if m.filesEdits != m.fEdits { // the list shows stages git hasn't done, or that haven't been reread yet
+		if l.edits != m.fEdits { // the list shows stages git hasn't done, or that haven't been reread yet
 			return m.toast(ToastTip, "Wait a moment · staging is still going")
 		}
-		m.askDiscard(src, targets())
+		m.askDiscard(l, src, targets())
 	}
 	return nil
 }
 
-// marked is the marked files among fs, in list order.
-func (m *Model) marked(fs []git.FileChange) []git.FileChange {
-	var out []git.FileChange
-	for _, f := range fs {
-		if m.fmarks[f.Path] {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
 // askDiscard confirms discarding fs in src's worktree. Cancel is the default button: it can't be undone.
-func (m *Model) askDiscard(src chgSource, fs []git.FileChange) {
+func (m *Model) askDiscard(l *fileList, src chgSource, fs []git.FileChange) {
 	body := []string{"Puts " + count(len(fs), "file") + " back to the last commit in " + home(src.Dir)}
 	n := 0
 	for _, f := range fs {
@@ -416,12 +394,13 @@ func (m *Model) askDiscard(src chgSource, fs []git.FileChange) {
 		r := git.Runner{Dir: src.Dir}
 		// It moves no ref, so only the state is reread (light). With no file left, relayout takes focus back where it came from.
 		return m.startOp("Discarding", func(ctx context.Context) error { return git.Discard(ctx, r, fs) }, func(m *Model) tea.Cmd {
-			m.fmarks = nil
+			l.marks = nil
 			return m.toast(ToastOK, "Discarded "+count(len(fs), "file"))
 		}, true)
 	}})
 }
 
+// diffKey2 is the keys of the diff on the right of the Diff pane: ↑↓ scroll, ← goes to the file tree on its left.
 func (m *Model) diffKey2(k string) (tea.Cmd, bool) {
 	switch k {
 	case "up":
@@ -429,7 +408,7 @@ func (m *Model) diffKey2(k string) (tea.Cmd, bool) {
 	case "down":
 		m.dTop++
 	case "left":
-		m.focus = FocusFiles
+		m.focus = FocusDTree
 	default:
 		return nil, false
 	}
@@ -460,8 +439,10 @@ func fileColor(f git.FileChange, wt bool) string {
 // wtMark marks a branch checked out in another worktree (Branches pane, and the slot of a new worktree).
 var wtMark = fg(cWt).r("[W]")
 
-// wtLegend is the Files pane foot for a worktree's changes, in the colors of fileColor.
+// wtLegend is the foot of a list of a worktree's changes, in the colors of fileColor.
 var wtLegend = fg(cWt).r("staged") + "  " + fg(cErr).r("unstaged") + fg(cMut).r(" · M A D R kind")
+
+const chgLegend = "M modified  A added  D deleted  R renamed"
 
 func splitPath(p string) (name, dir string) {
 	i := strings.LastIndex(p, "/")
@@ -469,16 +450,12 @@ func splitPath(p string) (name, dir string) {
 }
 
 // fileLine is one file row: status letter, name, and the added/removed line counts on the right. In a worktree's changes (wt) the letter and name take fileColor; a marked name is violet.
-func (m *Model) fileLine(f git.FileChange, depth, w int, sel, wt bool) string {
-	on := sel && m.focus == FocusFiles
-	mark := " "
-	if on {
-		mark = fg(cKey).r("▌")
-	}
+// sel is the list's cursor row, on when that list has the focus.
+func fileLine(f git.FileChange, depth, w int, sel, on, wt, marked bool) string {
 	name, _ := splitPath(f.Path)
 	c, ns := fileColor(f, wt), fg(cFg)
 	switch {
-	case m.fmarks[f.Path]:
+	case marked:
 		ns = fg(cMark)
 	case wt: // the name says staged, unstaged or new by its color
 		ns = fg(c)
@@ -494,8 +471,16 @@ func (m *Model) fileLine(f git.FileChange, depth, w int, sel, wt bool) string {
 		}
 		right += " "
 	}
-	left := mark + filePad(depth, w) + fg(c).bold().r(string(f.Status)) + " " + ns.r(name)
-	line := fit(fit(left, max(w-ansi.StringWidth(right), 1))+right, w)
+	return listRow(filePad(depth, w)+fg(c).bold().r(string(f.Status))+" "+ns.r(name), right, w, sel, on)
+}
+
+// listRow lays out a file list row: the cursor mark (on), then left, and right flush right; the cursor row (sel) is painted.
+func listRow(left, right string, w int, sel, on bool) string {
+	mark := " "
+	if on {
+		mark = fg(cKey).r("▌")
+	}
+	line := fit(fit(mark+left, max(w-ansi.StringWidth(right), 1))+right, w)
 	switch {
 	case on:
 		line = paint(line, "#2B3550")
@@ -507,14 +492,23 @@ func (m *Model) fileLine(f git.FileChange, depth, w int, sel, wt bool) string {
 
 func filePad(depth, w int) string { return strings.Repeat(" ", min(depth*2, max(w-14, 0))) }
 
-// dirLine is a folder row. When narrow, it shortens the start (so the end nearest the file stays).
-func dirLine(row fileRow, w int) string {
+// dirLine is a folder row: ▾ open, or ▸ folded with the count of the files it hides (n) on the right.
+// When narrow, it shortens the start of the name (so the end nearest the files stays). It returns the name as drawn.
+func dirLine(row fileRow, w, n int, sel, on bool) (string, string) {
+	glyph, right := "▾ ", ""
+	if n > 0 {
+		glyph, right = "▸ ", " "+fg(cMut).r(count(n, "file"))+" "
+	}
 	pad := filePad(row.Depth, w)
-	d, room := row.Dir, max(w-3-len(pad), 1)
+	d, room := row.Dir, max(w-3-len(pad)-ansi.StringWidth(right), 1)
 	if dw := ansi.StringWidth(d); dw > room {
 		d = ansi.TruncateLeft(d, dw-room+1, "…")
 	}
-	return fit(" "+pad+fg(cConn).r("▾ ")+fg(cMut).r(d), w)
+	ds := fg(cMut)
+	if sel {
+		ds = fg(cFg).bold()
+	}
+	return listRow(pad+fg(cConn).r(glyph)+ds.r(d), right, w, sel, on), d
 }
 
 func tabs(s string) string { return strings.ReplaceAll(strings.ReplaceAll(s, "\t", "    "), "\r", "") }
@@ -568,96 +562,148 @@ func (m *Model) diffBody(w int) []string {
 	return out
 }
 
-const chgLegend = "M modified  A added  D deleted  R renamed"
+// lineSums is the lines fs add and remove, as "+12 −4" in the colors of the file rows.
+func lineSums(fs []git.FileChange) string {
+	a, d := 0, 0
+	for _, f := range fs {
+		a, d = a+f.Add, d+f.Del
+	}
+	return fg(cWt).r("+"+commas(a)) + " " + fg(cErr).r("−"+commas(d))
+}
 
-// renderFiles draws the files pane (border included). Folder rows cannot be selected and ↑↓ moves over files only.
+// renderList draws the shown rows of l in r (inside a pane's border). Focus f is the pane's: it shows the cursor mark and takes clicks, and a click on a folder folds or opens it.
+func (m *Model) renderList(l *fileList, r Rect, f Focus, wt bool) []string {
+	rows := l.shownRows()
+	cur := l.curRow(rows)
+	if l.follow {
+		if cur < l.top {
+			l.top = cur
+		} else if cur >= l.top+r.H {
+			l.top = cur - r.H + 1
+		}
+		l.follow = false
+	}
+	l.top = max(min(l.top, len(rows)-r.H), 0)
+	var body []string
+	for i := 0; i < r.H && l.top+i < len(rows); i++ {
+		row, sel := rows[l.top+i], l.top+i == cur
+		on := sel && m.focus == f
+		var line, name string
+		if row.F < 0 {
+			n := 0
+			if l.fold[row.Path] {
+				n = row.Hi - row.Lo
+			}
+			line, name = dirLine(row, r.W, n, sel, on)
+		} else {
+			fc := l.files[row.F]
+			line = fileLine(fc, row.Depth, r.W, sel, on, wt, l.marks[fc.Path])
+			name, _ = splitPath(fc.Path)
+		}
+		body = append(body, line)
+		m.anchorAt(f, sel, r.X+min(3+len(filePad(row.Depth, r.W))+ansi.StringWidth(name), r.W), r.Y+i) // mark, pad, status and space or fold glyph, name
+		m.hit(Rect{r.X, r.Y + i, r.W, 1}, func(m *Model) tea.Cmd {
+			l.setCursor(row)
+			m.focus = f
+			if row.F < 0 {
+				l.toggle()
+			}
+			return nil
+		})
+	}
+	return body
+}
+
+// listHead is a file list pane's hint (its file count, and for a commit the lines added and removed) and foot (the legend, or how many files are marked).
+func listHead(v listView) (hint, foot string) {
+	fs := v.l.shown(v.src)
+	hint, foot = fg(cMut).r(count(len(fs), "file")), wtLegend
+	if v.src.Hash != "" {
+		hint, foot = hint+" "+lineSums(fs), fg(cMut).r(chgLegend)
+	}
+	if k := len(v.l.marks); k > 0 { // the legend gives way while files are marked (the keys are on the bottom line)
+		foot = fg(cMark).bold().r(fmt.Sprintf("%d of %d marked", k, len(fs)))
+	}
+	return hint, foot
+}
+
+// renderFiles draws the Files pane (border included): this folder's uncommitted changes, without the rows inside folded folders.
 func (m *Model) renderFiles(r Rect) []string {
 	if r.W < 4 || r.H < 2 {
 		return blank(r.W, r.H)
 	}
-	src, title, empty := m.chgSrc()
-	fs := m.shownFiles(src)
+	v := m.listOf(FocusFiles)
 	m.hit(r, func(m *Model) tea.Cmd {
-		if len(m.shownFiles(src)) > 0 {
+		if has, _ := m.listOf(FocusFiles).has(); has {
 			m.focus = FocusFiles
 		}
 		return nil
 	})
-	w, ih := r.W-2, r.H-2
-	hint := ""
+	hint, foot := "", wtLegend
 	var body []string
-	if len(fs) == 0 {
-		msg := empty
-		if msg == "" && src.Key == m.filesKey {
+	if len(v.l.shown(v.src)) == 0 {
+		msg := v.empty
+		if msg == "" && v.src.Key == v.l.key {
 			msg = "No changed files"
 		}
-		body = []string{"", " " + fg(cMut).r(msg)}[min(max(2-ih, 0), 1):]
+		body = []string{"", " " + fg(cMut).r(msg)}[min(max(2-(r.H-2), 0), 1):]
 	} else {
-		hint = fg(cMut).r(count(len(fs), "file"))
-		if src.Hash != "" {
-			a, d := 0, 0
-			for _, f := range fs {
-				a, d = a+f.Add, d+f.Del
-			}
-			hint += " " + fg(cWt).r("+"+commas(a)) + " " + fg(cErr).r("−"+commas(d))
-		}
-		m.curFile(src)
-		if m.fFollow {
-			at := slices.IndexFunc(m.frows, func(x fileRow) bool { return x.F == m.fi })
-			if at < m.fTop {
-				m.fTop = at
-			} else if at >= m.fTop+ih {
-				m.fTop = at - ih + 1
-			}
-			m.fFollow = false
-		}
-		m.fTop = max(min(m.fTop, len(m.frows)-ih), 0)
-		for i := 0; i < ih && m.fTop+i < len(m.frows); i++ {
-			row := m.frows[m.fTop+i]
-			if row.F < 0 {
-				body = append(body, dirLine(row, w))
-				continue
-			}
-			body = append(body, m.fileLine(fs[row.F], row.Depth, w, row.F == m.fi, src.Hash == ""))
-			name, _ := splitPath(fs[row.F].Path)
-			m.anchorAt(FocusFiles, row.F == m.fi, r.X+min(4+len(filePad(row.Depth, w))+ansi.StringWidth(name), w), r.Y+1+i) // mark, pad, status, space, name
-			fi := row.F
-			m.hit(Rect{r.X + 1, r.Y + 1 + i, w, 1}, func(m *Model) tea.Cmd { m.fi, m.focus = fi, FocusFiles; return nil })
-		}
+		hint, foot = listHead(v)
+		body = m.renderList(v.l, Rect{r.X + 1, r.Y + 1, r.W - 2, r.H - 2}, FocusFiles, true)
 	}
-	foot := fg(cMut).r(chgLegend)
-	if src.Hash == "" {
-		foot = wtLegend
-	}
-	if k := len(m.fmarks); k > 0 && len(fs) > 0 { // the legend gives way while files are marked (the keys are on the bottom line)
-		foot = fg(cMark).bold().r(fmt.Sprintf("%d of %d marked", k, len(fs)))
-	}
-	return box(r, 3, title, hint, foot, m.focus == FocusFiles, body)
+	return box(r, 3, v.title, hint, foot, m.focus == FocusFiles, body)
 }
 
-// renderDiff draws the diff pane (border included). The top line is the file's full path.
+// renderDiff draws the Diff pane (border included): the file tree of the changes it shows on the left, the diff of the file under the tree's cursor on the right.
 func (m *Model) renderDiff(r Rect) []string {
 	if r.W < 4 || r.H < 2 {
 		return blank(r.W, r.H)
 	}
-	src, _, _ := m.chgSrc()
-	f, ok := m.curFile(src)
-	title, hint := "diff", ""
-	var body []string
-	if ok {
-		m.hit(r, func(m *Model) tea.Cmd { m.focus = FocusDiff; return nil })
-		w, ih := r.W-2, r.H-2
-		title, _ = splitPath(f.Path)
-		body = m.diffLines(f, w, src.Hash == "")
-		var lines []string
-		if src.Key+"\x00"+f.Path == m.diffKey {
-			lines = m.diffBody(w)
+	v := m.listOf(FocusDTree)
+	in := m.focus == FocusDTree || m.focus == FocusDiff
+	if len(v.l.shown(v.src)) == 0 { // still being read
+		return box(r, 5, v.title, "", "", in, nil)
+	}
+	tr, dr := splitDiff(r)
+	m.hit(r, func(m *Model) tea.Cmd { m.focus = FocusDTree; return nil })
+	m.hit(dr, func(m *Model) tea.Cmd {
+		if _, ok := v.l.cur(v.src); ok {
+			m.focus = FocusDiff
 		}
-		m.dTop = max(min(m.dTop, len(lines)-(ih-len(body))), 0)
-		body = append(body, lines[m.dTop:]...)
+		return nil
+	})
+	tree := m.renderList(v.l, tr, FocusDTree, v.src.Hash == "")
+	diff := m.diffArea(v, dr.W, dr.H)
+	body := make([]string, tr.H)
+	for i := range body {
+		t, d := "", ""
+		if i < len(tree) {
+			t = tree[i]
+		}
+		if i < len(diff) {
+			d = diff[i]
+		}
+		body[i] = fit(t, tr.W) + fg(cLine).r("│") + fit(d, dr.W)
 	}
-	if m.focus == FocusDiff {
-		hint = "↑↓ scroll  ← files"
+	hint, foot := listHead(v)
+	return box(r, 5, v.title, hint, foot, in, body)
+}
+
+// diffArea is the right of the Diff pane, w by h: the diff of the file under the tree's cursor (its full path on top), or on a folder row its path and what it holds.
+func (m *Model) diffArea(v listView, w, h int) []string {
+	if v.l.dir != "" {
+		in := v.l.folder()
+		return []string{fit(" "+fg(cMut).r(v.l.dir), w), fit(" "+count(len(in), "file")+" "+lineSums(in), w)}
 	}
-	return box(r, 5, title, fg(cMut).r(hint), "", m.focus == FocusDiff, body)
+	f, ok := v.l.cur(v.src)
+	if !ok {
+		return nil
+	}
+	head := m.diffLines(f, w, v.src.Hash == "")
+	var lines []string
+	if v.src.Key+"\x00"+f.Path == m.diffKey {
+		lines = m.diffBody(w)
+	}
+	m.dTop = max(min(m.dTop, len(lines)-(h-len(head))), 0)
+	return append(head, lines[m.dTop:]...)
 }

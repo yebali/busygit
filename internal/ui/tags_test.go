@@ -75,8 +75,11 @@ func TestTagsSearchAndChip(t *testing.T) {
 func TestTagsViewEmpty(t *testing.T) {
 	m := fakeWith(fakeData(), 160, 50)
 	out := drive(t, m, key("]"))
-	if m.sel != "" || !strings.Contains(out, "No tags yet") || !strings.Contains(out, "No tag selected") {
+	if m.sel != "" || !strings.Contains(out, "No tags yet") {
 		t.Fatalf("sel %q\n%s", m.sel, out)
+	}
+	if out = drive(t, m, key("5")); !strings.Contains(out, "No tag selected") {
+		t.Fatalf("5 with no tag:\n%s", out)
 	}
 	if drive(t, m, key("[")); m.sel != "develop" {
 		t.Fatalf("back: %q", m.sel)

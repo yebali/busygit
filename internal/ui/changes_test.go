@@ -36,6 +36,18 @@ func cartModel(t *testing.T, cut bool) *Model {
 	return m
 }
 
+// hereDirty gives develop, the ✓ branch of the fake repository, 3 uncommitted files (the fake reader lists the same files for every worktree), so the Files pane lists them.
+func hereDirty(m *Model) { m.d.Snap.Get("develop").WT.Dirty = 3 }
+
+// hereModel is a model on develop with 3 uncommitted files, so the Files pane lists them.
+func hereModel(t *testing.T) *Model {
+	m := fakeWith(fakeData(), 160, 50)
+	fakeChanges(m, false)
+	hereDirty(m)
+	m.choose("develop")
+	return m
+}
+
 func TestChangesFollowTreeSelection(t *testing.T) {
 	m := cartModel(t, false)
 	out := drive(t, m, key("down"), key("up"))
@@ -54,19 +66,76 @@ func TestChangesFollowTreeSelection(t *testing.T) {
 	}
 }
 
+// A branch with no worktree has no uncommitted changes: 5 says so, and the Files pane keeps listing this folder's.
 func TestChangesNoWorktree(t *testing.T) {
 	m := fakeWith(fakeData(), 160, 50)
 	fakeChanges(m, false)
 	m.choose("feature/old-report")
-	if out := drive(t, m); !strings.Contains(out, "No worktree, so no uncommitted changes") {
-		t.Fatal("missing no-worktree text")
+	if out := drive(t, m, key("5")); !strings.Contains(out, "No worktree, so no uncommitted changes") || !strings.Contains(out, "Uncommitted · develop") || m.focus != FocusTree {
+		t.Fatalf("focus %v\n%s", m.focus, out)
 	}
+}
+
+// The Files pane lists only the uncommitted changes of this folder (the ✓ branch); another branch's changes and a commit's files go to the Diff pane's tree.
+func TestFilesPaneListsOnlyHere(t *testing.T) {
+	m := cartModel(t, false) // develop (✓) is clean, feature/cart has 3 uncommitted files in its own worktree
+	out := drive(t, m)
+	files := strings.Join(paneLines(out, m.p.Files), "\n")
+	diff := strings.Join(paneLines(out, m.p.DiffB), "\n")
+	if !strings.Contains(files, "Uncommitted · develop") || !strings.Contains(files, "No uncommitted changes") || strings.Contains(files, "Cart.kt") {
+		t.Fatalf("Files pane:\n%s", files)
+	}
+	if !strings.Contains(diff, "Uncommitted · feature/cart") || !strings.Contains(diff, "Cart.kt") || !strings.Contains(diff, "src/cart/Cart.kt") {
+		t.Fatalf("Diff pane:\n%s", diff)
+	}
+	m.focus = FocusGraph
+	m.gCursor = hx("d7")
+	out = drive(t, m, key("down"), key("up"))
+	if files := strings.Join(paneLines(out, m.p.Files), "\n"); !strings.Contains(files, "Uncommitted · develop") {
+		t.Fatalf("a commit took over the Files pane:\n%s", files)
+	}
+	if diff := strings.Join(paneLines(out, m.p.DiffB), "\n"); !strings.Contains(diff, "Changes · d700000") || !strings.Contains(diff, "README.md") {
+		t.Fatalf("Diff pane on a commit:\n%s", diff)
+	}
+}
+
+// Coming from the Files pane, the Diff pane's tree is the same list with the same cursor; ← steps back out through the diff, the tree and the Files pane.
+func TestDiffTreeMirrorsFilesPane(t *testing.T) {
+	m := hereModel(t)
+	out := drive(t, m, key("enter"), key("down"))
+	if m.focus != FocusFiles || m.wt.files[m.wt.fi].Path != "src/cart/CartApi.kt" || !strings.Contains(strings.Join(paneLines(out, m.p.DiffB), "\n"), "Uncommitted · develop") {
+		t.Fatalf("focus %v\n%s", m.focus, out)
+	}
+	if out = drive(t, m, key("enter")); m.focus != FocusDiff || !strings.Contains(out, "src/cart/CartApi.kt") || !strings.Contains(out, "new") {
+		t.Fatalf("enter on a file: focus %v\n%s", m.focus, out)
+	}
+	drive(t, m, key("left"), key("down"))
+	if m.focus != FocusDTree || m.wt.files[m.wt.fi].Path != "src/cart/Total.kt" {
+		t.Fatalf("← then ↓ in the Diff pane's tree: focus %v file %s", m.focus, m.wt.files[m.wt.fi].Path)
+	}
+	if drive(t, m, key("left")); m.focus != FocusFiles {
+		t.Fatalf("← from the tree: focus %v", m.focus)
+	}
+	if drive(t, m, key("left")); m.focus != FocusTree {
+		t.Fatalf("← from the Files pane: focus %v", m.focus)
+	}
+}
+
+// paneLines is the lines of the drawn screen out inside r.
+func paneLines(out string, r Rect) []string {
+	ls := strings.Split(out, "\n")
+	var res []string
+	for _, l := range ls[min(r.Y, len(ls)):min(r.Y+r.H, len(ls))] {
+		rs := []rune(l)
+		res = append(res, string(rs[min(r.X, len(rs)):min(r.X+r.W, len(rs))]))
+	}
+	return res
 }
 
 func TestArrowRightGoesToWIPRow(t *testing.T) {
 	m := cartModel(t, false)
 	drive(t, m, key("right"), key("right"))
-	if m.gCursor != "~feature/cart" || m.focus != FocusFiles {
+	if m.gCursor != "~feature/cart" || m.focus != FocusDTree {
 		t.Fatalf("cursor %q focus %v", m.gCursor, m.focus)
 	}
 }
@@ -109,7 +178,7 @@ func TestNoWorktreeBranchGoesToTipCommit(t *testing.T) {
 	fakeChanges(m, false)
 	m.choose("feature/old-report")
 	out := drive(t, m, key("right"), key("right"))
-	if m.gCursor != hx("o4") || m.focus != FocusFiles || !strings.Contains(out, "README.md") {
+	if m.gCursor != hx("o4") || m.focus != FocusDTree || !strings.Contains(out, "README.md") {
 		t.Fatalf("cursor %q focus %v", m.gCursor, m.focus)
 	}
 }
@@ -131,11 +200,14 @@ func TestFileTreeCompactsAndOrders(t *testing.T) {
 	}
 }
 
-// ↑↓ skip folder lines and move over files only.
-func TestFilesArrowsSkipDirRows(t *testing.T) {
-	m := cartModel(t, false)
+// ↑↓ move over the file rows and the folder rows; the cursor starts on the first file.
+func TestFilesArrowsStopOnDirRows(t *testing.T) {
+	m := hereModel(t)
 	out := drive(t, m, key("enter"), key("down"), key("down"), key("down"))
-	if f, _ := m.curFile(chgSource{Key: m.filesKey}); m.focus != FocusFiles || f.Path != "src/cart/Total.kt" || !strings.Contains(out, "─ 5 Total.kt ") {
+	if f, _ := m.wt.cur(chgSource{Key: m.wt.key}); m.focus != FocusFiles || f.Path != "src/cart/Total.kt" || !strings.Contains(out, "│ src/cart/Total.kt") {
 		t.Fatalf("focus %v file %q", m.focus, f.Path)
+	}
+	if drive(t, m, key("up"), key("up"), key("up"), key("up")); m.wt.dir != "src/cart/" {
+		t.Fatalf("↑ past the first file: cursor on %q", m.wt.dir)
 	}
 }

@@ -120,13 +120,16 @@ func (m *Model) treeKey(k string) (tea.Cmd, bool) {
 	case "left":
 	case "right":
 		return m.toGraph(), true
-	case "enter": // to that file list if there are uncommitted changes, otherwise to the commit graph. On the "origin only" title row, fold or open the group.
+	case "enter": // to the branch's uncommitted changes if it has any (the Files pane for the ✓ branch, the Diff pane's tree for another worktree's), otherwise to the commit graph. On the "origin only" title row, fold or open the group.
 		if m.sel == originGroup {
 			m.foldOrigin()
 			return nil, true
 		}
 		if b := m.selected(); b != nil && dirty(b) > 0 {
-			return m.toFiles(), true
+			if m.isHere(b) {
+				return m.toList(FocusFiles), true
+			}
+			return m.toList(FocusDTree), true
 		}
 		return m.toGraph(), true
 	default:

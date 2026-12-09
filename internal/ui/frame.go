@@ -112,6 +112,9 @@ func ago(now, t time.Time) string {
 
 type keyHint struct{ k, label string }
 
+// paneNames names the panes a list's ← goes back to, for the key hints.
+var paneNames = map[Focus]string{FocusTree: "branches", FocusGraph: "commits", FocusFiles: "files"}
+
 // keyHints is the key-hint line for the focused pane: its main keys, most used first, between : and ? (which lead to every key) and q.
 // When width runs short, entries are dropped from the end.
 func (m *Model) keyHints() []keyHint {
@@ -128,9 +131,16 @@ func (m *Model) keyHints() []keyHint {
 			{"b", "new branch"}, {"w", "worktree"}, {"d", "delete"}, {"r", "rebase"}, {"m", "merge"}, {"B", "change base"}, {"y", "copy path"}}
 	case FocusGraph: // branch keys act on the branch whose chip the cursor last landed on
 		pane = []keyHint{{"", "↑↓ move  ← branches"}, {"enter", "files"}, {"space", "checkout"}, {"b", "new branch"}, {"w", "worktree"}, {"r", "rebase"}, {"m", "merge"}, {"f", "fetch"}}
-	case FocusFiles:
-		pane = []keyHint{{"", "↑↓ move  ← back"}, {"enter", "diff"}}
-		if src, _, _ := m.chgSrc(); src.Hash == "" {
+	case FocusFiles, FocusDTree:
+		v := m.listOf(m.focus)
+		pane = []keyHint{{"", "↑↓ move  ← " + paneNames[v.back]}, {"enter", "diff"}}
+		switch {
+		case v.l.dir != "" && v.l.fold[v.l.dir]:
+			pane[1].label = "open folder"
+		case v.l.dir != "":
+			pane[1].label = "fold folder"
+		}
+		if v.src.Hash == "" {
 			pane = append(pane, keyHint{"space", "mark"}, keyHint{"a", "mark all"}, keyHint{"s", "stage"}, keyHint{"u", "unstage"}, keyHint{"d", "discard"})
 		}
 	case FocusDiff:

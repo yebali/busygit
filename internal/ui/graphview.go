@@ -350,7 +350,7 @@ func (m *Model) gTo(h string) {
 			m.choose(pick.Name)
 		}
 	}
-	m.srcBranch = false // the Changes pane shows this commit's changes
+	m.srcBranch = false // the Diff pane shows this commit's changes
 	m.follow()
 }
 
@@ -362,8 +362,8 @@ func (m *Model) graphKey(k string) (tea.Cmd, bool) {
 		m.gMove(1)
 	case "left":
 		m.focus, m.srcBranch = FocusTree, true
-	case "right", "enter":
-		return m.toFiles(), true
+	case "right", "enter": // into the files of the cursor's commit, in the Diff pane's tree
+		return m.toList(FocusDTree), true
 	default:
 		return nil, false
 	}

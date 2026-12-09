@@ -102,6 +102,13 @@ func Compute(w, h int, s state.Sizes, hint Hint) Panes {
 	return p
 }
 
+// splitDiff splits the inside of the Diff pane r into its file tree and, past a one-cell rule, the diff. The tree takes about a third, 16 to 44 cells, never more than half.
+func splitDiff(r Rect) (tree, diff Rect) {
+	w, h := max(r.W-2, 0), max(r.H-2, 0)
+	tw := min(max(w*3/10, 16), 44, w/2)
+	return Rect{r.X + 1, r.Y + 1, tw, h}, Rect{r.X + 2 + tw, r.Y + 1, max(w-tw-1, 0), h}
+}
+
 type SizeKind int
 
 const (

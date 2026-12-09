@@ -86,16 +86,23 @@ func TestTreeFlatOrder(t *testing.T) {
 	}
 }
 
+// enter on a branch with uncommitted changes opens them: the Files pane for the ✓ branch, the Diff pane's tree for another worktree's. Without any, it goes to the graph.
 func TestTreeEnterOpensFilesOrGraph(t *testing.T) {
 	m := cartModel(t, false)
 	drive(t, m, key("enter"))
-	if m.focus != FocusFiles || !m.srcBranch {
+	if m.focus != FocusDTree || !m.srcBranch {
 		t.Fatalf("dirty branch: focus %v src %v", m.focus, m.srcBranch)
 	}
 	drive(t, m, key("left"))
 	if m.focus != FocusTree {
 		t.Fatalf("left from files: focus %v", m.focus)
 	}
+	hereDirty(m)
+	m.choose("develop")
+	if drive(t, m, key("enter")); m.focus != FocusFiles {
+		t.Fatalf("dirty ✓ branch: focus %v", m.focus)
+	}
+	drive(t, m, key("2"))
 	m.choose("feature/old-report")
 	drive(t, m, key("enter"))
 	if m.focus != FocusGraph || m.gCursor != hx("o4") {

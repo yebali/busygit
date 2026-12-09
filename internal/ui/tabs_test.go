@@ -320,17 +320,17 @@ func TestBackgroundChangesAndLog(t *testing.T) {
 	b := &tabState{dir: "/x/b", d: fakeData(), srcBranch: true}
 	m.tabs = append(m.tabs, b)
 	m.switchTo(1)
-	a.filesWant, a.filesWantGen = "k", 0
-	b.filesWant, b.filesWantGen = "k", 0 // a slot that would be accepted if it wrongly went into the current tab
+	a.wt.want, a.wt.wantGen = "k", 0
+	b.wt.want, b.wt.wantGen = "k", 0 // a slot that would be accepted if it wrongly went into the current tab
 	fs := []git.FileChange{{Path: "a.txt", Status: 'M'}}
 	lr := &git.LogReader{}
 	a.logr = lr
 	n := len(a.d.Log)
 	drive(t, m,
-		changesMsg{tab: a, key: "k", files: fs},
+		changesMsg{tab: a, list: &a.wt, key: "k", files: fs},
 		logMsg{lr: lr, cs: []git.Commit{{Hash: hx("zz"), Subject: "뒤 탭 커밋"}}, done: true})
-	if a.filesKey != "k" || len(a.files) != 1 || b.filesKey == "k" {
-		t.Fatalf("changes went to the wrong tab: a %q b %q", a.filesKey, b.filesKey)
+	if a.wt.key != "k" || len(a.wt.files) != 1 || b.wt.key == "k" {
+		t.Fatalf("changes went to the wrong tab: a %q b %q", a.wt.key, b.wt.key)
 	}
 	if len(a.d.Log) <= n || a.logr != nil || !a.d.LogDone || m.tabState != b {
 		t.Fatalf("log went to the wrong tab: a %d→%d", n, len(a.d.Log))
@@ -493,6 +493,7 @@ func TestWorkFolderShowsWorktree(t *testing.T) {
 // Number keys move to a pane directly: 1 working folder · 2 branches · 3 changed files · 4 commit graph · 5 diff. The number appears before the pane title.
 func TestNumberKeysJumpToPanes(t *testing.T) {
 	m := cartModel(t, false) // 3 files with uncommitted changes on feature/cart
+	hereDirty(m)             // and on develop, checked out here
 	out := drive(t, m)
 	for _, s := range []string{"─ 1 Folder", "2 Branches", "─ 3 Uncommitted", "─ 4 Commits", "─ 5 "} {
 		if !strings.Contains(out, s) {
@@ -510,10 +511,11 @@ func TestNumberKeysJumpToPanes(t *testing.T) {
 	if out = drive(t, m, key("2")); !strings.Contains(out, "● 2 Branches") {
 		t.Fatal("focused title should show ● 2")
 	}
-	// on a branch with no changes, 3 and 5 do not move the pane but show a notice
+	// with no changes, 3 and 5 do not move the pane but show a notice: 3 for this folder, 5 for the selected branch
 	m.choose("main")
-	if out = drive(t, m, key("3")); m.focus != FocusTree || m.t == nil || m.t.kind != ToastTip || !strings.Contains(lineWith(out, "› "), "main") {
-		t.Fatalf("3 without changes: focus %v", m.focus)
+	m.d.Snap.Get("develop").WT.Dirty = 0
+	if out = drive(t, m, key("3")); m.focus != FocusTree || m.t == nil || m.t.kind != ToastTip || !strings.Contains(lineWith(out, "› "), "No uncommitted changes") {
+		t.Fatalf("3 without changes: focus %v\n%s", m.focus, out)
 	}
 	drive(t, m, key("esc"))
 	if drive(t, m, key("5")); m.focus != FocusTree {
