@@ -80,7 +80,7 @@ func TestDeleteFailureKeepsChildren(t *testing.T) {
 	r.Git("config", "branch.feature/p.gh-merge-base", "develop")
 	r.Git("config", "branch.feature/c.gh-merge-base", "feature/p")
 	s, p := planFor(t, r.Dir, "feature/p", ScopeLocal)
-	if err := Delete(ctx, s, p); err == nil {
+	if _, _, err := Delete(ctx, s, p, nil); err == nil {
 		t.Fatal("locked worktree remove should fail")
 	}
 	if g := cfg(r, "branch.feature/c.gh-merge-base"); g != "feature/p" {

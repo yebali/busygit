@@ -60,7 +60,12 @@ func (m *Model) openDelete(b *git.Branch) tea.Cmd {
 		case git.ScopeRemote:
 			target = p.Branch + " and origin/" + p.Branch
 		}
-		return m.runBranch(p.Branch, "Deleting "+target, "Deleted "+target, func(ctx context.Context) error { return git.Delete(ctx, s, p) }, func(m *Model) tea.Cmd {
+		if p.Scope == git.ScopeRemote && m.bgFetch { // like every op that reaches origin
+			return m.toast(ToastTip, fetchBusy)
+		}
+		return m.accountOp(p.Branch, "Deleting "+target, "Deleted "+target, func(ctx context.Context, known map[string]string) (string, string, error) {
+			return git.Delete(ctx, s, p, known)
+		}, func(m *Model) string {
 			msg := "Deleted " + p.Branch
 			if p.Scope == git.ScopeWorktree {
 				msg = "Deleted the " + p.Branch + " worktree · the branch is kept"
@@ -70,7 +75,7 @@ func (m *Model) openDelete(b *git.Branch) tea.Cmd {
 			if n := len(p.Children); n > 0 {
 				msg += fmt.Sprintf(" · moved %s under %s", count(n, "child branch"), p.NewBase)
 			}
-			return m.toast(ToastOK, msg)
+			return msg
 		})
 	})
 	return nil
@@ -78,19 +83,18 @@ func (m *Model) openDelete(b *git.Branch) tea.Cmd {
 
 func (m *Model) deleteOrigin(b *git.Branch) {
 	ref := "origin/" + b.Name
-	r := git.Runner{Dir: m.d.Snap.Top}
 	at := m.treeIndex(m.treeRows())
 	body := []string{"Delete the remote branch " + ref + "?"}
 	if rel := m.d.Rels[b.Name]; rel.Ahead > 0 && b.Base != "" {
 		body = append(body, count(rel.Ahead, "commit")+" not in "+b.Base)
 	}
 	m.confirm("Delete remote branch", body, "Delete", func(m *Model) tea.Cmd {
-		return m.runBranch(b.Name, "Deleting "+ref, "Deleted "+ref, func(ctx context.Context) error {
+		return m.remoteOp(b.Name, "Deleting "+ref, "Deleted "+ref, func(ctx context.Context, r git.Runner) error {
 			return git.DeleteRemoteBranch(ctx, r, b.Name)
-		}, func(m *Model) tea.Cmd {
+		}, func(m *Model) string {
 			m.activity.row = originGroup
 			m.pickNear(at)
-			return m.toast(ToastOK, "Deleted "+ref)
+			return "Deleted " + ref
 		})
 	})
 }

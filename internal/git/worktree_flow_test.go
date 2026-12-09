@@ -41,7 +41,7 @@ func TestLinkedWorktreeRebaseMergeAndCleanup(t *testing.T) {
 	if plan.Force {
 		t.Fatal("merged branch classified as requiring force")
 	}
-	if err := Delete(ctx, s, plan); err != nil {
+	if _, _, err := Delete(ctx, s, plan, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) || r.Git("branch", "--list", name) != "" {

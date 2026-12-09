@@ -62,17 +62,16 @@ func (m *Model) applyBgFetch(msg bgFetchDone) {
 	}
 }
 
-// remoteOp runs a command that reaches origin. If origin refuses access, git.WithAccount tries the other gh accounts; the one that works is remembered
-// for that origin and named after done's message in the success toast.
-func (m *Model) remoteOp(row, label, result string, run func(context.Context, git.Runner) error, done func(*Model) string) tea.Cmd {
-	if m.bgFetch { // two fetches at once would fight over the same ref locks
-		return m.toast(ToastTip, "Fetching in the background · try again in a moment")
-	}
-	dir, known := m.d.Snap.Top, maps.Clone(m.accounts)
+// fetchBusy is the answer to an op that reaches origin while the background fetch runs: the two would fight over the same ref locks.
+const fetchBusy = "Fetching in the background · try again in a moment"
+
+// accountOp runs op, which reaches origin through git.WithAccount, with the gh accounts remembered per origin (known).
+// The account that worked is remembered for that origin and named after done's message in the success toast.
+func (m *Model) accountOp(row, label, result string, op func(ctx context.Context, known map[string]string) (used, origin string, err error), done func(*Model) string) tea.Cmd {
+	known := maps.Clone(m.accounts)
 	var used, origin string // written by the op before it reports back, read in done
-	return m.runBranch(row, label, result, func(ctx context.Context) error {
-		var err error
-		used, origin, err = git.WithAccount(ctx, dir, known, func(r git.Runner) error { return run(ctx, r) })
+	return m.runBranch(row, label, result, func(ctx context.Context) (err error) {
+		used, origin, err = op(ctx, known)
 		return err
 	}, func(m *Model) tea.Cmd {
 		m.rememberAccount(origin, used)
@@ -82,6 +81,17 @@ func (m *Model) remoteOp(row, label, result string, run func(context.Context, gi
 		}
 		return m.toast(ToastOK, msg)
 	})
+}
+
+// remoteOp runs a command that reaches origin. If origin refuses access, git.WithAccount tries the other gh accounts (see accountOp).
+func (m *Model) remoteOp(row, label, result string, run func(context.Context, git.Runner) error, done func(*Model) string) tea.Cmd {
+	if m.bgFetch {
+		return m.toast(ToastTip, fetchBusy)
+	}
+	dir := m.d.Snap.Top
+	return m.accountOp(row, label, result, func(ctx context.Context, known map[string]string) (string, string, error) {
+		return git.WithAccount(ctx, dir, known, func(r git.Runner) error { return run(ctx, r) })
+	}, done)
 }
 
 // rememberAccount keeps the gh account that reached origin, or forgets it once the configured credentials do.

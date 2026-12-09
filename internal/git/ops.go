@@ -233,11 +233,12 @@ func PlanDelete(s *Snapshot, rels map[string]Rel, b *Branch, sc Scope) DeletePla
 
 // Delete removes the worktree → local → children's records → remote in that order, and stops at the first failure.
 // The children's records are separate from the deleted branch's own records, so they are rewritten after the deletion succeeds.
-func Delete(ctx context.Context, s *Snapshot, p DeletePlan) error {
+// Only the remote step reaches origin, so only it runs under WithAccount (known, used and origin are as there); the local steps must not run again for another account.
+func Delete(ctx context.Context, s *Snapshot, p DeletePlan, known map[string]string) (used, origin string, err error) {
 	r := Runner{Dir: s.Top}
 	if b := s.Get(p.Branch); b != nil && b.WT != nil {
 		if _, err := r.Out(ctx, "worktree", "remove", b.WT.Path); err != nil {
-			return err
+			return "", "", err
 		}
 	}
 	if p.Scope >= ScopeLocal {
@@ -247,18 +248,18 @@ func Delete(ctx context.Context, s *Snapshot, p DeletePlan) error {
 			flag = "-D"
 		}
 		if _, err := r.Out(ctx, "branch", flag, p.Branch); err != nil {
-			return err
+			return "", "", err
 		}
 		for _, c := range p.Children {
 			if err := SetBase(ctx, r, c, p.NewBase); err != nil {
-				return err
+				return "", "", err
 			}
 		}
 	}
 	if p.Scope == ScopeRemote {
-		return DeleteRemoteBranch(ctx, r, p.Branch)
+		return WithAccount(ctx, s.Top, known, func(r Runner) error { return DeleteRemoteBranch(ctx, r, p.Branch) })
 	}
-	return nil
+	return "", "", nil
 }
 
 func DeleteRemoteBranch(ctx context.Context, r Runner, name string) error {

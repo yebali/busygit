@@ -30,7 +30,7 @@ func TestDeleteRewritesChildren(t *testing.T) {
 	if len(p.Children) != 1 || p.Children[0] != "feature/c" || p.NewBase != "develop" || !p.Force {
 		t.Fatalf("plan %+v", p)
 	}
-	if err := Delete(ctx, s, p); err != nil {
+	if _, _, err := Delete(ctx, s, p, nil); err != nil {
 		t.Fatal(err)
 	}
 	if r.Git("branch", "--list", "feature/p") != "" {
@@ -49,7 +49,7 @@ func TestDeleteWorktreeOnly(t *testing.T) {
 	if len(p.Children) != 0 {
 		t.Fatalf("plan %+v", p)
 	}
-	if err := Delete(ctx, s, p); err != nil {
+	if _, _, err := Delete(ctx, s, p, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(wt); !os.IsNotExist(err) {
@@ -65,7 +65,7 @@ func TestDeleteRemote(t *testing.T) {
 	r.Git("branch", "feature/r", "develop")
 	r.Git("push", "-q", "origin", "feature/r")
 	s, p := planFor(t, r.Dir, "feature/r", ScopeRemote)
-	if err := Delete(ctx, s, p); err != nil {
+	if _, _, err := Delete(ctx, s, p, nil); err != nil {
 		t.Fatal(err)
 	}
 	if out := r.GitIn(r.Origin, "branch", "--list", "feature/r"); out != "" {
@@ -85,7 +85,7 @@ func TestDeleteUnmergedForces(t *testing.T) {
 	if !p.Force {
 		t.Fatalf("plan %+v", p)
 	}
-	if err := Delete(ctx, s, p); err != nil {
+	if _, _, err := Delete(ctx, s, p, nil); err != nil {
 		t.Fatal(err)
 	}
 	if r.Git("branch", "--list", "feature/u") != "" {
@@ -107,7 +107,7 @@ func TestDeleteMergedIntoBaseNotHead(t *testing.T) {
 	if p.Force {
 		t.Fatalf("merged branch planned as force: %+v", p)
 	}
-	if err := Delete(ctx, s, p); err != nil {
+	if _, _, err := Delete(ctx, s, p, nil); err != nil {
 		t.Fatal(err)
 	}
 }
