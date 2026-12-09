@@ -55,6 +55,10 @@ func loadBuiltinPet(id string) petPack {
 
 var petID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
+func isBuiltInPet(id string) bool {
+	return slices.ContainsFunc(builtInPets, func(p petPack) bool { return p.id == id })
+}
+
 func (c petCatalog) index(id string) int {
 	for i, p := range c {
 		if p.id == id {
@@ -95,7 +99,7 @@ func discoverPets(dir string) (petCatalog, []string) {
 			issues = append(issues, fmt.Sprintf("Invalid pack folder %q", id))
 			continue
 		}
-		if slices.ContainsFunc(builtInPets, func(p petPack) bool { return p.id == id }) {
+		if isBuiltInPet(id) {
 			issues = append(issues, id+" is a built-in pet ID")
 			continue
 		}
@@ -155,7 +159,7 @@ func readPetManifest(dir, id string) (petPack, error) {
 		Animations    map[string]petAnimation `json:"animations"`
 		Behaviors     []petBehavior           `json:"behaviors"`
 	}
-	f, err := p.openFile("pet.json", math.MaxInt64)
+	f, err := p.openFile("pet.json", petManifestSize)
 	if err != nil {
 		return p, errors.New("unreadable pet.json")
 	}
@@ -286,7 +290,10 @@ func (p *petPack) prepareAnimation(name string, a *petAnimation) error {
 	return nil
 }
 
-const petPNGSize = 8 << 20
+const (
+	petPNGSize      = 8 << 20
+	petManifestSize = 1 << 20
+)
 
 func (p petPack) openFile(name string, limit int64) (fs.File, error) {
 	if p.dir == "" {

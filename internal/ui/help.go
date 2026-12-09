@@ -91,7 +91,7 @@ func (h *help) key(m *Model, k string) tea.Cmd {
 	return nil
 }
 
-func (h *help) paste(_ *Model, s string) { h.q += s; h.i = 0 }
+func (h *help) paste(_ *Model, s string) tea.Cmd { h.q += s; h.i = 0; return nil }
 
 func (h *help) view(m *Model) []string {
 	w := min(96, m.w-4)

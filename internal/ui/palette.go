@@ -19,8 +19,10 @@ type modal interface {
 	view(m *Model) []string
 }
 
-// paster is a dialog that accepts pasted text.
-type paster interface{ paste(m *Model, s string) }
+// paster is a dialog that accepts pasted text, including paths dropped onto the terminal.
+type paster interface {
+	paste(m *Model, s string) tea.Cmd
+}
 
 func (m *Model) open(md modal) tea.Cmd {
 	m.mod = md
@@ -344,10 +346,11 @@ func (p *palette) key(m *Model, k string) tea.Cmd {
 	return nil
 }
 
-func (p *palette) paste(m *Model, s string) {
+func (p *palette) paste(m *Model, s string) tea.Cmd {
 	p.q += s
 	p.i = 0
 	p.refresh(m)
+	return nil
 }
 
 func (p *palette) view(m *Model) []string {

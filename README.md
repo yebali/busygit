@@ -40,7 +40,7 @@ busygit puts those answers side by side:
 - 🧭 **Command palette** (`ctrl+p`) with fuzzy search. Commands that can't run right now stay visible and tell you why.
 - 🗂️ **Tabs** — one per project, reopened the next time you start; drag a tab to reorder.
 - 🖱️ **Mouse support** — click rows and labels, drag pane borders to resize and tabs to reorder.
-- **Window pets** are off by default. Press `:`, search for `pet`, and open **My pet** to enable Cat or an installed pet pack. It walks along the bottoms of panes 2–5 and runs between visible panes. Drag it into a pane and release it above the floor to watch it fall. You can catch it midair or let it land. The same menu lets you change its name, preview its movements, or pause roaming.
+- **Window pets** are off by default. Press `:`, search for `pet`, and open **My pet** to enable Cat or an installed pet pack. It walks along the bottoms of panes 2–5 and runs between visible panes. Drag it into a pane and release it above the floor to watch it fall. You can catch it midair or let it land. The same menu lets you import a pet pack from a folder, change its name, preview its movements, or pause roaming.
 - ⌨️ **Input-method friendly** — on macOS the keyboard is switched to English while busygit runs and restored on exit; keys also work when a Korean source is active.
 
 ## Requirements
@@ -211,7 +211,9 @@ Tabs, recent projects, pane sizes, pet preferences and the GitHub account each o
 
 ### Pet packs
 
-Cat ships with busygit. To install another companion, copy its folder into `pets/` inside the busygit configuration directory above. Open **My pet** to refresh the list, select the companion, and press Enter to save. Remove its folder and reopen **My pet** to uninstall. If a saved pack is missing, busygit shows Cat and remembers the selection for when the pack returns.
+Cat ships with busygit. To add another companion, open **My pet** and drag its folder onto the terminal window, or select **Import**, type the folder's path (Tab completes folder names) and press Enter. Dropping works on any row in terminals that paste a dropped file's path. A folder of packs, such as another `pets` folder, imports every pack in it. busygit copies `pet.json` and the PNG strips it names into `pets/<id>` inside the busygit configuration directory above, so the original folder can be moved or deleted. The imported companion is selected, so press Enter to save it.
+
+Importing a pack whose ID is already installed replaces it. A pack that fails the checks below is skipped with the reason, and an installed pack with its ID stays as it was. You can also copy a pack folder into `pets/` yourself and reopen **My pet**. Remove a pack's folder from `pets/` and reopen **My pet** to uninstall it. If a saved pack is missing, busygit shows Cat and remembers the selection for when the pack returns.
 
 A pet pack needs a v2 `pet.json`, four base animations (`walk`, `run`, `carry`, `land`), and at least three custom animation IDs. Incomplete packs are skipped with a message in **My pet** and the HTML gallery. To upgrade a v1 sheet, export each action as its own strip and add a v2 manifest. In **My pet**, highlight **Preview** and use ←/→ to cycle through the four base animations and every custom action, including when auto-roam is off.
 
@@ -239,7 +241,7 @@ A pet pack needs a v2 `pet.json`, four base animations (`walk`, `run`, `carry`, 
 
 Each PNG is a horizontal strip of square frames in playback order. Frames are 96×96 pixels, or 192, 288 or 384 pixels square for detailed artwork that should stay sharp on high-density displays. Every strip in a pack uses the same size. A six-frame walk at 96 pixels is 576×96. The animation length is the total frame count divided by `fps`. Positive fractional rates such as `0.5` hold a frame for two seconds. Playback supports up to 60 FPS.
 
-There is no pack-format limit on the total frames or total playtime of an action. For long sequences, replace `file` with an ordered `files` list, for example `"concert": {"files": ["intro.png", "verse.png", "outro.png"], "fps": 16}`. Strips can have different lengths and playback crosses their boundaries without resetting. The terminal decodes the current strip on demand. Keep each PNG within 8 MiB on disk and the 64 MiB decode budget (width × height × 8 bytes). Add another strip when needed.
+There is no pack-format limit on the total frames or total playtime of an action. For long sequences, replace `file` with an ordered `files` list, for example `"concert": {"files": ["intro.png", "verse.png", "outro.png"], "fps": 16}`. Strips can have different lengths and playback crosses their boundaries without resetting. The terminal decodes the current strip on demand. Keep each PNG within 8 MiB on disk and the 64 MiB decode budget (width × height × 8 bytes), and `pet.json` within 1 MiB. Add another strip when needed.
 
 BusyGit mirrors right-facing artwork per frame. For asymmetric art, use `leftFile` with `file`, or `leftFiles` with `files`. Each left strip must match the frame count of its right counterpart.
 

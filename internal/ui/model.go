@@ -439,7 +439,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 	case tea.PasteMsg:
 		if p, ok := m.mod.(paster); ok {
-			p.paste(m, msg.Content)
+			return p.paste(m, msg.Content)
 		} else if m.search != nil {
 			m.search.q += msg.Content
 			if hs := m.searchHits(); len(hs) > 0 {
@@ -474,6 +474,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.hereFlash = false
 	case opDone:
 		return m.applyOp(msg)
+	case petImported:
+		return m.applyPetImport(msg)
 	case bgFetchDone:
 		return m.within(msg.tab, func() tea.Cmd { m.applyBgFetch(msg); return nil })
 	case stageDone:

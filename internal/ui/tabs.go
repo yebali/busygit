@@ -732,7 +732,7 @@ func (pk *picker) key(m *Model, k string) tea.Cmd {
 	return nil
 }
 
-func (pk *picker) paste(_ *Model, s string) { pk.setQ(pk.q + s) }
+func (pk *picker) paste(_ *Model, s string) tea.Cmd { pk.setQ(pk.q + s); return nil }
 
 // enter: if it is an open project, go to that tab; if the folder does not exist, remove it from recent; if it is a non-repo folder, enter it; if it is a repo, open it in a new tab.
 func (pk *picker) enter(m *Model, r pkRow) tea.Cmd {

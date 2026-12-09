@@ -1,0 +1,283 @@
+package ui
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/yebali/busygit/internal/state"
+)
+
+func renamePet(t *testing.T, dir, name string) {
+	t.Helper()
+	file := filepath.Join(dir, "pet.json")
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(b, &fields); err != nil {
+		t.Fatal(err)
+	}
+	fields["name"] = name
+	if b, err = json.Marshal(fields); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func folderNames(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+func TestPetImportCopiesPacksThatOutliveTheirSource(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "my pets")
+	installTestPack(t, filepath.Join(src, "fox"), "Fox")
+	installTestPack(t, filepath.Join(src, "owl"), "Owl")
+	if err := os.WriteFile(filepath.Join(src, "fox", "notes.txt"), []byte("draft"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeTestPet(t, filepath.Join(src, "broken"), "{")
+	if err := os.MkdirAll(filepath.Join(src, "tools"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "pets")
+
+	res := importPets(dir, []string{src})
+	if res.err != nil || !slices.Equal(res.ids, []string{"fox", "owl"}) || len(res.issues) != 1 || !strings.HasPrefix(res.issues[0], "broken: ") {
+		t.Fatalf("import: %+v", res)
+	}
+	if err := os.RemoveAll(src); err != nil {
+		t.Fatal(err)
+	}
+	if names := folderNames(t, dir); !slices.Equal(names, []string{"fox", "owl"}) {
+		t.Fatalf("pets folder holds %v", names)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "fox", "notes.txt")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("copied a file the manifest does not name")
+	}
+	packs, issues := discoverPets(dir)
+	if len(issues) != 0 || len(packs) != 3 || packs[1].id != "fox" || packs[2].name != "Owl" {
+		t.Fatalf("after deleting the source: %+v, %v", packs, issues)
+	}
+	for _, p := range packs[1:] {
+		for c := range p.clips {
+			for side := range 2 {
+				if _, _, err := p.strip(2*c+side, 0); err != nil {
+					t.Fatalf("%s clip %d: %v", p.id, c, err)
+				}
+			}
+		}
+	}
+}
+
+func TestPetImportUsesManifestIDAndReplaces(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "pets")
+	made := filepath.Join(t.TempDir(), "fox")
+	installTestPack(t, made, "Fox")
+	src := filepath.Join(filepath.Dir(made), "Fox v2 (final)")
+	if err := os.Rename(made, src); err != nil {
+		t.Fatal(err)
+	}
+	if res := importPets(dir, []string{filepath.Join(src, "pet.json")}); res.err != nil || !slices.Equal(res.ids, []string{"fox"}) {
+		t.Fatalf("import by pet.json: %+v", res)
+	}
+
+	renamePet(t, src, "Fox Two")
+	if res := importPets(dir, []string{src}); res.err != nil {
+		t.Fatal(res.err)
+	}
+	packs, _ := discoverPets(dir)
+	if packs[1].name != "Fox Two" || !slices.Equal(folderNames(t, dir), []string{"fox"}) {
+		t.Fatalf("reimport: %+v in %v", packs[1], folderNames(t, dir))
+	}
+
+	// A broken update keeps the pack that is installed.
+	if err := os.Remove(filepath.Join(src, "walk.png")); err != nil {
+		t.Fatal(err)
+	}
+	if res := importPets(dir, []string{src}); res.err == nil || len(res.ids) != 0 {
+		t.Fatalf("imported a pack without walk.png: %+v", res)
+	}
+	if packs, issues := discoverPets(dir); len(issues) != 0 || len(packs) != 2 || packs[1].name != "Fox Two" || !slices.Equal(folderNames(t, dir), []string{"fox"}) {
+		t.Fatalf("after a failed update: %+v, %v", packs, issues)
+	}
+
+	// Importing the installed folder, or the pets folder itself, changes nothing.
+	for _, path := range []string{filepath.Join(dir, "fox"), dir} {
+		if res := importPets(dir, []string{path}); res.err != nil || !slices.Equal(res.ids, []string{"fox"}) {
+			t.Fatalf("import %s: %+v", path, res)
+		}
+	}
+	if packs, _ := discoverPets(dir); len(packs) != 2 || packs[1].name != "Fox Two" {
+		t.Fatal("importing the installed folder changed it")
+	}
+}
+
+func TestPetImportRejects(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "pets")
+	base := t.TempDir()
+	installTestPack(t, filepath.Join(base, "cat"), "Not a cat")
+	if err := os.MkdirAll(filepath.Join(base, "empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestPet(t, filepath.Join(base, "bad-id"), `{"id":"Bad ID"}`)
+	writeTestPet(t, filepath.Join(base, "short"), `{"schemaVersion":2,"id":"short","name":"Short","animations":{}}`)
+	for name, want := range map[string]string{
+		"cat":     "cat is a built-in pet ID",
+		"empty":   "no pet pack in",
+		"missing": "no folder at",
+		"bad-id":  `invalid pack ID "Bad ID"`,
+		"short":   "missing required animations",
+	} {
+		res := importPets(dir, []string{filepath.Join(base, name)})
+		if res.err == nil || !strings.Contains(res.err.Error(), want) || len(res.ids) != 0 {
+			t.Errorf("%s: %+v, want %q", name, res, want)
+		}
+	}
+	if _, err := os.Stat(dir); err == nil && len(folderNames(t, dir)) != 0 {
+		t.Fatalf("failed imports left %v", folderNames(t, dir))
+	}
+}
+
+func TestDroppedPaths(t *testing.T) {
+	base := t.TempDir()
+	spaced := filepath.Join(base, "my pets")
+	plain := filepath.Join(base, "fox")
+	for _, d := range []string{spaced, plain} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	urlPath := filepath.ToSlash(spaced)
+	if runtime.GOOS == "windows" {
+		urlPath = "/" + urlPath
+	}
+	cases := []struct {
+		in   string
+		want []string
+	}{
+		{spaced, []string{spaced}},
+		{`"` + spaced + `"`, []string{spaced}},
+		{"'" + spaced + "' \n", []string{spaced}},
+		{`"` + spaced + `" ` + plain, []string{spaced, plain}},
+		{(&url.URL{Scheme: "file", Path: urlPath}).String(), []string{spaced}},
+		{"fox", nil}, // a relative name is pasted text, not a dropped folder
+		{filepath.Join(base, "missing"), nil},
+		{plain + " " + filepath.Join(base, "missing"), nil},
+		{"  ", nil},
+	}
+	if runtime.GOOS != "windows" {
+		cases = append(cases, struct {
+			in   string
+			want []string
+		}{strings.ReplaceAll(spaced, " ", `\ `) + " ", []string{spaced}})
+	}
+	for _, c := range cases {
+		if got := droppedPaths(c.in); !slices.Equal(got, c.want) {
+			t.Errorf("droppedPaths(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestMyPetImportsADroppedFolder(t *testing.T) {
+	m := fakeWith(fakeData(), 100, 30)
+	m.statePath = filepath.Join(t.TempDir(), "state.json")
+	src := filepath.Join(t.TempDir(), "drop me")
+	installTestPack(t, filepath.Join(src, "fox"), "Fox")
+	installTestPack(t, filepath.Join(src, "owl"), "Owl")
+	m.openPetSettings()
+
+	// A folder dropped on the terminal arrives as its pasted, quoted path, on any row.
+	view := drive(t, m, key("down"), key("down"), tea.PasteMsg{Content: `"` + src + `"`})
+	s := m.mod.(*petSettings)
+	if s.prefs.Kind != "fox" || !s.prefs.Enabled || s.row != 1 || s.prefs.Name != "" || !strings.Contains(view, "Imported Fox, Owl. Enter saves Fox as your pet") {
+		t.Fatalf("%+v\n%s", s.prefs, view)
+	}
+	drive(t, m, key("enter"))
+	if want := (state.Pet{Enabled: true, Kind: "fox"}); m.pet.prefs != want || state.LoadPet(m.statePath) != want {
+		t.Fatalf("saved %+v", m.pet.prefs)
+	}
+
+	if err := os.RemoveAll(src); err != nil {
+		t.Fatal(err)
+	}
+	m.openPetSettings()
+	if p := m.pet.pack(); p.id != "fox" || len(m.pet.art.issues) != 0 || m.pet.art.packs.index("owl") == 0 {
+		t.Fatalf("after deleting the dropped folder: %s, %v", p.id, m.pet.art.issues)
+	}
+
+	// A terminal that types the dropped path instead of pasting it: the keys start a path
+	// on any row but Name, so the spaces in it do not change the settings.
+	owl := filepath.Join(t.TempDir(), "my owl")
+	installTestPack(t, filepath.Join(owl, "owl"), "Owl Two")
+	drive(t, m, append(keys(`"`+owl+`"`), key("enter"))...)
+	if s := m.mod.(*petSettings); s.prefs.Kind != "owl" || s.prefs.Paused || !s.prefs.Enabled || m.pet.art.packs[s.kind].name != "Owl Two" {
+		t.Fatalf("typed drop: %+v", s.prefs)
+	}
+	m.openPetSettings()
+
+	// Text that is not a path still goes into the name.
+	drive(t, m, key("down"), key("down"), tea.PasteMsg{Content: "Blue"})
+	if s := m.mod.(*petSettings); s.prefs.Name != "Blue" || s.busy {
+		t.Fatalf("pasted name: %+v", s.prefs)
+	}
+}
+
+func TestMyPetImportsATypedFolderWithTab(t *testing.T) {
+	m := fakeWith(fakeData(), 100, 30)
+	m.statePath = filepath.Join(t.TempDir(), "state.json")
+	parent := t.TempDir()
+	installTestPack(t, filepath.Join(parent, "busy-pets", "fox"), "Fox")
+	if err := os.MkdirAll(filepath.Join(parent, "busy-other"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sep := string(filepath.Separator)
+	m.openPetSettings()
+
+	msgs := append([]tea.Msg{key("up")}, keys(filepath.Join(parent, "busy"))...)
+	view := drive(t, m, append(msgs, key("tab"))...)
+	s := m.mod.(*petSettings)
+	if s.row != petImportRow || s.path != filepath.Join(parent, "busy-") || !strings.Contains(view, "busy-other · busy-pets (1 pet)") {
+		t.Fatalf("first tab: %q\n%s", s.path, view)
+	}
+	drive(t, m, key("tab"))
+	if s.path != filepath.Join(parent, "busy-other")+sep {
+		t.Fatalf("second tab: %q", s.path)
+	}
+	view = drive(t, m, key("tab"))
+	if s.path != filepath.Join(parent, "busy-pets")+sep || !strings.Contains(view, "enter Import") {
+		t.Fatalf("third tab: %q\n%s", s.path, view)
+	}
+	drive(t, m, key("enter"))
+	if s.prefs.Kind != "fox" || s.path != "" || s.row != 1 {
+		t.Fatalf("typed import: %+v %q", s.prefs, s.path)
+	}
+
+	// A folder that does not exist is reported in the dialog.
+	msgs = append([]tea.Msg{key("up"), key("up")}, keys(filepath.Join(parent, "nowhere"))...)
+	drive(t, m, append(msgs, key("enter"))...)
+	if s.row != petImportRow || !strings.HasPrefix(s.issue, "Couldn't import: no folder at ") || m.mod != s {
+		t.Fatalf("missing folder: row %d, %q", s.row, s.issue)
+	}
+}
