@@ -67,7 +67,7 @@ func (m *Model) groupLine(w int) string {
 	if sel {
 		line = fg(cKey).r("▌")
 	}
-	if row, symbol, _ := m.branchStatus(); row == originGroup {
+	if row, symbol := m.rowMark(); row == originGroup && symbol != "" {
 		line += symbol
 	} else {
 		line += " "

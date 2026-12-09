@@ -299,7 +299,7 @@ func (m *Model) treeLine(b *git.Branch, w int) string {
 	} else if m.isHere(b) {
 		dot = fg(cWt).bold().r("✓") + " "
 	}
-	if row, symbol, _ := m.branchStatus(); row == b.Name {
+	if row, symbol := m.rowMark(); row == b.Name {
 		dot = symbol + dot
 	}
 	ab := ""

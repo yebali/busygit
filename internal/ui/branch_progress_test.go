@@ -27,6 +27,19 @@ func TestCheckoutProgressFollowsTargetThroughRefresh(t *testing.T) {
 	}
 }
 
+func TestFinishedActionLeavesNoMarkOnTheRow(t *testing.T) {
+	m, _ := realModel(t)
+	m.choose("develop")
+	pump(m, m.press("space")())
+	row := ansi.Strip(m.treeLine(m.d.Snap.Get("develop"), 50))
+	if n := strings.Count(row, "✓"); n != 1 {
+		t.Fatalf("current branch row has %d ✓, want only its own:\n%q", n, row)
+	}
+	if pane := branchPane(m); !strings.Contains(pane, "✓ Checked out develop") {
+		t.Fatalf("result must stay in the footer:\n%s", pane)
+	}
+}
+
 func TestFetchProgressAndFailureInBranchPane(t *testing.T) {
 	m, r := realModel(t)
 	r.Git("remote", "set-url", "origin", r.Root+"/missing.git")
