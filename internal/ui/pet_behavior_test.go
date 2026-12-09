@@ -20,9 +20,14 @@ import (
 // (which reverses playback order) cannot look like a frame-by-frame mirror.
 func writePetStrip(t *testing.T, file string, n, x int) {
 	t.Helper()
-	img := image.NewNRGBA(image.Rect(0, 0, n*petPixels, petPixels))
+	writeSizedPetStrip(t, file, n, x, petPixels)
+}
+
+func writeSizedPetStrip(t *testing.T, file string, n, x, size int) {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, n*size, size))
 	for i := range n {
-		img.SetNRGBA(i*petPixels+x, 7, color.NRGBA{R: uint8(i + 1), A: 255})
+		img.SetNRGBA(i*size+x, 7, color.NRGBA{R: uint8(i + 1), A: 255})
 	}
 	f, err := os.Create(file)
 	if err != nil {
@@ -215,6 +220,44 @@ func TestPetV2InvalidDeclarations(t *testing.T) {
 		writeTestPet(t, dir, manifest)
 		if _, err := readPetManifest(dir, "fox"); err == nil {
 			t.Fatal("accepted", manifest)
+		}
+	}
+}
+
+// Larger square frames keep detailed artwork sharp; a pack still draws every strip at one size.
+func TestPetPackFrameSizes(t *testing.T) {
+	manifest := `{"schemaVersion":2,"id":"fox","name":"Fox","animations":{"walk":{"file":"walk.png","fps":4},"run":{"file":"walk.png","fps":4},"carry":{"file":"walk.png","fps":4},"land":{"file":"walk.png","fps":4},"a":{"file":"walk.png","fps":4},"b":{"file":"walk.png","fps":4},"c":{"file":"other.png","fps":4}}}`
+	for _, tc := range []struct{ walk, other int }{
+		{192, 192}, {384, 384}, {96, 192}, {192, 96}, {144, 144}, {480, 480},
+	} {
+		dir := filepath.Join(t.TempDir(), "fox")
+		writeTestPet(t, dir, manifest)
+		writeSizedPetStrip(t, filepath.Join(dir, "walk.png"), 3, 1, tc.walk)
+		writeSizedPetStrip(t, filepath.Join(dir, "other.png"), 2, 1, tc.other)
+		p, err := readPetManifest(dir, "fox")
+		valid := tc.walk == tc.other && tc.walk%petPixels == 0 && tc.walk <= maxPetPixels
+		if (err == nil) != valid {
+			t.Fatalf("%d/%d-pixel frames: err %v", tc.walk, tc.other, err)
+		}
+		if !valid {
+			continue
+		}
+		if p.size != tc.walk || p.clips[0].frames != 3 || p.clips[len(p.clips)-1].frames != 2 {
+			t.Fatalf("%d-pixel pack: size %d, frames %d", tc.walk, p.size, p.clips[0].frames)
+		}
+		for row := range 2 {
+			src, _, err := p.strip(row, 0)
+			if err != nil || src.Bounds().Dy() != tc.walk {
+				t.Fatalf("%d-pixel strip: %v", tc.walk, err)
+			}
+			art := petRenderer{packs: petCatalog{p}}
+			for _, graphics := range []bool{false, true} {
+				tile := art.tile(petKey(0, 0, 2, row == 1, placePet(0, 0, 5), graphics))
+				// A one-pixel mark is too sparse for the text fallback's half-blocks.
+				if tile.img.Bounds().Dy() != tc.walk || graphics && len(tile.spans) == 0 {
+					t.Fatalf("%d-pixel tile: %v, %d spans", tc.walk, tile.img.Bounds(), len(tile.spans))
+				}
+			}
 		}
 	}
 }

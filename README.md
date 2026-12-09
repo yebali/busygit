@@ -237,7 +237,7 @@ A pet pack needs a v2 `pet.json`, four base animations (`walk`, `run`, `carry`, 
 }
 ```
 
-Each PNG is a horizontal strip of 96×96 frames in playback order. A six-frame walk is 576×96. The animation length is the total frame count divided by `fps`. Positive fractional rates such as `0.5` hold a frame for two seconds. Playback supports up to 60 FPS.
+Each PNG is a horizontal strip of square frames in playback order. Frames are 96×96 pixels, or 192, 288 or 384 pixels square for detailed artwork that should stay sharp on high-density displays. Every strip in a pack uses the same size. A six-frame walk at 96 pixels is 576×96. The animation length is the total frame count divided by `fps`. Positive fractional rates such as `0.5` hold a frame for two seconds. Playback supports up to 60 FPS.
 
 There is no pack-format limit on the total frames or total playtime of an action. For long sequences, replace `file` with an ordered `files` list, for example `"concert": {"files": ["intro.png", "verse.png", "outro.png"], "fps": 16}`. Strips can have different lengths and playback crosses their boundaries without resetting. The terminal decodes the current strip on demand. Keep each PNG within 8 MiB on disk and the 64 MiB decode budget (width × height × 8 bytes). Add another strip when needed.
 

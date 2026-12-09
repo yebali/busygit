@@ -22,11 +22,17 @@ import (
 	"unicode/utf8"
 )
 
-const petPixels = 96
+// Frames are square. Every strip of a pack uses one frame size: 96 pixels, or 192, 288
+// or 384 for artwork that stays sharp when the terminal scales it up on dense displays.
+const (
+	petPixels    = 96
+	maxPetPixels = 4 * petPixels
+)
 
 type petPack struct {
 	id, name  string
 	dir       string // empty for artwork compiled into the executable
+	size      int    // frame size in pixels, shared by every strip
 	clips     []petAnimation
 	behaviors []petBehavior
 }
@@ -227,7 +233,7 @@ func readPetManifest(dir, id string) (petPack, error) {
 
 // A clip can span any number of strips. Index headers at discovery; decode
 // only the strip containing the displayed frame.
-func (p petPack) prepareAnimation(name string, a *petAnimation) error {
+func (p *petPack) prepareAnimation(name string, a *petAnimation) error {
 	if !petID.MatchString(name) || !(a.FPS > 0 && a.FPS <= 60) {
 		return errors.New("invalid animation ID or fps")
 	}
@@ -312,7 +318,7 @@ func (p petPack) readFile(name string, limit int64) ([]byte, error) {
 
 var petPNGName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*\.png$`)
 
-func (p petPack) stripFrames(name string) (int, error) {
+func (p *petPack) stripFrames(name string) (int, error) {
 	if !petPNGName.MatchString(name) || !filepath.IsLocal(name) {
 		return 0, errors.New("expected a PNG filename inside the pack")
 	}
@@ -322,14 +328,20 @@ func (p petPack) stripFrames(name string) (int, error) {
 	}
 	defer f.Close()
 	cfg, err := png.DecodeConfig(io.LimitReader(f, petPNGSize))
-	if err != nil || cfg.Height != petPixels || cfg.Width%petPixels != 0 || cfg.Width < petPixels {
-		return 0, fmt.Errorf("%s must contain horizontal 96×96 frames", name)
+	size := cfg.Height
+	if err != nil || size%petPixels != 0 || size < petPixels || size > maxPetPixels || cfg.Width%size != 0 || cfg.Width < size {
+		return 0, fmt.Errorf("%s must contain horizontal square frames of 96, 192, 288 or 384 pixels", name)
+	}
+	if p.size == 0 {
+		p.size = size
+	} else if size != p.size {
+		return 0, fmt.Errorf("%s has %d-pixel frames; every strip in a pack must use %d", name, size, p.size)
 	}
 	// Bound the decoded memory for a single file, including 16-bit RGBA PNGs.
-	if int64(cfg.Width)*petPixels*8 > 64<<20 {
+	if int64(cfg.Width)*int64(size)*8 > 64<<20 {
 		return 0, fmt.Errorf("%s exceeds the per-PNG decode budget; split it into files", name)
 	}
-	return cfg.Width / petPixels, nil
+	return cfg.Width / size, nil
 }
 
 // Read one strip on demand and mirror each
@@ -350,8 +362,8 @@ func (p petPack) strip(row, index int) (image.Image, bool, error) {
 		return nil, false, fmt.Errorf("unreadable %s", file)
 	}
 	cfg, err := png.DecodeConfig(bytes.NewReader(b))
-	if err != nil || cfg.Width != (part.end-part.start)*petPixels || cfg.Height != petPixels {
-		return nil, false, fmt.Errorf("%s must be a %d×%d PNG", file, (part.end-part.start)*petPixels, petPixels)
+	if err != nil || cfg.Width != (part.end-part.start)*p.size || cfg.Height != p.size {
+		return nil, false, fmt.Errorf("%s must be a %d×%d PNG", file, (part.end-part.start)*p.size, p.size)
 	}
 	img, err := png.Decode(bytes.NewReader(b))
 	if err != nil {

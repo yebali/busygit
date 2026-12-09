@@ -39,6 +39,7 @@ article { border:1px solid #d7dad0; background:#fffefa; border-radius:15px; over
 .stage::before { content:""; position:absolute; inset:0; z-index:-1; opacity:.11; background-image:radial-gradient(#4b624f .75px,transparent .9px); background-size:9px 9px }
 .stage::after { content:""; position:absolute; z-index:-1; border-radius:50%; width:88px; height:7px; bottom:calc(50% - 63px); background:#425742; opacity:.12 }
 canvas { width:144px; height:144px; image-rendering:pixelated }
+canvas.smooth { image-rendering:auto }
 .info { padding:15px 17px 13px }
 .petname { color:#556857; font-size:12px; font-weight:700 }
 h2 { margin:5px 0 8px; font-size:22px; line-height:1.2; letter-spacing:-.04em; overflow-wrap:anywhere }
@@ -98,6 +99,7 @@ async function loadPack(manifest, loadAsset, displayName = manifest.name) {
   if (missing.length) throw Error('필수 동작이 빠졌습니다 · ' + missing.join(', '));
   const custom = Object.keys(animations).filter(id => !base.has(id)).sort();
   if (custom.length < 3) throw Error('고유 동작이 최소 3개 필요합니다. 현재 ' + custom.length + '개입니다.');
+  let size = null; // every strip of a pack shares one square frame size
   for (const id of [...base.keys(), ...custom]) {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) throw Error('동작 ID를 확인하세요 · ' + id);
     const clip = manifest.animations[id];
@@ -112,13 +114,15 @@ async function loadPack(manifest, loadAsset, displayName = manifest.name) {
       const header = new DataView(await blob.slice(0,24).arrayBuffer());
       if (header.byteLength !== 24 || header.getUint32(0)!==0x89504e47 || header.getUint32(4)!==0x0d0a1a0a || header.getUint32(12)!==0x49484452) throw Error(file + '은 PNG가 아닙니다.');
       const width = header.getUint32(16), height = header.getUint32(20);
-      if (!width || width % 96 || height !== 96 || width * height * 8 > 64 * 1024 * 1024) throw Error(file + '의 크기를 확인하세요.');
-      parts.push({blob, start:count, end:count + width/96});
-      count += width/96;
+      if (!width || height % 96 || height > 384 || width % height || width * height * 8 > 64 * 1024 * 1024) throw Error(file + '의 크기를 확인하세요.');
+      size ??= height;
+      if (height !== size) throw Error(file + '의 프레임 크기가 다른 PNG(' + size + '픽셀)와 다릅니다.');
+      parts.push({blob, start:count, end:count + width/height});
+      count += width/height;
     }
     const rules = (manifest.behaviors || []).filter(rule => rule.play === id);
     const label = typeof clip.label === 'string' ? clip.label.trim() : '';
-    actions.push({id, label, reference:clip.reference, parts, count, fps:clip.fps, rules});
+    actions.push({id, label, reference:clip.reference, parts, count, fps:clip.fps, rules, size});
   }
   return {id:manifest.id, name:displayName, actions};
 }
@@ -194,8 +198,9 @@ function paint() {
     const image = loadPage(view,index);
     if (next!==index) loadPage(view,next);
     if (!image) continue;
-    view.ctx.clearRect(0, 0, 96, 96);
-    view.ctx.drawImage(image, (frame-a.parts[index].start)*96, 0, 96, 96, 0, 0, 96, 96);
+    const s = a.size;
+    view.ctx.clearRect(0, 0, s, s);
+    view.ctx.drawImage(image, (frame-a.parts[index].start)*s, 0, s, s, 0, 0, s, s);
     view.frame=frame;
   }
 }
@@ -244,7 +249,8 @@ function render() {
       const stage = element('div','stage');
       stage.style.setProperty('--wash',wash);
       const canvas = element('canvas');
-      canvas.width = canvas.height = 96;
+      canvas.width = canvas.height = a.size;
+      if (a.size > 96) canvas.className = 'smooth'; // high-resolution art is not pixel art
       canvas.setAttribute('aria-hidden','true');
       stage.append(canvas);
       const info = element('div','info');
