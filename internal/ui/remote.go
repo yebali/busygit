@@ -142,6 +142,9 @@ func (m *Model) fetch() tea.Cmd {
 }
 
 func (m *Model) pull(b *git.Branch) tea.Cmd {
+	if m.d.Ori[b.Name].Ahead > 0 { // local commits origin lacks: a fast-forward can't take origin, so ask how
+		return m.openPull(b)
+	}
 	return m.remoteOp(b.Name, "Pulling "+b.Name, "Pulled "+b.Name, func(ctx context.Context, r git.Runner) error {
 		if b.WT == nil {
 			return git.Pull(ctx, r, b)

@@ -129,11 +129,14 @@ func commandList() []Cmd {
 			return fmt.Sprintf("Merge %s into ✓ %s", b.Name, hereName(m))
 		}, En: "merge", Aliases: []string{"mg", "머지", "합치기", "squash", "스쿼시"}, Why: whyKey("m"), Run: pressKey("m")},
 		{Key: "p", Label: func(m *Model, b *git.Branch) string {
-			if b == nil {
+			switch {
+			case b == nil:
 				return "Pull"
+			case m.d.Ori[b.Name].Ahead > 0 && m.whyPull(b) == "": // p asks how (openPull), reset included
+				return "Pull " + b.Name + " · rebase, merge or reset to origin"
 			}
 			return "Pull " + b.Name
-		}, En: "pull", Aliases: []string{"받기", "풀"}, Why: whyKey("p"), Run: pressKey("p")},
+		}, En: "pull", Aliases: []string{"받기", "풀", "reset", "리셋", "되돌리기"}, Why: whyKey("p"), Run: pressKey("p")},
 		{Key: "P", Label: func(m *Model, b *git.Branch) string {
 			if b == nil {
 				return "Push"

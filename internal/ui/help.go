@@ -12,7 +12,7 @@ var helpKeys = [][2]string{
 	{"↑↓", "Move"}, {"←→  tab", "Switch pane · → steps into Branches → Commits → Files → Diff, ← steps back out"},
 	{"1–5", "Jump to a pane · 1 Folder  2 Branches  3 Files  4 Commits  5 Diff (the number in each pane title)"},
 	{"enter", "Show the selected branch's uncommitted changes · the selected commit's files · on 'origin only', fold or open the group"}, {"/", "Search branches, or tags in the tags view (↑↓ prev·next)"}, {"[  ]", "Branches pane: switch between branches and tags (◆ newest first)"}, {":  ctrl+p", "Commands"},
-	{"f", "Fetch · only refreshes where origin is · also by itself every 5 min while focused"}, {"p", "Pull · fetches, then fast-forwards only; suggests r if diverged"},
+	{"f", "Fetch · only refreshes where origin is · also by itself every 5 min while focused"}, {"p", "Pull · fetches, then fast-forwards; if diverged, asks how: rebase, merge or reset to origin"},
 	{"P", "Push · -u the first time, asks for --force-with-lease if diverged"},
 	{"b", "New branch · creates just the branch"}, {"B", "Change base"},
 	{"r", "Rebase · moves the current branch (✓) onto the selected one. On the current branch, onto the latest base. Updates the saved base if it changes"},

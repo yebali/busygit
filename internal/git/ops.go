@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,6 +93,27 @@ func FastForward(ctx context.Context, b *Branch) error {
 // Pull fast-forwards a branch that is not checked out: fetch origin b:b through r (the main folder's runner, see WithAccount).
 func Pull(ctx context.Context, r Runner, b *Branch) error {
 	_, err := r.Out(ctx, "fetch", "origin", b.Name+":"+b.Name)
+	return err
+}
+
+// ResetToOrigin moves b to origin/<name>, dropping the commits origin does not have. Checked out, it runs reset --keep in its worktree:
+// uncommitted changes stay, and git stops if they would be overwritten. Not checked out, it runs update-ref through r (the main folder's runner).
+// Either way it stops if b moved away from b.Tip, so it never drops a commit the caller did not show. The old tip stays in the branch's reflog.
+func ResetToOrigin(ctx context.Context, r Runner, b *Branch) error {
+	ref, src := "refs/heads/"+b.Name, "refs/remotes/origin/"+b.Name
+	if b.WT == nil {
+		_, err := r.Out(ctx, "update-ref", "-m", "busygit: reset to origin/"+b.Name, ref, src, b.Tip)
+		return err
+	}
+	wt := Runner{Dir: b.WT.Path}
+	tip, err := wt.Out(ctx, "rev-parse", "--verify", "-q", ref)
+	if err != nil {
+		return err
+	}
+	if tip != b.Tip {
+		return fmt.Errorf("%s moved since it was read · try again", b.Name)
+	}
+	_, err = wt.Out(ctx, "reset", "--keep", src)
 	return err
 }
 

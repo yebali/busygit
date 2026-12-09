@@ -186,11 +186,9 @@ func (m *Model) whyPull(b *git.Branch) string {
 	case b.Origin == b.Tip:
 		return "Already in sync with origin"
 	}
-	switch m.d.Ori[b.Name].Kind {
-	case git.OriOut:
+	// Diverged, p asks how to pull (openPull). A root only ahead does too, for its reset: commits on a root are usually a slip.
+	if m.d.Ori[b.Name].Kind == git.OriOut && !b.Root {
 		return "Nothing to pull. Push with P"
-	case git.OriDiv:
-		return "Diverged from the remote. Rebase with r"
 	}
 	return ""
 }

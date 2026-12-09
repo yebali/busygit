@@ -120,6 +120,8 @@ type listBox struct {
 	run       func(*Model, int) tea.Cmd
 }
 
+// list opens the list dialog on items[sel] even when that item is disabled: enter on it only shows its Why.
+// openPull relies on this, so p enter on a root that is only ahead never runs its reset.
 func (m *Model) list(title string, top []string, items []ListItem, sel int, foot func(i int) []string, ok string, run func(*Model, int) tea.Cmd) {
 	m.open(&listBox{title: title, top: top, items: items, i: max(min(sel, len(items)-1), 0), btn: 1, foot: foot, ok: ok, run: run})
 }

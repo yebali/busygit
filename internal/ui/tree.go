@@ -207,8 +207,8 @@ func (m *Model) tags(b *git.Branch) []tag {
 	if m.fetching { // while fetching, origin is moving, so the comparison is hidden
 		return t
 	}
-	// Difference from origin: nothing if equal, otherwise ↑ commits to push ↓ commits to pull (same symbols and colors as the arrows before hashes in the commit graph)
-	up, dn := fg(cAhead).bold().r(fmt.Sprintf("↑%d", o.Ahead)), fg(cBehind).bold().r(fmt.Sprintf("↓%d", o.Behind))
+	// Difference from origin: nothing if equal, otherwise ↑ commits to push ↓ commits to pull
+	up, dn := oriArrows(o)
 	var s string
 	switch o.Kind {
 	case git.OriIn:
@@ -473,4 +473,9 @@ func short(h string) string {
 		return h[:7]
 	}
 	return h
+}
+
+// oriArrows are o's ↑ commits to push and ↓ commits to pull, in the symbols and colors of the arrows before hashes in the commit graph.
+func oriArrows(o git.OriRel) (up, dn string) {
+	return fg(cAhead).bold().r(fmt.Sprintf("↑%d", o.Ahead)), fg(cBehind).bold().r(fmt.Sprintf("↓%d", o.Behind))
 }
