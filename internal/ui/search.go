@@ -31,10 +31,18 @@ func editText(s, k string) (string, bool) {
 
 // searchHits is the rows (ids) in tree order whose branch or tag name contains the search term.
 func (m *Model) searchHits() []string {
-	if m.search == nil || strings.TrimSpace(m.search.q) == "" {
+	if m.search == nil {
 		return nil
 	}
-	q := strings.ToLower(strings.TrimSpace(m.search.q))
+	return m.hitsFor(m.search.q)
+}
+
+// hitsFor is searchHits for the term q (also the last search, for vim's n and N).
+func (m *Model) hitsFor(q string) []string {
+	q = strings.ToLower(strings.TrimSpace(q))
+	if q == "" {
+		return nil
+	}
 	var out []string
 	for _, r := range m.treeRows() {
 		if r.B == nil && r.T == nil {
@@ -47,8 +55,7 @@ func (m *Model) searchHits() []string {
 	return out
 }
 
-func (m *Model) jumpHit(step int) {
-	hs := m.searchHits()
+func (m *Model) jumpHit(hs []string, step int) {
 	if len(hs) == 0 {
 		return
 	}
@@ -77,16 +84,16 @@ func (m *Model) startSearch() tea.Cmd {
 func (m *Model) searchKey(k string) (tea.Cmd, bool) {
 	switch k {
 	case "enter":
-		m.search = nil
+		m.lastSearch, m.search = m.search.q, nil
 		return nil, true
 	case "esc":
 		m.search = nil
 		return nil, true
 	case "up":
-		m.jumpHit(-1)
+		m.jumpHit(m.searchHits(), -1)
 		return nil, true
 	case "down":
-		m.jumpHit(1)
+		m.jumpHit(m.searchHits(), 1)
 		return nil, true
 	}
 	q, ok := editText(m.search.q, k)

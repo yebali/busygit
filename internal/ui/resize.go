@@ -61,7 +61,7 @@ func (m *Model) showRz(k SizeKind, why string) tea.Cmd {
 }
 
 func (m *Model) resetSizes() tea.Cmd {
-	m.sizes = state.Sizes{}
+	m.sizes = state.Sizes{Vim: m.sizes.Vim}
 	m.relayout()
 	return tea.Batch(m.saveSizes(), m.toast(ToastOK, "Pane sizes reset "+fg(cMut).r("· left column 40% · branches fit their content · diff 45%")))
 }
