@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 2,
+  "id": "cat",
+  "name": "Cat",
+  "animations": {
+    "walk": {
+      "file": "walk.png",
+      "fps": 10
+    },
+    "run": {
+      "file": "run.png",
+      "fps": 14
+    },
+    "carry": {
+      "file": "carry.png",
+      "fps": 8
+    },
+    "land": {
+      "file": "land.png",
+      "fps": 12
+    },
+    "stretch": {
+      "label": "기지개",
+      "file": "stretch.png",
+      "fps": 10
+    },
+    "eat-fish": {
+      "label": "생선 한입",
+      "file": "eat-fish.png",
+      "fps": 8
+    },
+    "groom": {
+      "label": "앞발로 세수하기",
+      "file": "groom.png",
+      "fps": 8
+    }
+  },
+  "behaviors": [
+    {
+      "on": "roaming",
+      "play": "stretch",
+      "movement": "stop",
+      "everySeconds": [
+        25,
+        36
+      ]
+    },
+    {
+      "on": "roaming",
+      "play": "eat-fish",
+      "movement": "stop",
+      "everySeconds": [
+        15,
+        23
+      ]
+    },
+    {
+      "on": "roaming",
+      "play": "groom",
+      "movement": "stop",
+      "everySeconds": [
+        20,
+        32
+      ]
+    }
+  ]
+}

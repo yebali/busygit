@@ -166,6 +166,12 @@ func commandList() []Cmd {
 		{Key: "x", Any: true, Label: label("Close tab"), En: "tab close", Aliases: []string{"탭", "닫기"}, Why: noWhy, Run: pressKey("x")},
 		{Key: "/", Any: true, Label: label("Search branches"), En: "search", Aliases: []string{"찾기", "거르기", "filter"}, Why: noWhy, Run: pressKey("/")},
 		{Key: "=", Any: true, Label: label("Reset pane sizes"), En: "reset layout", Aliases: []string{"칸", "크기", "기본", "layout"}, Why: noWhy, Run: pressKey("=")},
+		{Any: true, Label: func(m *Model, _ *git.Branch) string {
+			if p := m.pet.prefs; p.Enabled {
+				return "My pet · " + petDisplayName(p, m.pet.art.packs[m.pet.art.packs.index(p.Kind)])
+			}
+			return "My pet"
+		}, En: "pet", Aliases: []string{"companion", "펫", "팻", "고양이", "강아지"}, Why: noWhy, Run: func(m *Model, _ *git.Branch) tea.Cmd { return m.openPetSettings() }},
 		{Key: "?", Any: true, Label: label("Show all keys"), En: "help keys", Aliases: []string{"도움말", "단축키"}, Why: noWhy, Run: pressKey("?")},
 		{Key: "q", Any: true, Label: label("Quit"), En: "quit", Aliases: []string{"종료"}, Why: noWhy, Run: pressKey("q")},
 	}

@@ -40,6 +40,7 @@ busygit puts those answers side by side:
 - 🧭 **Command palette** (`ctrl+p`) with fuzzy search. Commands that can't run right now stay visible and tell you why.
 - 🗂️ **Tabs** — one per project, reopened the next time you start; drag a tab to reorder.
 - 🖱️ **Mouse support** — click rows and labels, drag pane borders to resize and tabs to reorder.
+- **Window pets** are off by default. Press `:`, search for `pet`, and open **My pet** to enable Cat or an installed pet pack. It walks along the bottoms of panes 2–5 and runs between visible panes. Drag it into a pane and release it above the floor to watch it fall. You can catch it midair or let it land. The same menu lets you change its name, preview its movements, or pause roaming.
 - ⌨️ **Input-method friendly** — on macOS the keyboard is switched to English while busygit runs and restored on exit; keys also work when a Korean source is active.
 
 ## Requirements
@@ -206,7 +207,57 @@ In the commit graph, the same commits carry `↑` (blue) or `↓` (orange) befor
 |---|---|
 | `BUSYGIT_STEMS=image` / `box` | Force image stems or box-drawing stems |
 
-Tabs, recent projects, pane sizes and the GitHub account each origin was reached with (the login name only, never a token) are stored in `~/Library/Application Support/busygit/` on macOS, `$XDG_CONFIG_HOME/busygit/` (default `~/.config/busygit/`) on Linux, and `%AppData%\busygit\` on Windows.
+Tabs, recent projects, pane sizes, pet preferences and the GitHub account each origin was reached with (the login name only, never a token) are stored in `~/Library/Application Support/busygit/` on macOS, `$XDG_CONFIG_HOME/busygit/` (default `~/.config/busygit/`) on Linux, and `%AppData%\busygit\` on Windows.
+
+### Pet packs
+
+Cat ships with busygit. To install another companion, copy its folder into `pets/` inside the busygit configuration directory above. Open **My pet** to refresh the list, select the companion, and press Enter to save. Remove its folder and reopen **My pet** to uninstall. If a saved pack is missing, busygit shows Cat and remembers the selection for when the pack returns.
+
+A pet pack needs a v2 `pet.json`, four base animations (`walk`, `run`, `carry`, `land`), and at least three custom animation IDs. Incomplete packs are skipped with a message in **My pet** and the HTML gallery. To upgrade a v1 sheet, export each action as its own strip and add a v2 manifest. In **My pet**, highlight **Preview** and use ←/→ to cycle through the four base animations and every custom action, including when auto-roam is off.
+
+```json
+{
+  "schemaVersion": 2,
+  "id": "cloud-fox",
+  "name": "Cloud Fox",
+  "animations": {
+    "walk": { "file": "walk.png", "fps": 8 },
+    "run": { "file": "run.png", "fps": 12 },
+    "carry": { "file": "carry.png", "fps": 8 },
+    "land": { "file": "land.png", "fps": 16 },
+    "shake-tail": { "file": "shake-tail.png", "fps": 10, "label": "Tail wag" },
+    "snack": { "file": "snack.png", "fps": 12 },
+    "sniff": { "file": "sniff.png", "fps": 8 }
+  },
+  "behaviors": [
+    { "on": "roaming", "everySeconds": [12, 25], "play": "shake-tail" },
+    { "on": "pane-enter", "play": "snack" },
+    { "on": "land", "play": "sniff" }
+  ]
+}
+```
+
+Each PNG is a horizontal strip of 96×96 frames in playback order. A six-frame walk is 576×96. The animation length is the total frame count divided by `fps`. Positive fractional rates such as `0.5` hold a frame for two seconds. Playback supports up to 60 FPS.
+
+There is no pack-format limit on the total frames or total playtime of an action. For long sequences, replace `file` with an ordered `files` list, for example `"concert": {"files": ["intro.png", "verse.png", "outro.png"], "fps": 16}`. Strips can have different lengths and playback crosses their boundaries without resetting. The terminal decodes the current strip on demand. Keep each PNG within 8 MiB on disk and the 64 MiB decode budget (width × height × 8 bytes). Add another strip when needed.
+
+BusyGit mirrors right-facing artwork per frame. For asymmetric art, use `leftFile` with `file`, or `leftFiles` with `files`. Each left strip must match the frame count of its right counterpart.
+
+The four reserved animations play while walking, crossing panes, being dragged, and touching down after release. Landing plays once, even with auto-roam paused. Choose a separate ID for each custom action. An animation without a behavior is available in Preview. Set its optional `label` to choose the name shown in My pet and the HTML preview.
+
+| Behavior event | When it plays |
+|---|---|
+| `roaming` | After a random amount of walking time in the specified `everySeconds` range. The countdown carries across pane crossings. |
+| `pane-enter` | When the pet completes an automatic crossing into another pane. |
+| `land` | After the base landing animation finishes, with auto-roam on. |
+
+A behavior normally plays to the last frame and resumes roaming. Set `"loop": true` on an individual behavior to repeat indefinitely until interrupted, for example `{"on":"land","play":"concert","loop":true}`. Grabbing the pet or opening **My pet** ends that action. With `"movement": "stop"` (the default) the pet stays in place. With `"movement": "continue"` it walks along the current pane during playback. Pausing auto-roam disables automatic behaviors. For several rules on the same landing or pane entry, BusyGit chooses one.
+
+Pack IDs must match the folder name. Pack and animation IDs use up to 64 lowercase ASCII letters, digits, or hyphens and start with a letter or digit. The pack ID `cat` is reserved. Display names accept up to 32 printable characters. The bundled [Cat](internal/ui/petart/cat/pet.json) manifest is a working example.
+
+To see all base and custom actions side by side, open the [offline HTML gallery](docs/pet-actions.html) in a browser and choose a pack folder or its parent `pets` folder. Reopen a folder after editing it to refresh its animations.
+
+For the gallery, an animation may include a `label` and a `reference` object. Set `reference.video` to the 11-character YouTube video ID and `reference.start` to the start time in whole seconds. An optional `reference.label` can identify the episode and timestamp. The gallery plays the local PNGs offline and opens the reference when you click its link.
 
 ## Development
 
@@ -230,4 +281,4 @@ The native clipboard round-trip test writes to the desktop clipboard. CI runs it
 
 ## License
 
-[MIT](LICENSE)
+The busygit code is licensed under [MIT](LICENSE). The character artwork in `internal/ui/petart/` is separate from the code license.

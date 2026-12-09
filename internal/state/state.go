@@ -86,3 +86,23 @@ func write(path string, v any) error {
 	}
 	return os.Rename(f.Name(), path)
 }
+
+// Pet holds the application-wide companion preferences. Existing installations start with it off.
+type Pet struct {
+	Enabled bool   `json:"enabled"`
+	Kind    string `json:"kind"`
+	Name    string `json:"name,omitempty"`
+	Paused  bool   `json:"paused,omitempty"`
+}
+
+func LoadPet(statePath string) Pet {
+	var p Pet
+	if !read(filepath.Join(filepath.Dir(statePath), "pet.json"), &p) {
+		return Pet{}
+	}
+	return p
+}
+
+func SavePet(statePath string, p Pet) error {
+	return write(filepath.Join(filepath.Dir(statePath), "pet.json"), p)
+}

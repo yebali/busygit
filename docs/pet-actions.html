@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'">
+<title>펫 동작 도감 · BusyGit</title>
+<style>
+:root { color-scheme:light; font-family:"DM Sans","Apple SD Gothic Neo","Malgun Gothic",sans-serif; color:#27332b; background:#f9f9f4; }
+* { box-sizing:border-box }
+body { margin:0 }
+button { font:inherit; color:inherit; cursor:pointer }
+button:focus-visible { outline:3px solid #39835b; outline-offset:3px }
+button:disabled { opacity:.5; cursor:default }
+header { border-bottom:1px solid #d7dacf }
+.bar,main { max-width:1216px; margin:auto; padding-inline:clamp(18px,4vw,52px) }
+.bar { min-height:68px; display:flex; align-items:center; justify-content:space-between }
+.brand { display:flex; gap:10px; align-items:center; font-weight:800; letter-spacing:-.035em; font-size:22px }
+.mark { width:26px; height:25px; position:relative; display:inline-block; background:radial-gradient(ellipse 2.8px 4px at 12% 43%,#355c43 95%,transparent),radial-gradient(ellipse 3px 4.5px at 36% 22%,#355c43 95%,transparent),radial-gradient(ellipse 3px 4.5px at 66% 22%,#355c43 95%,transparent),radial-gradient(ellipse 2.8px 4px at 89% 43%,#355c43 95%,transparent) }
+.mark::after { content:""; position:absolute; inset:11px 5px 1px; border-radius:68% 68% 48% 48%; background:#355c43 }
+.outline { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:37px; border:1px solid #cdd1c6; background:#fffefa; border-radius:9px; padding:7px 13px; font-size:13px; font-weight:650 }
+.outline:hover { background:#edefe7 }
+.folder { width:16px; height:11px; border:1.5px solid currentColor; border-radius:2px; position:relative; margin-top:2px }
+.folder::before { content:""; position:absolute; left:-1.5px; top:-4px; width:6px; height:3px; border:1.5px solid; border-bottom:0; border-radius:2px 2px 0 0; background:#fffefa }
+main { padding-top:clamp(28px,5vw,58px); padding-bottom:52px }
+h1 { font-size:clamp(36px,5.3vw,68px); letter-spacing:-.075em; line-height:1.14; margin:0 }
+.summary { color:#58655a; font-size:14px; margin:10px 0 0 }
+.toolbar { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin:26px 0 17px }
+#filters { display:flex; gap:6px; flex-wrap:wrap }
+.filter { border:1px solid #d9dcd2; border-radius:22px; padding:7px 11px; background:transparent; font-size:13px; font-weight:600 }
+.filter span { margin-left:5px; font:11px ui-monospace,monospace; opacity:.8 }
+.filter:hover { border-color:#77917c }
+.filter[aria-pressed=true] { color:#fff; background:#31583f; border-color:#31583f }
+#play::before { content:"Ⅱ"; font-weight:800; font-size:15px }
+#play[data-paused=true]::before { content:"▶"; font-size:11px }
+#gallery { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:17px }
+article { border:1px solid #d7dad0; background:#fffefa; border-radius:15px; overflow:hidden }
+.stage { display:grid; place-items:center; position:relative; height:clamp(145px,14vw,177px); overflow:hidden; background:var(--wash); isolation:isolate }
+.stage::before { content:""; position:absolute; inset:0; z-index:-1; opacity:.11; background-image:radial-gradient(#4b624f .75px,transparent .9px); background-size:9px 9px }
+.stage::after { content:""; position:absolute; z-index:-1; border-radius:50%; width:88px; height:7px; bottom:calc(50% - 63px); background:#425742; opacity:.12 }
+canvas { width:144px; height:144px; image-rendering:pixelated }
+.info { padding:15px 17px 13px }
+.petname { color:#556857; font-size:12px; font-weight:700 }
+h2 { margin:5px 0 8px; font-size:22px; line-height:1.2; letter-spacing:-.04em; overflow-wrap:anywhere }
+.trigger { margin:0; color:#48554b; line-height:1.5; font-size:13px }
+.reference { display:inline-block; margin-top:8px; font-size:13px; color:#31583f; text-underline-offset:3px }
+.meta { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:13px; padding-top:10px; border-top:1px solid #e7e8df; color:#58695d; font:11px/1.4 "IBM Plex Mono",ui-monospace,monospace }
+.msg { margin:12px 0; font-size:14px; line-height:1.55 }
+#errors { color:#8a3829; white-space:pre-line }
+.msg:empty { display:none }
+@media (max-width:840px) { #gallery {grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media (max-width:520px) { #gallery {grid-template-columns:minmax(0,1fr)} .bar {min-height:57px} .toolbar {margin-top:20px} .stage {height:154px} }
+</style>
+</head>
+<body>
+<header><div class="bar"><div class="brand"><span class="mark" aria-hidden="true"></span>BusyGit</div>
+<button class="outline" id="open"><span class="folder" aria-hidden="true"></span>팩 폴더 열기</button>
+<input id="directory" type="file" webkitdirectory multiple hidden></div></header>
+<main>
+<h1>펫 동작 도감</h1>
+<p class="summary" id="summary" aria-live="polite"></p>
+<div class="toolbar"><div id="filters" role="group" aria-label="펫 선택"></div>
+<button class="outline" id="play" disabled>전체 일시정지</button></div>
+<p class="msg" id="errors" role="status"></p>
+<section id="gallery" aria-label="펫 동작"></section>
+<p class="msg" id="empty"></p>
+</main>
+<!-- The local preview can embed installed packs here for offline playback. -->
+<script type="application/json" id="installed">[]</script>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const packs = new Map();
+const base = new Map([['walk',['걷기','패널 바닥을 걸을 때']], ['run',['뛰기','다른 패널로 건너갈 때']], ['carry',['들어 올리기','마우스로 잡고 드래그할 때']], ['land',['착지','내려놓은 뒤 바닥에 닿을 때']]]);
+const washes = ['#e1e9d7','#f1e1c9','#f3deda','#dce9eb','#ede5cb','#e6e3ec'];
+let selected = null;
+let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let visible = [];
+let elapsed = 0;
+let last = null;
+let tick = 0;
+
+function element(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text != null) el.textContent = text;
+  return el;
+}
+
+async function loadPack(manifest, loadAsset, displayName = manifest.name) {
+  if (manifest.schemaVersion !== 2) throw Error('걷기·뛰기·드래그·착지와 고유 동작 3개 이상을 담은 v2 팩을 선택하세요.');
+  if (typeof manifest.id !== 'string' || typeof displayName !== 'string') {
+    throw Error('pet.json의 id와 name을 확인하세요.');
+  }
+  const actions = [];
+  const animations = manifest.animations || {};
+  const missing = [...base.keys()].filter(id => !Object.hasOwn(animations, id));
+  if (missing.length) throw Error('필수 동작이 빠졌습니다 · ' + missing.join(', '));
+  const custom = Object.keys(animations).filter(id => !base.has(id)).sort();
+  if (custom.length < 3) throw Error('고유 동작이 최소 3개 필요합니다. 현재 ' + custom.length + '개입니다.');
+  for (const id of [...base.keys(), ...custom]) {
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) throw Error('동작 ID를 확인하세요 · ' + id);
+    const clip = manifest.animations[id];
+    if (!clip || !Number.isFinite(clip.fps) || clip.fps <= 0 || clip.fps > 60) throw Error(id + '의 FPS가 올바르지 않습니다.');
+    const files = clip.files ?? [clip.file];
+    if (!Array.isArray(files) || !files.length || (clip.file && clip.files)) throw Error(id + '의 PNG 목록을 확인하세요.');
+    const parts = [];
+    let count = 0;
+    for (const file of files) {
+      const blob = await loadAsset(file);
+      if (blob.size > 8 * 1024 * 1024) throw Error(file + '을 여러 PNG로 나눠 주세요.');
+      const header = new DataView(await blob.slice(0,24).arrayBuffer());
+      if (header.byteLength !== 24 || header.getUint32(0)!==0x89504e47 || header.getUint32(4)!==0x0d0a1a0a || header.getUint32(12)!==0x49484452) throw Error(file + '은 PNG가 아닙니다.');
+      const width = header.getUint32(16), height = header.getUint32(20);
+      if (!width || width % 96 || height !== 96 || width * height * 8 > 64 * 1024 * 1024) throw Error(file + '의 크기를 확인하세요.');
+      parts.push({blob, start:count, end:count + width/96});
+      count += width/96;
+    }
+    const rules = (manifest.behaviors || []).filter(rule => rule.play === id);
+    const label = typeof clip.label === 'string' ? clip.label.trim() : '';
+    actions.push({id, label, reference:clip.reference, parts, count, fps:clip.fps, rules});
+  }
+  return {id:manifest.id, name:displayName, actions};
+}
+
+async function decode(blob) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return img;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function embeddedPNG(data) {
+  const prefix = 'data:image/png;base64,';
+  if (!data?.startsWith(prefix)) throw Error('포함된 PNG 파일을 찾을 수 없습니다.');
+  return new Blob([Uint8Array.from(atob(data.slice(prefix.length)), c => c.charCodeAt(0))], {type:'image/png'});
+}
+
+function trigger(rule) {
+  switch (rule.on) {
+    case 'roaming': return Array.isArray(rule.everySeconds) ? '걷는 중 · ' + rule.everySeconds.join('–') + '초 간격' : '걷는 중';
+    case 'pane-enter': return '다른 패널로 건너간 직후';
+    case 'land': return '착지 동작을 마친 뒤';
+    default: return rule.on;
+  }
+}
+
+function referenceLink(reference) {
+  if (!reference || typeof reference.video !== 'string' ||
+      !/^[a-zA-Z0-9_-]{11}$/.test(reference.video) ||
+      !Number.isSafeInteger(reference.start) || reference.start < 0) return null;
+  const time = Math.floor(reference.start / 60) + ':' + String(reference.start % 60).padStart(2, '0');
+  const label = typeof reference.label === 'string' && reference.label.trim() || time;
+  const link = element('a', 'reference', '원본 장면 보기 · ' + label);
+  link.href = 'https://www.youtube.com/watch?v=' + reference.video + '&t=' + reference.start + 's';
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+
+function partIndex(parts, frame) {
+  let lo=0, hi=parts.length-1;
+  while (lo<hi) {
+    const mid=Math.floor((lo+hi)/2);
+    if (frame<parts[mid].end) hi=mid; else lo=mid+1;
+  }
+  return lo;
+}
+
+function loadPage(view, index) {
+  if (!view.pages.has(index)) {
+    const entry = {image:null};
+    view.pages.set(index,entry);
+    decode(view.action.parts[index].blob).then(image => {
+      entry.image=image;
+      if (visible.includes(view)) paint();
+    }).catch(() => {
+      if (visible.includes(view)) byId('errors').textContent = view.action.id + ' PNG를 열 수 없습니다.';
+    });
+  }
+  return view.pages.get(index).image;
+}
+
+function paint() {
+  for (const view of visible) {
+    const a = view.action;
+    const frame = Math.floor(elapsed * a.fps / 1000) % a.count;
+    if (frame === view.frame) continue;
+    const index = partIndex(a.parts,frame), next = (index+1)%a.parts.length;
+    for (const n of view.pages.keys()) if (n!==index && n!==next) view.pages.delete(n);
+    const image = loadPage(view,index);
+    if (next!==index) loadPage(view,next);
+    if (!image) continue;
+    view.ctx.clearRect(0, 0, 96, 96);
+    view.ctx.drawImage(image, (frame-a.parts[index].start)*96, 0, 96, 96, 0, 0, 96, 96);
+    view.frame=frame;
+  }
+}
+
+function animate(now) {
+  if (last !== null) elapsed += now - last;
+  last = now;
+  paint();
+  tick = requestAnimationFrame(animate);
+}
+
+function playback() {
+  cancelAnimationFrame(tick);
+  last = null;
+  const btn = byId('play');
+  btn.dataset.paused = paused;
+  btn.textContent = paused ? '전체 재생' : '전체 일시정지';
+  btn.setAttribute('aria-label', btn.textContent);
+  btn.disabled = visible.length === 0;
+  if (!paused && !document.hidden && visible.length) tick = requestAnimationFrame(animate);
+}
+
+function render() {
+  const filters = byId('filters'), gallery = byId('gallery');
+  filters.replaceChildren();
+  gallery.replaceChildren();
+  visible = [];
+  const total = [...packs.values()].reduce((n,p) => n+p.actions.length,0);
+  byId('summary').textContent = '펫 ' + packs.size + '마리 · 기본 동작 ' + (packs.size * base.size) + '개 · 고유 동작 ' + (total - packs.size * base.size) + '개';
+  function addFilter(id, name, count) {
+    const btn = element('button','filter', name);
+    btn.append(element('span','', count));
+    btn.setAttribute('aria-pressed', String(selected === id));
+    const index = filters.children.length;
+    btn.onclick = () => { selected = id; render(); filters.children[index].focus(); };
+    filters.append(btn);
+  }
+  addFilter(null, '전체', total);
+  let i = 0;
+  for (const pack of packs.values()) {
+    const wash = washes[i++ % washes.length];
+    addFilter(pack.id,pack.name,pack.actions.length);
+    if (selected !== null && selected !== pack.id) continue;
+    for (const a of pack.actions) {
+      const card = element('article');
+      const stage = element('div','stage');
+      stage.style.setProperty('--wash',wash);
+      const canvas = element('canvas');
+      canvas.width = canvas.height = 96;
+      canvas.setAttribute('aria-hidden','true');
+      stage.append(canvas);
+      const info = element('div','info');
+      const core = base.get(a.id);
+      const title = a.label || core?.[0] || a.id.replaceAll('-',' ');
+      const triggers = a.rules.map(r => trigger(r) + (r.loop ? ' · 계속 반복' : ''));
+      if (core) triggers.unshift(core[1]);
+      const meta = element('div','meta');
+      meta.append(element('span','',a.id),element('span','', a.count+'프레임 · '+a.fps+' FPS · '+(a.count/a.fps).toLocaleString('ko-KR',{maximumFractionDigits:2})+'초'));
+      info.append(element('span','petname',pack.name + ' · ' + (core ? '기본 동작' : '고유 동작')),element('h2','',title),
+        element('p','trigger',triggers.join(' / ') || '미리보기 전용'));
+      const link = referenceLink(a.reference);
+      if (link) info.append(link);
+      info.append(meta);
+      card.append(stage,info);
+      gallery.append(card);
+      visible.push({action:a,ctx:canvas.getContext('2d'),frame:-1,pages:new Map()});
+    }
+  }
+  byId('empty').textContent = visible.length ? '' : packs.size
+    ? '등록된 동작이 없습니다.' : '펫 하나의 폴더 또는 여러 팩이 들어 있는 pets 폴더를 열어 주세요.';
+  paint();
+  playback();
+}
+
+byId('open').onclick = () => byId('directory').click();
+byId('play').onclick = () => { paused = !paused; playback(); };
+document.addEventListener('visibilitychange',playback);
+byId('directory').onchange = async event => {
+  const files = new Map([...event.target.files].map(f => [f.webkitRelativePath, f]));
+  const errors = [];
+  let found = false;
+  byId('open').disabled = true;
+  for (const [path,file] of files) {
+    if (!path.endsWith('/pet.json')) continue;
+    found = true;
+    const folder = path.slice(0,path.lastIndexOf('/')+1);
+    const id = folder.split('/').at(-2);
+    try {
+      const manifest = JSON.parse(await file.text());
+      if (manifest.id !== id) throw Error('폴더 이름과 pet.json의 id가 일치해야 합니다.');
+      const pack = await loadPack(manifest, async name => {
+        if (typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*\.png$/.test(name)) throw Error('PNG 파일 이름이 올바르지 않습니다.');
+        const asset = files.get(folder+name);
+        if (!asset || asset.size > 8*1024*1024) throw Error(name + ' 파일을 확인하세요.');
+        return asset;
+      });
+      packs.set(pack.id,pack);
+    } catch (err) { packs.delete(id); errors.push(folder+' — '+err.message); }
+  }
+  if (!found) errors.push('선택한 폴더에서 pet.json을 찾을 수 없습니다.');
+  byId('errors').textContent = errors.join('\n');
+  byId('open').disabled = false;
+  event.target.value = '';
+  selected = null;
+  render();
+};
+
+async function start() {
+  const errors = [];
+  byId('open').disabled = true;
+  for (const record of JSON.parse(byId('installed').textContent)) {
+    try {
+      const pack = await loadPack(record.manifest, name => embeddedPNG(record.assets[name]), record.name);
+      packs.set(pack.id,pack);
+    } catch(err) { errors.push(record.name+' — '+err.message); }
+  }
+  byId('errors').textContent = errors.join('\n');
+  byId('open').disabled = false;
+  render();
+}
+start();
+</script>
+</body>
+</html>
