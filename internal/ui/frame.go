@@ -146,12 +146,19 @@ func (m *Model) keyHints() []keyHint {
 	case FocusDiff:
 		pane = []keyHint{{"", "↑↓ scroll  ← files"}}
 	}
+	if m.vimOn() {
+		pane = vimHints(pane, m.focus == FocusFiles || m.focus == FocusDTree)
+	}
 	return slices.Concat([]keyHint{{":", "commands"}, {"?", "all keys"}}, pane, []keyHint{{"q", "quit"}})
 }
 
 func (m *Model) renderKeys(y, w int) string {
 	var b strings.Builder
-	x := 0
+	x, full := 0, w
+	ind := m.vimIndicator()
+	if ind != "" { // the indicator keeps its place at the right end; hints give way
+		w = max(w-len(ind)-2, 0)
+	}
 	for i, h := range m.keyHints() {
 		var s string
 		switch {
@@ -181,13 +188,18 @@ func (m *Model) renderKeys(y, w int) string {
 				k = "]"
 			case "{ }":
 				k = "}"
+			case "dd", "yy":
+				k = k[:1]
 			}
 			m.hit(Rect{x, y, sw, 1}, func(m *Model) tea.Cmd { return m.press(k) })
 		}
 		b.WriteString(s)
 		x += sw
 	}
-	return fit(b.String(), w)
+	if ind == "" {
+		return fit(b.String(), w)
+	}
+	return fit(b.String(), w) + strings.Repeat(" ", max(full-w-len(ind), 0)) + fg(cKey).bold().r(ind)
 }
 
 var chipStyle = map[ToastKind]struct{ c, ic string }{ToastOK: {cWt, "✓"}, ToastTip: {cKey, "›"}}

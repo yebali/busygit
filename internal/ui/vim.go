@@ -347,7 +347,7 @@ var vimHelp = [][2]string{
 	{"ctrl+d  ctrl+u", "Half page down · up · a count before any move repeats it (5j)"},
 	{"ctrl+f  ctrl+b", "Page down · up (inside tmux, ctrl+b goes to tmux)"},
 	{"n  N", "Next · previous hit of the last search"},
-	{"V", "In Files: mark a range of files with j k · esc to stop"},
+	{"V", "In Files or the diff's file tree: mark a range of uncommitted files with j k · esc to stop"},
 	{"za", "Fold or open 'origin only'"},
 	{"ctrl+n  ctrl+p", "Move in lists you can type into (commands, help, new tab)"},
 }
