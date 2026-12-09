@@ -129,10 +129,12 @@ type Model struct {
 	statePath               string
 	w, h                    int
 	p                       Panes
+	pet                     petState
 	sizes                   state.Sizes
 	t                       *toastBox
 	tid                     int
 	hits                    []hitArea
+	clickAt                 spot      // pointer position for the active hit callback
 	selChanged              bool      // the selected branch changed (the commit graph scrolls to its end line)
 	img, imgAsk             bool      // stem drawn as an image; asking whether the terminal accepts images
 	cellW, cellH            int       // size of one terminal cell (pixels)
@@ -220,6 +222,10 @@ func New(dir, statePath string) (*Model, error) {
 	m.dir, m.startDir, m.statePath, m.logr, m.sig = dir, dir, statePath, lr, sig
 	if statePath != "" {
 		m.sizes = state.Load(statePath)
+		m.pet.prefs = state.LoadPet(statePath)
+		if m.pet.prefs.Enabled {
+			m.refreshPetPacks()
+		}
 		m.recent = state.LoadDirs(recentPath(statePath))
 		m.accounts = state.LoadMap(accountsPath(statePath))
 		m.remember(d.Snap.Dir)
@@ -233,6 +239,8 @@ func New(dir, statePath string) (*Model, error) {
 func newWith(d *Data, w, h int) *Model {
 	m := &Model{tabState: &tabState{d: d}, w: w, h: h, after: defaultAfter, now: time.Now, focused: true, cellW: 8, cellH: 17, hinted: map[string]bool{}, readFiles: defaultReadFiles, readDiff: defaultReadDiff}
 	m.tabs = []*tabState{m.tabState}
+	m.pet.art.packs = builtInPets
+	m.pet.offset = .42
 	if d.Snap != nil {
 		m.dir, m.startDir = d.Snap.Dir, d.Snap.Dir
 	}
@@ -344,6 +352,22 @@ func (m *Model) CdTarget() string {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if raw, ok := msg.(tea.RawMsg); ok {
+		if _, pet := raw.Msg.(petGraphicsPacket); pet {
+			// Bubble Tea has queued these bytes. Reconcile with the latest pose,
+			// including a hide or resize that arrived while the packet was pending.
+			m.pet.art.writing = false
+			if m.ctx.Err() != nil {
+				return m, m.exitTerminal()
+			}
+			return m, m.syncPet()
+		}
+	}
+	if _, ok := msg.(petTick); ok {
+		m.stepPet()
+		return m, m.syncPet()
+	}
+	m.pet.background = nil
 	cmd := m.update(msg)
 	if m.selChanged {
 		m.selChanged = false
@@ -352,7 +376,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, m.after(fadeFrame, fadeTick{m.flashAt}))
 	}
 	m.relayout()
-	return m, tea.Batch(cmd, m.syncChanges(), m.syncStems())
+	return m, tea.Batch(cmd, m.syncChanges(), m.syncStems(), m.syncPet())
 }
 
 func (m *Model) update(msg tea.Msg) tea.Cmd {
@@ -377,6 +401,12 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		return m.press(k)
 	case tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg, rzHide:
+		if m.dragPet(msg) {
+			return nil
+		}
+		if c, ok := msg.(tea.MouseClickMsg); ok && m.mod != nil {
+			return m.click(c)
+		}
 		if cmd, ok := m.mouseTab(msg); ok {
 			return cmd
 		}
@@ -409,7 +439,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 	case tea.PasteMsg:
 		if p, ok := m.mod.(paster); ok {
-			p.paste(m, msg.Content)
+			return p.paste(m, msg.Content)
 		} else if m.search != nil {
 			m.search.q += msg.Content
 			if hs := m.searchHits(); len(hs) > 0 {
@@ -444,6 +474,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.hereFlash = false
 	case opDone:
 		return m.applyOp(msg)
+	case petImported:
+		return m.applyPetImport(msg)
 	case bgFetchDone:
 		return m.within(msg.tab, func() tea.Cmd { m.applyBgFetch(msg); return nil })
 	case stageDone:
@@ -493,6 +525,10 @@ func (m *Model) press(k string) tea.Cmd {
 	case "/":
 		return m.startSearch()
 	case "esc":
+		if m.pet.held != nil {
+			m.pet.held = nil
+			return nil
+		}
 		m.t = nil
 		if m.focus == FocusWD {
 			m.focus = FocusTree
@@ -551,6 +587,7 @@ func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
 	if mm.Button != tea.MouseLeft {
 		return nil
 	}
+	m.clickAt = spot{mm.X, mm.Y}
 	for i := len(m.hits) - 1; i >= 0; i-- {
 		if h := m.hits[i]; in(h.r, mm.X, mm.Y) {
 			return h.act(m)
@@ -675,7 +712,7 @@ func (m *Model) View() tea.View {
 	return v
 }
 
-func (m *Model) renderScreen() []string {
+func (m *Model) renderPanes() []string {
 	p := m.p
 	m.anchor = nil
 	screen := blank(m.w, m.h)
@@ -691,6 +728,24 @@ func (m *Model) renderScreen() []string {
 		place(p.DiffB, m.renderDiff(p.DiffB))
 	}
 	screen[m.h-1] = m.renderKeys(m.h-1, m.w)
+	return screen
+}
+
+func (m *Model) renderScreen() []string {
+	var screen []string
+	if bg := m.pet.background; bg != nil {
+		screen = append([]string(nil), bg.rows...)
+		m.hits = append(m.hits, bg.hits...)
+	} else {
+		screen = m.renderPanes()
+		if m.pet.pending {
+			m.pet.background = &petBackground{
+				rows: append([]string(nil), screen...),
+				hits: append([]hitArea(nil), m.hits...),
+			}
+		}
+	}
+	screen = m.renderPet(screen)
 	screen = m.renderRz(screen)
 	if m.mod != nil {
 		screen = dim(screen)
@@ -710,8 +765,15 @@ func (m *Model) quit(force bool) tea.Cmd {
 	}
 	m.cancel()
 	m.saveTabs() // so worktrees switched within a tab are saved too
+	if m.pet.art.writing {
+		return nil
+	}
+	return m.exitTerminal()
+}
+
+func (m *Model) exitTerminal() tea.Cmd {
 	if m.img {
-		return tea.Sequence(tea.Raw(stemDrop), tea.Quit)
+		return tea.Sequence(tea.Raw(stemDrop+m.pet.art.drop()), tea.Quit)
 	}
 	return tea.Quit
 }

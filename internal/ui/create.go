@@ -145,9 +145,10 @@ func (nb *newBox) key(m *Model, k string) tea.Cmd {
 	return nil
 }
 
-func (nb *newBox) paste(m *Model, s string) {
+func (nb *newBox) paste(m *Model, s string) tea.Cmd {
 	line, _, _ := strings.Cut(s, "\n")
 	nb.typed(m, nb.name+strings.TrimRight(line, "\r"))
+	return nil
 }
 
 // create does nothing while blocked.
