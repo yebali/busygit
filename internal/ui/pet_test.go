@@ -238,16 +238,10 @@ func TestPetTimingAndSubcellTravel(t *testing.T) {
 	before := early.petBounds()
 	early.focused = false
 	early.syncPet()
-	early.now = func() time.Time { return time.Unix(1000, 0) }
+	early.now = func() time.Time { return time.Unix(100, 0).Add(2 * petInterval) }
 	early.Update(petTick{})
-	if early.petBounds() != before {
-		t.Fatal("unfocused pet advanced")
-	}
-	early.focused = true
-	early.syncPet()
-	early.Update(petTick{})
-	if early.petBounds() != before {
-		t.Fatal("refocus fast-forwarded the pet")
+	if early.petBounds() == before {
+		t.Fatal("pet stopped when the terminal lost focus")
 	}
 }
 

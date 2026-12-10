@@ -40,7 +40,7 @@ busygit puts those answers side by side:
 - 🧭 **Command palette** (`ctrl+p`) with fuzzy search. Commands that can't run right now stay visible and tell you why.
 - 🗂️ **Tabs** — one per project, reopened the next time you start; drag a tab to reorder.
 - 🖱️ **Mouse support** — click rows and labels, drag pane borders to resize and tabs to reorder.
-- **Window pets** are off by default. Press `:`, search for `pet`, and open **My pet** to enable Cat or an installed pet pack. It walks along the bottoms of panes 2–5 and runs between visible panes. Drag it into a pane and release it above the floor to watch it fall. You can catch it midair or let it land. The same menu lets you import a pet pack from a folder, change its name, preview its movements, or pause roaming.
+- **Window pets** are off by default. Press `:`, search for `pet`, and open **My pet** to enable Cat or an installed pet pack. It walks along the bottoms of panes 2–5 and flies between visible panes. Drag it into a pane and release it above the floor to watch it fall. You can catch it midair or let it land. The same menu lets you import a pet pack from a folder, change its name, preview its movements, or pause roaming.
 - ⌨️ **Input-method friendly** — on macOS the keyboard is switched to English while busygit runs and restored on exit; keys also work when a Korean source is active.
 
 ## Requirements
@@ -216,7 +216,7 @@ Cat ships with busygit. To add another companion, open **My pet** and drag its f
 
 Importing a pack whose ID is already installed replaces it. A pack that fails the checks below is skipped with the reason, and an installed pack with its ID stays as it was. You can also copy a pack folder into `pets/` yourself and reopen **My pet**. Remove a pack's folder from `pets/` and reopen **My pet** to uninstall it. If a saved pack is missing, busygit shows Cat and remembers the selection for when the pack returns.
 
-A pet pack needs a v2 `pet.json`, four base animations (`walk`, `run`, `carry`, `land`), and at least three custom animation IDs. Incomplete packs are skipped with a message in **My pet** and the HTML gallery. To upgrade a v1 sheet, export each action as its own strip and add a v2 manifest. In **My pet**, highlight **Preview** and use ←/→ to cycle through the four base animations and every custom action, including when auto-roam is off.
+A pet pack needs a v2 `pet.json`, four base animations (`walk` on a pane's floor, `run` while falling after a drop, `fly` while dragged or flying to another pane, `land`; packs that still name `fly` `carry` keep working), and at least three custom animation IDs. Incomplete packs are skipped with a message in **My pet** and the HTML gallery. To upgrade a v1 sheet, export each action as its own strip and add a v2 manifest. In **My pet**, highlight **Preview** and use ←/→ to cycle through the four base animations and every custom action, including when auto-roam is off.
 
 ```json
 {
@@ -226,7 +226,7 @@ A pet pack needs a v2 `pet.json`, four base animations (`walk`, `run`, `carry`, 
   "animations": {
     "walk": { "file": "walk.png", "fps": 8 },
     "run": { "file": "run.png", "fps": 12 },
-    "carry": { "file": "carry.png", "fps": 8 },
+    "fly": { "file": "fly.png", "fps": 8 },
     "land": { "file": "land.png", "fps": 16 },
     "shake-tail": { "file": "shake-tail.png", "fps": 10, "label": "Tail wag" },
     "snack": { "file": "snack.png", "fps": 12 },
@@ -246,7 +246,7 @@ There is no pack-format limit on the total frames or total playtime of an action
 
 BusyGit mirrors right-facing artwork per frame. For asymmetric art, use `leftFile` with `file`, or `leftFiles` with `files`. Each left strip must match the frame count of its right counterpart.
 
-The four reserved animations play while walking, crossing panes, being dragged, and touching down after release. Landing plays once, even with auto-roam paused. Choose a separate ID for each custom action. An animation without a behavior is available in Preview. Set its optional `label` to choose the name shown in My pet and the HTML preview.
+The four reserved animations play while walking (`walk`), falling after a drop (`run`), being dragged or flying to another pane (`fly`), and touching down after release (`land`). Landing plays once, even with auto-roam paused. Choose a separate ID for each custom action. An animation without a behavior is available in Preview. Set its optional `label` to choose the name shown in My pet and the HTML preview.
 
 | Behavior event | When it plays |
 |---|---|

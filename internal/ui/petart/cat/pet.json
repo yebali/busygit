@@ -11,8 +11,8 @@
       "file": "run.png",
       "fps": 14
     },
-    "carry": {
-      "file": "carry.png",
+    "fly": {
+      "file": "fly.png",
       "fps": 8
     },
     "land": {

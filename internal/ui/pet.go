@@ -156,9 +156,9 @@ func (m *Model) roamingFrame(r petPosition) petFrameKey {
 	pack := p.art.packs[kind]
 	pose, phase := 0, p.phase
 	switch {
-	case p.held != nil:
-		pose = pack.clipIndex("carry")
-	case p.fall != nil || p.run != nil:
+	case p.held != nil || p.run != nil:
+		pose = pack.clipIndex("fly")
+	case p.fall != nil:
 		pose = pack.clipIndex("run")
 	case p.landing != nil:
 		return petKey(kind, pack.clipIndex("land"), p.landing.frame, p.left, r, m.img)
@@ -217,7 +217,7 @@ func (m *Model) syncPet() tea.Cmd {
 		}
 		upload = p.art.syncImage(tile, at)
 	}
-	animate := m.focused && !m.p.TooSmall && (settings || active && p.moving())
+	animate := !m.p.TooSmall && (settings || active && p.moving())
 	if !animate {
 		p.last = time.Time{}
 		return upload
@@ -236,7 +236,7 @@ func (m *Model) syncPet() tea.Cmd {
 func (m *Model) stepPet() {
 	p := &m.pet
 	p.pending = false
-	if p.last.IsZero() || !m.focused || m.p.TooSmall {
+	if p.last.IsZero() || m.p.TooSmall {
 		return
 	}
 	now := m.now()

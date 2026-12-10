@@ -244,7 +244,7 @@ def run(sp, n=8):
     return frames
 
 
-def carry(sp, n=8):
+def fly(sp, n=8):
     """Held up by the scruff: hangs upright, legs and tail dangle and sway."""
     frames = []
     for i in range(n):
@@ -385,7 +385,7 @@ def strip(frames):
 
 def main(out):
     jobs = {
-        "cat": (Cat(), {"walk": walk, "run": run, "carry": carry, "land": land,
+        "cat": (Cat(), {"walk": walk, "run": run, "fly": fly, "land": land,
                         "stretch": stretch, "eat-fish": eat_fish, "groom": groom}),
     }
     for name, (sp, anims) in jobs.items():

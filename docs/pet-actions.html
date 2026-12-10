@@ -72,7 +72,7 @@ h2 { margin:5px 0 8px; font-size:22px; line-height:1.2; letter-spacing:-.04em; o
 'use strict';
 const byId = id => document.getElementById(id);
 const packs = new Map();
-const base = new Map([['walk',['걷기','패널 바닥을 걸을 때']], ['run',['뛰기','다른 패널로 건너갈 때']], ['carry',['들어 올리기','마우스로 잡고 드래그할 때']], ['land',['착지','내려놓은 뒤 바닥에 닿을 때']]]);
+const base = new Map([['walk',['걷기','패널 바닥을 걸을 때']], ['run',['뛰기','내려놓은 뒤 떨어질 때']], ['fly',['날기','다른 패널로 날아가거나 마우스로 잡고 드래그할 때']], ['land',['착지','내려놓은 뒤 바닥에 닿을 때']]]);
 const washes = ['#e1e9d7','#f1e1c9','#f3deda','#dce9eb','#ede5cb','#e6e3ec'];
 let selected = null;
 let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -89,12 +89,17 @@ function element(tag, className, text) {
 }
 
 async function loadPack(manifest, loadAsset, displayName = manifest.name) {
-  if (manifest.schemaVersion !== 2) throw Error('걷기·뛰기·드래그·착지와 고유 동작 3개 이상을 담은 v2 팩을 선택하세요.');
+  if (manifest.schemaVersion !== 2) throw Error('걷기·뛰기·날기·착지와 고유 동작 3개 이상을 담은 v2 팩을 선택하세요.');
   if (typeof manifest.id !== 'string' || typeof displayName !== 'string') {
     throw Error('pet.json의 id와 name을 확인하세요.');
   }
   const actions = [];
   const animations = manifest.animations || {};
+  if (animations.carry && !animations.fly) { // packs made before fly was named carry
+    animations.fly = animations.carry;
+    delete animations.carry;
+    for (const rule of manifest.behaviors || []) if (rule.play === 'carry') rule.play = 'fly';
+  }
   const missing = [...base.keys()].filter(id => !Object.hasOwn(animations, id));
   if (missing.length) throw Error('필수 동작이 빠졌습니다 · ' + missing.join(', '));
   const custom = Object.keys(animations).filter(id => !base.has(id)).sort();

@@ -24,7 +24,7 @@ func TestPetBuiltIns(t *testing.T) {
 		if len(pack.clips) != 7 {
 			t.Fatalf("%s has %d clips, want 7", pack.id, len(pack.clips))
 		}
-		for i, id := range []string{"walk", "run", "carry", "land"} {
+		for i, id := range []string{"walk", "run", "fly", "land"} {
 			if pack.clips[i].id != id {
 				t.Fatalf("%s preview %d: want %s", pack.id, i, id)
 			}
@@ -138,7 +138,7 @@ func TestPetPackRequiresEachBaseAnimation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, missing := range []string{"walk", "run", "carry", "land"} {
+	for _, missing := range []string{"walk", "run", "fly", "land"} {
 		t.Run(missing, func(t *testing.T) {
 			var pack map[string]any
 			if err := json.Unmarshal(file, &pack); err != nil {
@@ -201,5 +201,24 @@ func TestPetPackSheetFailureAndRecovery(t *testing.T) {
 	s := m.mod.(*petSettings)
 	if got := strings.Join(s.view(m), "\n"); s.kind == 0 || !strings.Contains(got, "New Pet") || strings.Contains(got, "Showing Cat") {
 		t.Fatal("repaired pack did not reload")
+	}
+}
+
+func TestPetPackReadsCarryAsFly(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "test-pet")
+	installTestPack(t, dir, "Test Pet")
+	file, err := os.ReadFile(filepath.Join(dir, "pet.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := strings.Replace(string(file), `"fly"`, `"carry"`, 1)
+	old = strings.Replace(old, `"behaviors":[`, `"behaviors":[{"on":"roaming","play":"carry","everySeconds":[5,9]},`, 1)
+	if !strings.Contains(old, `"play":"carry"`) {
+		t.Fatal("test pack has no rule playing carry")
+	}
+	writeTestPet(t, dir, old)
+	packs, issues := discoverPets(filepath.Dir(dir))
+	if len(issues) != 0 || len(packs) != len(builtInPets)+1 || packs[len(packs)-1].clipIndex("fly") != 2 {
+		t.Fatalf("pack naming fly carry: %d packs, %v", len(packs), issues)
 	}
 }

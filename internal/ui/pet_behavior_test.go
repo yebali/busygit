@@ -43,7 +43,7 @@ func TestPetV2AnimationTimingAndPreview(t *testing.T) {
 	m := fakeWith(fakeData(), 120, 40)
 	m.statePath = filepath.Join(t.TempDir(), "state.json")
 	dir := filepath.Join(petPackDir(m.statePath), "fox")
-	const manifest = `{"schemaVersion":2,"id":"fox","name":"Fox","animations":{"run":{"file":"walk.png","fps":20},"carry":{"file":"walk.png","fps":5},"land":{"file":"walk.png","fps":10},"yawn":{"file":"walk.png","fps":4},"zoom":{"file":"walk.png","fps":4},"shake-tail":{"label":"  꼬리 흔들기  ","file":"tail.png","leftFile":"left.png","fps":4},"walk":{"file":"walk.png","fps":10}}}`
+	const manifest = `{"schemaVersion":2,"id":"fox","name":"Fox","animations":{"run":{"file":"walk.png","fps":20},"fly":{"file":"walk.png","fps":5},"land":{"file":"walk.png","fps":10},"yawn":{"file":"walk.png","fps":4},"zoom":{"file":"walk.png","fps":4},"shake-tail":{"label":"  꼬리 흔들기  ","file":"tail.png","leftFile":"left.png","fps":4},"walk":{"file":"walk.png","fps":10}}}`
 	writeTestPet(t, dir, manifest)
 	writePetStrip(t, filepath.Join(dir, "walk.png"), 3, 5)
 	writePetStrip(t, filepath.Join(dir, "tail.png"), 37, 8)
@@ -96,12 +96,16 @@ func TestPetV2AnimationTimingAndPreview(t *testing.T) {
 		t.Fatal("mirroring changed frame order", c)
 	}
 	m.pet.run = &petCrossing{}
-	if key := m.roamingFrame(petPosition{}); key.frame != 2 || key.row != 3 {
-		t.Fatal("run pose", key)
-	}
-	m.pet.held = &spot{}
 	if key := m.roamingFrame(petPosition{}); key.frame != 0 || key.row != 5 {
-		t.Fatal("carry pose", key)
+		t.Fatal("crossing to another pane should fly", key)
+	}
+	m.pet.run, m.pet.fall = nil, &petFall{}
+	if key := m.roamingFrame(petPosition{}); key.row != 3 {
+		t.Fatal("fall pose", key)
+	}
+	m.pet.fall, m.pet.held = nil, &spot{}
+	if key := m.roamingFrame(petPosition{}); key.frame != 0 || key.row != 5 {
+		t.Fatal("drag pose should fly", key)
 	}
 	s.row = 1
 	s.key(m, "right")
@@ -216,7 +220,7 @@ func TestPetV2InvalidDeclarations(t *testing.T) {
 		{"walk.png", "", `{"on":"land","play":"missing"}`},
 		{"walk.png", "", `{"on":"roaming","play":"walk","everySeconds":[3,1]}`},
 	} {
-		manifest := fmt.Sprintf(`{"schemaVersion":2,"id":"fox","name":"Fox","animations":{"run":{"file":"walk.png","fps":4},"carry":{"file":"walk.png","fps":4},"land":{"file":"walk.png","fps":4},"a":{"file":"walk.png","fps":4},"b":{"file":"walk.png","fps":4},"c":{"file":"walk.png","fps":4},"walk":{"file":%q,"fps":4%s}},"behaviors":[%s]}`, tc.file, tc.extra, tc.rule)
+		manifest := fmt.Sprintf(`{"schemaVersion":2,"id":"fox","name":"Fox","animations":{"run":{"file":"walk.png","fps":4},"fly":{"file":"walk.png","fps":4},"land":{"file":"walk.png","fps":4},"a":{"file":"walk.png","fps":4},"b":{"file":"walk.png","fps":4},"c":{"file":"walk.png","fps":4},"walk":{"file":%q,"fps":4%s}},"behaviors":[%s]}`, tc.file, tc.extra, tc.rule)
 		writeTestPet(t, dir, manifest)
 		if _, err := readPetManifest(dir, "fox"); err == nil {
 			t.Fatal("accepted", manifest)
@@ -226,7 +230,7 @@ func TestPetV2InvalidDeclarations(t *testing.T) {
 
 // Larger square frames keep detailed artwork sharp; a pack still draws every strip at one size.
 func TestPetPackFrameSizes(t *testing.T) {
-	manifest := `{"schemaVersion":2,"id":"fox","name":"Fox","animations":{"walk":{"file":"walk.png","fps":4},"run":{"file":"walk.png","fps":4},"carry":{"file":"walk.png","fps":4},"land":{"file":"walk.png","fps":4},"a":{"file":"walk.png","fps":4},"b":{"file":"walk.png","fps":4},"c":{"file":"other.png","fps":4}}}`
+	manifest := `{"schemaVersion":2,"id":"fox","name":"Fox","animations":{"walk":{"file":"walk.png","fps":4},"run":{"file":"walk.png","fps":4},"fly":{"file":"walk.png","fps":4},"land":{"file":"walk.png","fps":4},"a":{"file":"walk.png","fps":4},"b":{"file":"walk.png","fps":4},"c":{"file":"other.png","fps":4}}}`
 	for _, tc := range []struct{ walk, other int }{
 		{192, 192}, {384, 384}, {96, 192}, {192, 96}, {144, 144}, {480, 480},
 	} {
@@ -268,7 +272,7 @@ func TestPetPackCustomActionCounts(t *testing.T) {
 			m := fakeWith(fakeData(), 120, 40)
 			m.statePath = filepath.Join(t.TempDir(), "state.json")
 			dir := filepath.Join(petPackDir(m.statePath), "fox")
-			want := []string{"walk", "run", "carry", "land"}
+			want := []string{"walk", "run", "fly", "land"}
 			var animations, behaviors []string
 			for _, id := range want {
 				animations = append(animations, fmt.Sprintf(`%q:{"file":"strip.png","fps":8}`, id))
@@ -321,7 +325,7 @@ func TestMultipartPetActionPlayback(t *testing.T) {
 	m.statePath = filepath.Join(t.TempDir(), "state.json")
 	dir := filepath.Join(petPackDir(m.statePath), "fox")
 	const manifest = `{"schemaVersion":2,"id":"fox","name":"Fox",
-		"animations":{"walk":{"file":"outro.png","fps":12},"run":{"file":"outro.png","fps":12},"carry":{"file":"outro.png","fps":12},"land":{"file":"outro.png","fps":12},"yawn":{"file":"outro.png","fps":12},"zoom":{"file":"outro.png","fps":12},
+		"animations":{"walk":{"file":"outro.png","fps":12},"run":{"file":"outro.png","fps":12},"fly":{"file":"outro.png","fps":12},"land":{"file":"outro.png","fps":12},"yawn":{"file":"outro.png","fps":12},"zoom":{"file":"outro.png","fps":12},
 			"song":{"files":["intro.png","outro.png"],"leftFiles":["left-intro.png","left-outro.png"],"fps":0.5}},
 		"behaviors":[{"on":"land","play":"song","loop":true},{"on":"pane-enter","play":"song"}]}`
 	writeTestPet(t, dir, manifest)

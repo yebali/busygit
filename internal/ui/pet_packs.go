@@ -39,7 +39,7 @@ type petPack struct {
 
 type petCatalog []petPack
 
-var petBaseAnimations = []string{"walk", "run", "carry", "land"}
+var petBaseAnimations = []string{"walk", "run", "fly", "land"}
 
 const minPetCustomActions = 3
 
@@ -179,7 +179,18 @@ func readPetManifest(dir, id string) (petPack, error) {
 		return p, errors.New("invalid display name")
 	}
 	if manifest.SchemaVersion != 2 {
-		return p, errors.New("use schemaVersion 2 with walk, run, carry, land and at least 3 custom animations")
+		return p, errors.New("use schemaVersion 2 with walk, run, fly, land and at least 3 custom animations")
+	}
+	// Packs made before fly was named carry: read their carry strip, and rules that play it, as fly.
+	_, hasFly := manifest.Animations["fly"]
+	if a, ok := manifest.Animations["carry"]; ok && !hasFly {
+		manifest.Animations["fly"] = a
+		delete(manifest.Animations, "carry")
+		for i := range manifest.Behaviors {
+			if manifest.Behaviors[i].Play == "carry" {
+				manifest.Behaviors[i].Play = "fly"
+			}
+		}
 	}
 	var missing []string
 	for _, name := range petBaseAnimations {
