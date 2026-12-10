@@ -160,6 +160,7 @@ func fakeData() *Data {
 // fakeWith is a fake-data Model. Change reading is also faked, so git is not called.
 func fakeWith(d *Data, w, h int) *Model {
 	m := newWith(d, w, h)
+	m.after = func(time.Duration, tea.Msg) tea.Cmd { return nil } // a test that runs a cmd would otherwise wait out real timers
 	fakeChanges(m, false)
 	return m
 }

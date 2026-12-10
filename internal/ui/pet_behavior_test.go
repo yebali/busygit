@@ -40,6 +40,7 @@ func writeSizedPetStrip(t *testing.T, file string, n, x, size int) {
 }
 
 func TestPetV2AnimationTimingAndPreview(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 120, 40)
 	m.statePath = filepath.Join(t.TempDir(), "state.json")
 	dir := filepath.Join(petPackDir(m.statePath), "fox")
@@ -132,6 +133,7 @@ func TestPetV2AnimationTimingAndPreview(t *testing.T) {
 }
 
 func TestPetActionEventsAndInterruption(t *testing.T) {
+	t.Parallel()
 	for _, event := range []string{"roaming", "pane-enter", "land"} {
 		for _, movement := range []string{"stop", "continue"} {
 			t.Run(event+"/"+movement, func(t *testing.T) {
@@ -148,7 +150,6 @@ func TestPetActionEventsAndInterruption(t *testing.T) {
 				p.prefs.Enabled = true
 				now := time.Unix(100, 0)
 				m.now = func() time.Time { return now }
-				m.after = func(time.Duration, tea.Msg) tea.Cmd { return nil }
 				m.syncPet()
 				advance := func(d time.Duration) {
 					for d > 0 {
@@ -207,6 +208,7 @@ func TestPetActionEventsAndInterruption(t *testing.T) {
 }
 
 func TestPetV2InvalidDeclarations(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "fox")
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -230,6 +232,7 @@ func TestPetV2InvalidDeclarations(t *testing.T) {
 
 // Larger square frames keep detailed artwork sharp; a pack still draws every strip at one size.
 func TestPetPackFrameSizes(t *testing.T) {
+	t.Parallel()
 	manifest := `{"schemaVersion":2,"id":"fox","name":"Fox","animations":{"walk":{"file":"walk.png","fps":4},"run":{"file":"walk.png","fps":4},"fly":{"file":"walk.png","fps":4},"land":{"file":"walk.png","fps":4},"a":{"file":"walk.png","fps":4},"b":{"file":"walk.png","fps":4},"c":{"file":"other.png","fps":4}}}`
 	for _, tc := range []struct{ walk, other int }{
 		{192, 192}, {384, 384}, {96, 192}, {192, 96}, {144, 144}, {480, 480},
@@ -267,6 +270,7 @@ func TestPetPackFrameSizes(t *testing.T) {
 }
 
 func TestPetPackCustomActionCounts(t *testing.T) {
+	t.Parallel()
 	for _, count := range []int{0, 1, 2, 3, 4, 12} {
 		t.Run(fmt.Sprintf("%d custom actions", count), func(t *testing.T) {
 			m := fakeWith(fakeData(), 120, 40)
@@ -321,6 +325,7 @@ func TestPetPackCustomActionCounts(t *testing.T) {
 }
 
 func TestMultipartPetActionPlayback(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 120, 40)
 	m.statePath = filepath.Join(t.TempDir(), "state.json")
 	dir := filepath.Join(petPackDir(m.statePath), "fox")
@@ -384,6 +389,7 @@ func TestMultipartPetActionPlayback(t *testing.T) {
 }
 
 func TestPetPlaybackBeyondDurationRange(t *testing.T) {
+	t.Parallel()
 	const century = 100 * 365 * 24 * time.Hour
 	clip := petAnimation{frames: 4, step: century}
 	var clock petPlayback
@@ -399,6 +405,7 @@ func TestPetPlaybackBeyondDurationRange(t *testing.T) {
 
 // Roaming and the end of a flight pick from every animation the pack's behaviors use, not only the rules of that event.
 func TestPetRandomActionsCoverEveryAnimation(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 120, 40)
 	p := &m.pet
 	pack := builtInPets[0]

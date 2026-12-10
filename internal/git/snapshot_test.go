@@ -28,6 +28,7 @@ func mustLoad(t *testing.T, dir string) *Snapshot {
 }
 
 func TestLoadReadsBranchesWorktreesRecords(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	wt := filepath.Join(r.Root, "work-a")
 	r.Git("worktree", "add", "-q", "-b", "feature/a", wt, "develop")
@@ -56,6 +57,7 @@ func TestLoadReadsBranchesWorktreesRecords(t *testing.T) {
 }
 
 func TestLoadGoneUpstream(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "-c", "feature/b")
 	r.Commit("b1")
@@ -69,6 +71,7 @@ func TestLoadGoneUpstream(t *testing.T) {
 }
 
 func TestLoadDetachedHead(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "--detach")
 	s := mustLoad(t, r.Dir)
@@ -78,6 +81,7 @@ func TestLoadDetachedHead(t *testing.T) {
 }
 
 func TestLoadNotRepo(t *testing.T) {
+	t.Parallel()
 	gittest.New(t) // only pin the environment
 	if _, err := Load(ctx, t.TempDir()); !errors.Is(err, ErrNotRepo) {
 		t.Fatalf("err=%v", err)
@@ -85,6 +89,7 @@ func TestLoadNotRepo(t *testing.T) {
 }
 
 func TestLoadBusyWorktree(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.CommitFile("a.txt", "1\n", "a1")
 	r.Git("switch", "-q", "-c", "x")
@@ -100,6 +105,7 @@ func TestLoadBusyWorktree(t *testing.T) {
 }
 
 func TestLoadSkipsPrunableWorktree(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	wt := filepath.Join(r.Root, "work-gone")
 	r.Git("worktree", "add", "-q", "-b", "feature/gone", wt)
@@ -116,6 +122,7 @@ func TestLoadSkipsPrunableWorktree(t *testing.T) {
 }
 
 func TestLoadNoOriginOneRoot(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	r.Git("remote", "remove", "origin")
 	r.Commit("c1")
@@ -126,6 +133,7 @@ func TestLoadNoOriginOneRoot(t *testing.T) {
 }
 
 func TestLoadEmptyRepo(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	s := mustLoad(t, r.Dir)
 	if len(s.Branches) != 0 || s.HereBranch() != nil {

@@ -9,6 +9,7 @@ import (
 )
 
 func TestDiscard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := mainDevelop(t)
 	r.CommitFile("keep.txt", "keep\n", "keep")
@@ -64,6 +65,7 @@ func TestDiscard(t *testing.T) {
 }
 
 func TestStageUnstage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := mainDevelop(t)
 	r.CommitFile("gone.txt", "gone\n", "gone")
@@ -99,6 +101,7 @@ func TestStageUnstage(t *testing.T) {
 
 // A rename unstaged a moment ago still shows as one row until the reread; staging that row brings the rename back whole.
 func TestStageUnstagedRenameRow(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := mainDevelop(t)
 	r.CommitFile("old.txt", "old\n", "old")

@@ -8,6 +8,7 @@ import (
 )
 
 func TestWindowsPickerAndRestoredPath(t *testing.T) {
+	t.Parallel()
 	r, _, m := twoRepos(t)
 	other := filepath.Join(r.Root, "기능 [work tree]")
 	r.Git("worktree", "add", "-q", "-b", "feature/example", other)

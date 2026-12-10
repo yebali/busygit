@@ -31,6 +31,7 @@ func nestedFiles(m *Model) {
 
 // ↑↓ stop on folder rows too; enter there folds or opens the folder, → only opens it, and a folded folder counts the files it hides.
 func TestFilesFoldFolder(t *testing.T) {
+	t.Parallel()
 	m := hereModel(t)
 	nestedFiles(m)
 	out := drive(t, m, key("enter"), key("up"))
@@ -59,6 +60,7 @@ func TestFilesFoldFolder(t *testing.T) {
 
 // In the Diff pane's tree, folds stay from one commit's files to the next; a cursor that would land in a folded folder lands on its row instead, and a folder row has no diff.
 func TestDiffTreeFoldsStayAcrossCommits(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	nestedFiles(m)
 	m.focus = FocusGraph
@@ -79,6 +81,7 @@ func TestDiffTreeFoldsStayAcrossCommits(t *testing.T) {
 
 // A click on a folder row folds it, and a second click opens it.
 func TestClickFoldsFolder(t *testing.T) {
+	t.Parallel()
 	m := hereModel(t)
 	nestedFiles(m)
 	out := drive(t, m, key("enter"))
@@ -97,6 +100,7 @@ func TestClickFoldsFolder(t *testing.T) {
 
 // On a folder row, space marks its files and s stages them all.
 func TestStageFolder(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	r.Write(r.Dir, "f1.txt", "changed\n")
 	r.Write(r.Dir, "pkg/a.txt", "new\n")

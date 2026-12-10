@@ -31,6 +31,7 @@ func hashes(cs []Commit) []string {
 }
 
 func TestReadLogDateOrder(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	c1 := r.Commit("c1")
 	r.Git("switch", "-q", "-c", "x")
@@ -54,6 +55,7 @@ func TestReadLogDateOrder(t *testing.T) {
 }
 
 func TestReadLogBatches(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	for _, m := range []string{"a", "b", "c", "d", "e"} {
 		r.Commit(m)
@@ -74,6 +76,7 @@ func TestReadLogBatches(t *testing.T) {
 }
 
 func TestReadLogIncludesOriginOnly(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	c := r.Clone()
 	r.GitIn(c, "switch", "-q", "-c", "feature/remote")
@@ -86,6 +89,7 @@ func TestReadLogIncludesOriginOnly(t *testing.T) {
 }
 
 func TestReadLogEmptyRepo(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	if cs := readAll(t, r.Dir); len(cs) != 0 {
 		t.Fatalf("cs=%v", cs)
@@ -93,6 +97,7 @@ func TestReadLogEmptyRepo(t *testing.T) {
 }
 
 func TestWithWIP(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	wt := filepath.Join(r.Root, "work-a")
 	r.Git("worktree", "add", "-q", "-b", "feature/a", wt, "develop")

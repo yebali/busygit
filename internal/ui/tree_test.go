@@ -22,6 +22,7 @@ func treeNames(m *Model) []string {
 }
 
 func TestTreeRowTags(t *testing.T) {
+	t.Parallel()
 	out := drive(t, fakeWith(fakeData(), 160, 50))
 	if strings.Contains(out, "● feature/cart") {
 		t.Error("a branch in another worktree is marked by [W] only, not also by a dot")
@@ -40,6 +41,7 @@ func TestTreeRowTags(t *testing.T) {
 
 // When narrow, the origin marker shrinks to its short form (∅ ✗) but is still kept.
 func TestTreeOriginShortForms(t *testing.T) {
+	t.Parallel()
 	d := fakeData()
 	d.Snap.Get("feature/old-report").Origin = ""
 	d.Ori["feature/old-report"] = git.OriRel{Kind: git.OriNone}
@@ -59,6 +61,7 @@ func TestTreeOriginShortForms(t *testing.T) {
 
 // The changed-file count sits in the right column (±3), not after the name, so it doesn't eat the name; the long origin form is used only when the whole name fits.
 func TestTreeDirtyColumnKeepsName(t *testing.T) {
+	t.Parallel()
 	d := fakeData()
 	d.Snap.Get("feature/cart").Origin = ""
 	d.Ori["feature/cart"] = git.OriRel{Kind: git.OriNone}
@@ -75,6 +78,7 @@ func TestTreeDirtyColumnKeepsName(t *testing.T) {
 
 // Root branches (main, develop, release) line up by the same rules as other branches: in progress → merged, most recent commit first.
 func TestTreeFlatOrder(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	n := treeNames(m)
 	if want := []string{"bugfix/stock-count", "feature/cart", "feature/old-report", "develop", "main", "release", "feature/signup"}; !slices.Equal(n, want) {
@@ -88,6 +92,7 @@ func TestTreeFlatOrder(t *testing.T) {
 
 // enter on a branch with uncommitted changes opens them: the Files pane for the ✓ branch, the Diff pane's tree for another worktree's. Without any, it goes to the graph.
 func TestTreeEnterOpensFilesOrGraph(t *testing.T) {
+	t.Parallel()
 	m := cartModel(t, false)
 	drive(t, m, key("enter"))
 	if m.focus != FocusDTree || !m.srcBranch {
@@ -111,6 +116,7 @@ func TestTreeEnterOpensFilesOrGraph(t *testing.T) {
 }
 
 func TestTreeLongKoreanNameFits(t *testing.T) {
+	t.Parallel()
 	d := fakeData()
 	d.Snap.Get("feature/old-report").Name = "feature/아주-긴-한글-브랜치-이름-테스트"
 	d.Rels["feature/아주-긴-한글-브랜치-이름-테스트"] = d.Rels["feature/old-report"]
@@ -130,6 +136,7 @@ func TestTreeLongKoreanNameFits(t *testing.T) {
 }
 
 func TestTreeHasNoSelectedBranchBand(t *testing.T) {
+	t.Parallel()
 	out := drive(t, fakeWith(fakeData(), 160, 50))
 	if strings.Contains(out, "selected branch") || strings.Contains(out, "[space]") {
 		t.Fatalf("band still drawn:\n%s", out)
@@ -137,6 +144,7 @@ func TestTreeHasNoSelectedBranchBand(t *testing.T) {
 }
 
 func TestRebaseBlockedOnRootToast(t *testing.T) {
+	t.Parallel()
 	out := drive(t, fakeWith(fakeData(), 160, 50), key("r"))
 	if !strings.Contains(out, "✓ is a root branch · press space first") {
 		t.Fatalf("no why toast:\n%s", out)
@@ -144,6 +152,7 @@ func TestRebaseBlockedOnRootToast(t *testing.T) {
 }
 
 func TestWhyDetachedHead(t *testing.T) {
+	t.Parallel()
 	d := fakeData()
 	d.Snap.Here = ""
 	m := fakeWith(d, 160, 50)
@@ -159,6 +168,7 @@ func TestWhyDetachedHead(t *testing.T) {
 }
 
 func TestWhyBusyWorktree(t *testing.T) {
+	t.Parallel()
 	d := fakeData()
 	b := d.Snap.Get("feature/cart")
 	b.WT.Busy = true
@@ -172,6 +182,7 @@ func TestWhyBusyWorktree(t *testing.T) {
 }
 
 func TestTreeArrowsMoveSelection(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	drive(t, m, key("down"))
 	if m.sel != "main" {

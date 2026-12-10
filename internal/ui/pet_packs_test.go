@@ -16,6 +16,7 @@ import (
 )
 
 func TestPetBuiltIns(t *testing.T) {
+	t.Parallel()
 	packs, issues := discoverPets(filepath.Join(t.TempDir(), "pets"))
 	if len(issues) != 0 || len(packs) != 1 || packs[0].id != "cat" {
 		t.Fatalf("clean install: %+v, %v", packs, issues)
@@ -80,6 +81,7 @@ func writeTestPet(t *testing.T, dir, manifest string) {
 }
 
 func TestPetPackRestoresAcrossRemovalAndReinstall(t *testing.T) {
+	t.Parallel()
 	statePath := filepath.Join(t.TempDir(), "state.json")
 	dir := filepath.Join(petPackDir(statePath), "cloud-cat")
 	installTestPack(t, dir, "Cloud Cat")
@@ -132,6 +134,7 @@ func TestPetPackRestoresAcrossRemovalAndReinstall(t *testing.T) {
 }
 
 func TestPetPackRequiresEachBaseAnimation(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "test-pet")
 	installTestPack(t, dir, "Test Pet")
 	file, err := os.ReadFile(filepath.Join(dir, "pet.json"))
@@ -159,6 +162,7 @@ func TestPetPackRequiresEachBaseAnimation(t *testing.T) {
 }
 
 func TestInvalidPetPackCannotReplaceBuiltIns(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeTestPet(t, filepath.Join(dir, "cat"), `{"schemaVersion":1,"id":"cat","name":"Test"}`)
 	writeTestPet(t, filepath.Join(dir, "box"), `{"schemaVersion":2,"id":"box","name":"Test"}`)
@@ -171,6 +175,7 @@ func TestInvalidPetPackCannotReplaceBuiltIns(t *testing.T) {
 }
 
 func TestPetPackSheetFailureAndRecovery(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 100, 30)
 	m.statePath = filepath.Join(t.TempDir(), "state.json")
 	dir := filepath.Join(petPackDir(m.statePath), "new-pet")
@@ -205,6 +210,7 @@ func TestPetPackSheetFailureAndRecovery(t *testing.T) {
 }
 
 func TestPetPackReadsCarryAsFly(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "test-pet")
 	installTestPack(t, dir, "Test Pet")
 	file, err := os.ReadFile(filepath.Join(dir, "pet.json"))

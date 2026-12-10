@@ -32,6 +32,7 @@ func clean(t *testing.T, r *gittest.Repo) {
 }
 
 func TestRebaseConflictRollsBack(t *testing.T) {
+	t.Parallel()
 	r := conflictRepo(t)
 	before := r.Git("rev-parse", "HEAD")
 	err := Rebase(ctx, r.Dir, &Branch{Name: "feature/a"}, "develop", "", false, "release")
@@ -39,8 +40,8 @@ func TestRebaseConflictRollsBack(t *testing.T) {
 	if !errors.As(err, &c) {
 		t.Fatalf("want *Conflict, got %v", err)
 	}
-	if !slices.Equal(c.Files, []string{"a.txt"}) || !strings.HasSuffix(c.Stop, " a1") {
-		t.Fatalf("conflict %+v", c)
+	if !slices.Equal(c.Files, []string{"a.txt"}) || !strings.HasSuffix(c.Stop, " a1") || c.Error() != "conflict: a.txt" {
+		t.Fatalf("conflict %+v %q", c, c.Error())
 	}
 	if got := r.Git("rev-parse", "HEAD"); got != before {
 		t.Fatalf("HEAD moved %s", got)
@@ -55,6 +56,7 @@ func TestRebaseConflictRollsBack(t *testing.T) {
 }
 
 func TestRebaseOntoOtherRecords(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("branch", "release")
 	r.Git("switch", "-q", "develop")
@@ -74,6 +76,7 @@ func TestRebaseOntoOtherRecords(t *testing.T) {
 }
 
 func TestRebaseFastForwardWhenBehind(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("branch", "feature/f", "develop")
 	r.Git("switch", "-q", "develop")
@@ -101,6 +104,7 @@ func mergeRepo(t *testing.T, diverge bool) *gittest.Repo {
 }
 
 func TestMergeHows(t *testing.T) {
+	t.Parallel()
 	t.Run("commit", func(t *testing.T) {
 		r := mergeRepo(t, true)
 		if err := Merge(ctx, r.Dir, "develop", "feature/s", MergeCommit); err != nil {
@@ -148,6 +152,7 @@ func TestMergeHows(t *testing.T) {
 }
 
 func TestMergeConflictRollsBack(t *testing.T) {
+	t.Parallel()
 	for _, how := range []MergeHow{MergeCommit, MergeSquash, MergePick} {
 		r := conflictRepo(t)
 		r.Git("switch", "-q", "develop")
@@ -171,6 +176,7 @@ func TestMergeConflictRollsBack(t *testing.T) {
 
 // Even if restacking stops at an empty commit (no conflict files), no intermediate state is left behind.
 func TestMergePickEmptyRollsBack(t *testing.T) {
+	t.Parallel()
 	r := mergeRepo(t, false)
 	r.CommitFile("s1.txt", "1\n", "same change on develop")
 	before := r.Git("rev-parse", "HEAD")

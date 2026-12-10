@@ -3,6 +3,7 @@ package git
 import "testing"
 
 func TestLoadTags(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	old := r.Git("rev-parse", "main")
 	r.Git("tag", "v1.0", "main") // lightweight: dated by its commit

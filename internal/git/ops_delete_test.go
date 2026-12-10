@@ -17,6 +17,7 @@ func planFor(t *testing.T, dir, name string, sc Scope) (*Snapshot, DeletePlan) {
 }
 
 func TestDeleteRewritesChildren(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "-c", "feature/p", "develop")
 	r.CommitFile("p.txt", "p\n", "p1")
@@ -42,6 +43,7 @@ func TestDeleteRewritesChildren(t *testing.T) {
 }
 
 func TestDeleteWorktreeOnly(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	wt := filepath.Join(r.Root, "work-w")
 	r.Git("worktree", "add", "-q", "-b", "feature/w", wt, "develop")
@@ -61,6 +63,7 @@ func TestDeleteWorktreeOnly(t *testing.T) {
 }
 
 func TestDeleteRemote(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("branch", "feature/r", "develop")
 	r.Git("push", "-q", "origin", "feature/r")
@@ -77,6 +80,7 @@ func TestDeleteRemote(t *testing.T) {
 }
 
 func TestDeleteUnmergedForces(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "-c", "feature/u", "develop")
 	r.CommitFile("u.txt", "u\n", "u1")
@@ -95,6 +99,7 @@ func TestDeleteUnmergedForces(t *testing.T) {
 
 // A merged branch is deleted even if it is not in HEAD (main here), as long as it is contained in base.
 func TestDeleteMergedIntoBaseNotHead(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "-c", "feature/m", "develop")
 	r.CommitFile("m.txt", "m\n", "m1")

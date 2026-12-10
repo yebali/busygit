@@ -14,6 +14,7 @@ func actionKeys(as []Action) []string {
 }
 
 func TestActionsOrder(t *testing.T) {
+	t.Parallel()
 	d := fakeData()
 	m := fakeWith(d, 160, 50)
 	got := actionKeys(m.Actions(d.Snap.Get("feature/cart")))
@@ -27,6 +28,7 @@ func TestActionsOrder(t *testing.T) {
 }
 
 func TestWhyRebaseAndDelete(t *testing.T) {
+	t.Parallel()
 	d := fakeData()
 	d.Snap.Here = "feature/cart"
 	m := fakeWith(d, 160, 50)

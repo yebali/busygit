@@ -104,3 +104,17 @@ func TestReplacingStateAndFailedRename(t *testing.T) {
 		t.Fatalf("failed save left unexpected state: %v, %v", files, err)
 	}
 }
+
+func TestPetRoundTrip(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a", "state.json")
+	if got := LoadPet(p); got != (Pet{}) {
+		t.Fatalf("missing → %+v", got)
+	}
+	want := Pet{Enabled: true, Kind: "fox", Name: "Bo", Paused: true}
+	if err := SavePet(p, want); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadPet(p); got != want {
+		t.Fatalf("got %+v", got)
+	}
+}

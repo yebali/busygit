@@ -13,6 +13,7 @@ import (
 var ctx = context.Background()
 
 func TestOutReturnsStdout(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	out, err := Runner{Dir: r.Dir}.Out(ctx, "rev-parse", "--is-inside-work-tree")
 	if err != nil || out != "true" {
@@ -21,6 +22,7 @@ func TestOutReturnsStdout(t *testing.T) {
 }
 
 func TestOutErrorCarriesStderr(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	_, err := Runner{Dir: r.Dir}.Out(ctx, "switch", "nope")
 	var ge *Error
@@ -33,6 +35,7 @@ func TestOutErrorCarriesStderr(t *testing.T) {
 }
 
 func TestEachStopsAtFirstError(t *testing.T) {
+	t.Parallel()
 	items := make([]int, 20)
 	for i := range items {
 		items[i] = i

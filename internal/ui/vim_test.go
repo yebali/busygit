@@ -27,6 +27,7 @@ func paletteRun(t *testing.T, m *Model, q string) {
 }
 
 func TestToggleVimFromPalette(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, false)
 	paletteRun(t, m, "vim")
 	if !m.vimOn() || !state.Load(m.statePath).Vim {
@@ -39,6 +40,7 @@ func TestToggleVimFromPalette(t *testing.T) {
 }
 
 func TestResetSizesKeepsVim(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	m.sizes.Left = 0.3
 	drive(t, m, key("="))
@@ -48,6 +50,7 @@ func TestResetSizesKeepsVim(t *testing.T) {
 }
 
 func TestPaletteVimAliases(t *testing.T) {
+	t.Parallel()
 	for q, want := range map[string]string{"quit": "q", "tabnew": "t", "tabclose": "x"} {
 		m := vimModel(t, true)
 		drive(t, m, append([]tea.Msg{key("ctrl+p")}, keys(q)...)...)
@@ -82,6 +85,7 @@ func deletable(t *testing.T, m *Model) string {
 }
 
 func TestVimOffUnchanged(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, false)
 	onRow(m, 1)
 	sel := m.sel
@@ -97,6 +101,7 @@ func TestVimOffUnchanged(t *testing.T) {
 }
 
 func TestVimHJKL(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	onRow(m, 1)
 	ids := pickIDs(m)
@@ -119,6 +124,7 @@ func TestVimHJKL(t *testing.T) {
 }
 
 func TestVimTextFieldsType(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	drive(t, m, append([]tea.Msg{key("ctrl+p")}, keys("jkdg")...)...)
 	if p := m.mod.(*palette); p.q != "jkdg" {
@@ -148,6 +154,7 @@ func TestVimTextFieldsType(t *testing.T) {
 }
 
 func TestVimCtrlNP(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	drive(t, m, key("ctrl+p"), key("ctrl+n"))
 	if p := m.mod.(*palette); p.i != 1 {
@@ -160,6 +167,7 @@ func TestVimCtrlNP(t *testing.T) {
 }
 
 func TestVimDialogHJKL(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	m.confirm("Sure?", nil, "Yes", nil)
 	c := m.mod.(*confirmBox)
@@ -185,6 +193,7 @@ func TestVimDialogHJKL(t *testing.T) {
 }
 
 func TestVimKoreanInput(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	onRow(m, 1)
 	ids := pickIDs(m)
@@ -211,6 +220,7 @@ func vimCart(t *testing.T, cut bool) *Model {
 }
 
 func TestVimCountMovesOnce(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	onRow(m, 0)
 	ids := pickIDs(m)
@@ -229,6 +239,7 @@ func TestVimCountMovesOnce(t *testing.T) {
 }
 
 func TestVimTopBottom(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	onRow(m, 1)
 	ids := pickIDs(m)
@@ -293,6 +304,7 @@ func TestVimHalfPage(t *testing.T) { pageMoves(t, (*Model).halfPage, "ctrl+d", "
 func TestVimFullPage(t *testing.T) { pageMoves(t, (*Model).page, "ctrl+f", "ctrl+b") }
 
 func TestVimDigitsNotPanes(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	onRow(m, 0)
 	ids := pickIDs(m)
@@ -307,6 +319,7 @@ func TestVimDigitsNotPanes(t *testing.T) {
 }
 
 func TestVimSingleKStillLeavesToFolder(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	onRow(m, 0)
 	drive(t, m, key("k"))
@@ -316,6 +329,7 @@ func TestVimSingleKStillLeavesToFolder(t *testing.T) {
 }
 
 func TestVimDD(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	name := deletable(t, m)
 	drive(t, m, key("d"))
@@ -338,6 +352,7 @@ func TestVimDD(t *testing.T) {
 }
 
 func TestVimDDInFiles(t *testing.T) {
+	t.Parallel()
 	m := vimCart(t, false)
 	drive(t, m, keys("dd")...)
 	c, ok := m.mod.(*confirmBox)
@@ -347,6 +362,7 @@ func TestVimDDInFiles(t *testing.T) {
 }
 
 func TestVimYY(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	m.focus = FocusTree
 	for _, r := range m.treeRows() {
@@ -367,6 +383,7 @@ func TestVimYY(t *testing.T) {
 }
 
 func TestVimZA(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(withOriginOnly(fakeData()), 160, 50)
 	m.statePath = filepath.Join(t.TempDir(), "state.json")
 	m.sizes.Vim = true
@@ -387,6 +404,7 @@ func TestVimZA(t *testing.T) {
 }
 
 func TestVimCtrlW(t *testing.T) {
+	t.Parallel()
 	m := vimCart(t, false)                     // develop's 3 files are in Files, so the Diff pane shows only the diff and Files stands in for its tree
 	diffPane := []Focus{FocusFiles, FocusDiff} // 5 lands on the diff when the cursor is on a file, else on Files
 	for _, c := range []struct {
@@ -410,6 +428,7 @@ func TestVimCtrlW(t *testing.T) {
 }
 
 func TestVimSearchNN(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	onRow(m, 0)
 	sel := m.sel
@@ -442,6 +461,7 @@ func marksOf(m *Model) []string {
 }
 
 func TestVimRangeAddsToMarks(t *testing.T) {
+	t.Parallel()
 	m := vimCart(t, false)
 	fs := m.wt.files
 	drive(t, m, key("space"), key("j"), key("V"), key("j"))
@@ -460,6 +480,7 @@ func TestVimRangeAddsToMarks(t *testing.T) {
 }
 
 func TestVimRangeEndKeepsMarks(t *testing.T) {
+	t.Parallel()
 	for _, end := range []string{"esc", "V"} {
 		m := vimCart(t, false)
 		drive(t, m, key("V"), key("j"), key(end))
@@ -474,6 +495,7 @@ func TestVimRangeEndKeepsMarks(t *testing.T) {
 }
 
 func TestVimRangeOnlyUncommitted(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	fakeChanges(m, false)
 	m.choose("feature/old-report") // no worktree: → → lands in the Diff pane's tree on its tip commit's files
@@ -488,6 +510,7 @@ func TestVimRangeOnlyUncommitted(t *testing.T) {
 }
 
 func TestVimRangeEndsOnLeave(t *testing.T) {
+	t.Parallel()
 	m := vimCart(t, false)
 	drive(t, m, key("V"), key("h"))
 	if m.vim.list != nil {
@@ -496,6 +519,7 @@ func TestVimRangeEndsOnLeave(t *testing.T) {
 }
 
 func TestVimRangeEndsOnTabSwitch(t *testing.T) {
+	t.Parallel()
 	m := vimCart(t, false)
 	drive(t, m, key("V"))
 	other := *m.tabState // another tab, also on Files, cursor on the last file, nothing marked
@@ -508,6 +532,7 @@ func TestVimRangeEndsOnTabSwitch(t *testing.T) {
 }
 
 func TestVimRangeEndsAfterHintStage(t *testing.T) {
+	t.Parallel()
 	m := vimCart(t, false)
 	drive(t, m, key("V"), key("j"))
 	m.press("s") // as the hint line and palette do
@@ -521,6 +546,7 @@ func TestVimRangeEndsAfterHintStage(t *testing.T) {
 }
 
 func TestVimRangeSpaceUnmarks(t *testing.T) {
+	t.Parallel()
 	m := vimCart(t, false)
 	drive(t, m, key("V"), key("j"), key("space"))
 	if got := len(marksOf(m)); got != 1 {
@@ -533,6 +559,7 @@ func TestVimRangeSpaceUnmarks(t *testing.T) {
 }
 
 func TestVimPendingClearedByDialog(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	deletable(t, m)
 	drive(t, m, key("5"), key("d"))
@@ -547,6 +574,7 @@ func TestVimPendingClearedByDialog(t *testing.T) {
 }
 
 func TestVimKoreanDD(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	deletable(t, m)
 	o := tea.KeyPressMsg{Code: 'ㅇ', Text: "ㅇ"}

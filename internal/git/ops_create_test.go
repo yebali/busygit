@@ -6,6 +6,7 @@ import (
 )
 
 func TestWorktreePath(t *testing.T) {
+	t.Parallel()
 	if got := WorktreePath("/s/shop-backend", "feature/order-history"); got != filepath.FromSlash("/s/shop-backend-order-history") {
 		t.Fatalf("got %s", got)
 	}
@@ -22,6 +23,7 @@ func cfg(r interface{ Git(...string) string }, key string) string {
 }
 
 func TestCreateBranchRecords(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	if err := CreateBranch(ctx, Runner{Dir: r.Dir}, "feature/x", "develop"); err != nil {
 		t.Fatal(err)
@@ -35,6 +37,7 @@ func TestCreateBranchRecords(t *testing.T) {
 }
 
 func TestAddWorktreeNewBranch(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	p := filepath.Join(r.Root, "work-y")
 	if err := AddWorktree(ctx, Runner{Dir: r.Dir}, p, "feature/y", "develop"); err != nil {
@@ -49,6 +52,7 @@ func TestAddWorktreeNewBranch(t *testing.T) {
 }
 
 func TestAddWorktreeExistingBranch(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("branch", "feature/z", "develop")
 	r.Git("config", "branch.feature/z.gh-merge-base", "main")
@@ -65,6 +69,7 @@ func TestAddWorktreeExistingBranch(t *testing.T) {
 }
 
 func TestSetBaseKeepsAfterMerge(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("branch", "release")
 	r.Git("branch", "feature/s", "develop")
@@ -86,6 +91,7 @@ func TestSetBaseKeepsAfterMerge(t *testing.T) {
 }
 
 func TestCheckName(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	s := mustLoad(t, r.Dir)
 	run := Runner{Dir: r.Dir}

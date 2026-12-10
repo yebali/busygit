@@ -19,6 +19,7 @@ func newBoxOf(t *testing.T, m *Model) *newBox {
 }
 
 func TestNewWorktreeDialogDefaults(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.choose("develop")
 	drive(t, m, key("w"))
@@ -46,6 +47,7 @@ func TestNewWorktreeDialogDefaults(t *testing.T) {
 }
 
 func TestNewBranchGhostRow(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.choose("develop")
 	out := drive(t, m, key("b"))
@@ -64,6 +66,7 @@ func TestNewBranchGhostRow(t *testing.T) {
 }
 
 func TestCreateBranchFromDialog(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	m := repoModel(t, r, r.Dir)
 	m.choose("develop")
@@ -92,6 +95,7 @@ func TestCreateBranchFromDialog(t *testing.T) {
 }
 
 func TestCreateWorktreeKeepBranch(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	r.Git("branch", "feature/k", "develop")
 	m := repoModel(t, r, r.Dir)
@@ -107,6 +111,7 @@ func TestCreateWorktreeKeepBranch(t *testing.T) {
 }
 
 func TestNewWorktreeBlocksExistingFolder(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	if err := os.MkdirAll(filepath.Join(r.Root, "work-taken"), 0o755); err != nil {
 		t.Fatal(err)
@@ -125,6 +130,7 @@ func TestNewWorktreeBlocksExistingFolder(t *testing.T) {
 }
 
 func TestSetBaseDialog(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	r.Git("branch", "release")
 	r.Git("branch", "feature/s", "develop")
@@ -170,6 +176,7 @@ func TestCopyPath(t *testing.T) {
 }
 
 func TestNewBranchDialogLeavesGhostVisible(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 120, 34)
 	m.choose("develop")
 	out := drive(t, m, key("b"))
@@ -183,6 +190,7 @@ func TestNewBranchDialogLeavesGhostVisible(t *testing.T) {
 
 // Doc 4.4: keys that aren't bound do nothing. Inside a dialog, tab doesn't move between panes.
 func TestUnassignedKeysDoNothing(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.choose("feature/old-report")
 	before := drive(t, m)
@@ -203,6 +211,7 @@ func TestUnassignedKeysDoNothing(t *testing.T) {
 
 // The slot of a new worktree says [W], like the branches already in other worktrees.
 func TestNewWorktreeSlotSaysW(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 120, 34)
 	m.choose("develop")
 	if !strings.Contains(drive(t, m, key("w")), "new-branch [W] will go here") {

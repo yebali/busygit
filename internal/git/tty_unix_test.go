@@ -13,6 +13,7 @@ import (
 
 // git (and what it starts, like ssh) runs without busygit's terminal, so nothing it runs can prompt on it.
 func TestGitRunsWithoutTerminal(t *testing.T) {
+	t.Parallel()
 	ttyOf := func(pid string) string {
 		out, _ := exec.Command("ps", "-o", "tty=", "-p", pid).Output()
 		return strings.TrimSpace(string(out))

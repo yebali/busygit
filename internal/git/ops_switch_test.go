@@ -3,6 +3,7 @@ package git
 import "testing"
 
 func TestSwitchChangesHead(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	if err := Switch(ctx, r.Dir, "develop"); err != nil {
 		t.Fatal(err)

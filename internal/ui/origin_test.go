@@ -30,6 +30,7 @@ func rowIDs(m *Model) []string {
 }
 
 func TestOriginOnlyGroupUnderLocal(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(withOriginOnly(fakeData()), 160, 50)
 	out := drive(t, m)
 	ids := rowIDs(m)
@@ -48,6 +49,7 @@ func TestOriginOnlyGroupUnderLocal(t *testing.T) {
 }
 
 func TestOriginOnlyFoldAndSearch(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(withOriginOnly(fakeData()), 160, 50)
 	drive(t, m)
 	m.choose("feature/refund")
@@ -66,6 +68,7 @@ func TestOriginOnlyFoldAndSearch(t *testing.T) {
 }
 
 func TestSpaceOnOriginOnlyAsksWhere(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(withOriginOnly(fakeData()), 160, 50)
 	drive(t, m)
 	m.choose("feature/refund")
@@ -82,6 +85,7 @@ func TestSpaceOnOriginOnlyAsksWhere(t *testing.T) {
 }
 
 func TestDeleteOriginOnlyBranch(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	const name = "feature/refund"
 	r.Git("push", "-q", "origin", "HEAD:refs/heads/"+name)

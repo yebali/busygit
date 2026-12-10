@@ -21,6 +21,7 @@ func run(cmd tea.Cmd) tea.Msg {
 
 // C1: during an operation that changes the repository, q and ctrl+c do not kill git and quit after it finishes. Pressing ctrl+c once more quits immediately.
 func TestQuitWaitsForRunningOp(t *testing.T) {
+	t.Parallel()
 	for _, k := range []string{"q", "ctrl+c"} {
 		m := fakeWith(fakeData(), 160, 50)
 		m.busyOp = "Rebasing"
@@ -48,6 +49,7 @@ func TestQuitWaitsForRunningOp(t *testing.T) {
 
 // I-2: on the current branch, m compares against the latest origin/<root> (it is not blocked even if local develop is stale).
 func TestMergeHereUsesOriginBase(t *testing.T) {
+	t.Parallel()
 	r := featureRepo(t)
 	r.Git("push", "-q", "origin", "develop")
 	other := r.Clone()
@@ -63,6 +65,7 @@ func TestMergeHereUsesOriginBase(t *testing.T) {
 
 // I-3: rebasing onto a different root moves onto the latest origin/<root>.
 func TestRebaseOntoRootUsesOrigin(t *testing.T) {
+	t.Parallel()
 	r := featureRepo(t)
 	other := r.Clone()
 	r.GitIn(other, "switch", "-q", "release")
@@ -79,6 +82,7 @@ func TestRebaseOntoRootUsesOrigin(t *testing.T) {
 
 // I-7: with no base candidates, the dialog is not opened and the reason is shown (no crash on enter in an empty list).
 func TestSetBaseNoCandidates(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	r.Git("switch", "-q", "-c", "solo")
 	r.Git("branch", "-D", "main", "develop")
@@ -93,6 +97,7 @@ func TestSetBaseNoCandidates(t *testing.T) {
 
 // I-8: the mouse wheel scrolls the file list and the diff by 3 lines too.
 func TestWheelScrollsFilesAndDiff(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	fakeChanges(m, true)
 	m.readFiles = func(context.Context, chgSource) ([]git.FileChange, error) {
@@ -125,6 +130,7 @@ func TestWheelScrollsFilesAndDiff(t *testing.T) {
 
 // I-10: space can return to a branch even from a detached HEAD.
 func TestCheckoutFromDetachedHead(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	r.Git("switch", "-q", "--detach", "main")
 	m := repoModel(t, r, r.Dir)
@@ -144,6 +150,7 @@ func TestCheckoutFromDetachedHead(t *testing.T) {
 
 // I-11: a stale read that arrives late does not overwrite a newer read (its then follow-up still runs).
 func TestStaleReloadDropped(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	m := repoModel(t, r, r.Dir)
 	older := m.reload()
@@ -164,6 +171,7 @@ func TestStaleReloadDropped(t *testing.T) {
 
 // M5: a root without origin shows 'no remote', not '= origin'.
 func TestRootWithoutOriginShowsNoRemote(t *testing.T) {
+	t.Parallel()
 	d := fakeData()
 	d.Snap.Get("main").Origin = ""
 	d.Ori["main"] = git.OriRel{Kind: git.OriNone}
@@ -183,6 +191,7 @@ func TestRootWithoutOriginShowsNoRemote(t *testing.T) {
 // An error is a dialog: until enter, esc or its button closes it, other keys and clicks reach nothing behind it (a space does
 // not check out). Over an open dialog, it gives that dialog back when closed.
 func TestErrorDialogBlocksKeys(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.choose("feature/old-report")
 	isErr := func() bool { _, ok := m.mod.(*errBox); return ok }

@@ -12,6 +12,7 @@ func branchPane(m *Model) string {
 }
 
 func TestCheckoutProgressFollowsTargetThroughRefresh(t *testing.T) {
+	t.Parallel()
 	m, _ := realModel(t)
 	m.choose("develop")
 	work := m.press("space")
@@ -28,6 +29,7 @@ func TestCheckoutProgressFollowsTargetThroughRefresh(t *testing.T) {
 }
 
 func TestFinishedActionLeavesNoMarkOnTheRow(t *testing.T) {
+	t.Parallel()
 	m, _ := realModel(t)
 	m.choose("develop")
 	pump(m, m.press("space")())
@@ -41,7 +43,9 @@ func TestFinishedActionLeavesNoMarkOnTheRow(t *testing.T) {
 }
 
 func TestFetchProgressAndFailureInBranchPane(t *testing.T) {
+	t.Parallel()
 	m, r := realModel(t)
+	sel, names := m.sel, strings.Join(treeNames(m), ",")
 	r.Git("remote", "set-url", "origin", r.Root+"/missing.git")
 	work := m.press("f")
 	if line := ansi.Strip(m.groupLine(50)); !strings.Contains(line, m.spinner()) || !strings.Contains(branchPane(m), "Fetching origin") {
@@ -51,9 +55,16 @@ func TestFetchProgressAndFailureInBranchPane(t *testing.T) {
 	if screen := branchPane(m); !strings.Contains(screen, "× Fetching") || m.activity.running {
 		t.Fatalf("missing failure:\n%s", screen)
 	}
+	if out := ansi.Strip(m.View().Content); !strings.Contains(out, "Error") || !strings.Contains(out, "Could not read from remote repository") {
+		t.Fatalf("error dialog missing:\n%s", out)
+	}
+	if m.sel != sel || strings.Join(treeNames(m), ",") != names || m.busyOp != "" {
+		t.Fatalf("data changed: sel %s names %v busy %q", m.sel, treeNames(m), m.busyOp)
+	}
 }
 
 func TestPushProgressAndResultInBranchPane(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	r.Git("switch", "-q", "-c", "demo")
 	tip := r.Commit("local work")

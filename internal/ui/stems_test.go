@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -37,8 +36,8 @@ func sent(m *Model, msg tea.Msg) []string {
 }
 
 func TestImageStemsFollowScrollAndResize(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 20)
-	m.after = func(time.Duration, tea.Msg) tea.Cmd { return nil }
 	m.imgAsk = true
 	if got := sent(m, tea.WindowSizeMsg{Width: 160, Height: 20}); len(got) != 0 || strings.ContainsRune(m.View().Content, kitty.Placeholder) {
 		t.Fatal("image stems used before the terminal answered")
@@ -109,8 +108,8 @@ func TestStemEnv(t *testing.T) {
 
 // Over the graph the pet's cells hold no stem placeholders, so no terminal can draw the stems over the pet; its own image draws the stems behind it.
 func TestPetDrawsStemsUnderIt(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 24) // short enough for commits down to the graph's last row
-	m.after = func(time.Duration, tea.Msg) tea.Cmd { return nil }
 	m.imgAsk = true
 	sent(m, tea.WindowSizeMsg{Width: 160, Height: 24})
 	sent(m, uv.KittyGraphicsEvent{Options: kitty.Options{ID: stemProbe}, Payload: []byte("OK")})
@@ -148,6 +147,7 @@ func TestPetDrawsStemsUnderIt(t *testing.T) {
 }
 
 func TestPetLagForOldITerm(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		program, version string
 		lag              float64

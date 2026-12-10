@@ -7,6 +7,7 @@ import (
 )
 
 func TestLinkedWorktreeRebaseMergeAndCleanup(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "develop")
 	base := r.Git("rev-parse", "HEAD")

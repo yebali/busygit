@@ -8,6 +8,7 @@ import (
 )
 
 func TestSearchHighlightsOriginalUnicodeText(t *testing.T) {
+	t.Parallel()
 	style := fg(cFg)
 	for _, tc := range []struct{ name, query, before, match, after string }{
 		{"feature/k", "K", "feature/", "k", ""},
@@ -25,6 +26,7 @@ func TestSearchHighlightsOriginalUnicodeText(t *testing.T) {
 }
 
 func TestSearchMovesCursor(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	out := drive(t, m, append([]tea.Msg{key("/")}, keys("old")...)...)
 	if m.sel != "feature/old-report" || !strings.Contains(out, "/ old") || !strings.Contains(out, "1/1") {
@@ -37,6 +39,7 @@ func TestSearchMovesCursor(t *testing.T) {
 }
 
 func TestSearchNoMatch(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	out := drive(t, m, append([]tea.Msg{key("/")}, keys("zzq")...)...)
 	if !strings.Contains(out, "No branch matches 'zzq'") || m.sel != "develop" {
@@ -45,6 +48,7 @@ func TestSearchNoMatch(t *testing.T) {
 }
 
 func TestFuzzyOrder(t *testing.T) {
+	t.Parallel()
 	if s, _ := fuzzy("rb", "rebase"); s <= 0 {
 		t.Fatalf("rb rebase %d", s)
 	}
@@ -63,6 +67,7 @@ func TestFuzzyOrder(t *testing.T) {
 }
 
 func TestPaletteRunsAndHints(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	out := drive(t, m, append([]tea.Msg{key("ctrl+p")}, keys("new branch")...)...)
 	if !strings.Contains(out, "New branch") || !strings.Contains(out, "on develop") {
@@ -78,6 +83,7 @@ func TestPaletteRunsAndHints(t *testing.T) {
 }
 
 func TestPaletteBlockedShowsWhy(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	out := drive(t, m, key(":"), key("r"), key("b"))
 	if !strings.Contains(out, "✓ is a root branch · press space first") {
@@ -90,6 +96,7 @@ func TestPaletteBlockedShowsWhy(t *testing.T) {
 }
 
 func TestPaletteHasNoRemovedCommands(t *testing.T) {
+	t.Parallel()
 	for _, c := range commands {
 		if c.Key == "a" || c.Key == "c" || c.Key == "o" || c.En == "cleanup merged" {
 			t.Fatalf("removed command present: %+v", c.Key)
@@ -98,6 +105,7 @@ func TestPaletteHasNoRemovedCommands(t *testing.T) {
 }
 
 func TestHelpFilter(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	out := drive(t, m, append([]tea.Msg{key("?")}, keys("push")...)...)
 	if !strings.Contains(out, "Push · -u the first time") || strings.Contains(out, "Pull · fast-forward") || strings.Contains(out, "editor") {
