@@ -40,7 +40,7 @@ busygit puts those answers side by side:
 - 🧭 **Command palette** (`ctrl+p`) with fuzzy search. Commands that can't run right now stay visible and tell you why.
 - 🗂️ **Tabs** — one per project, reopened the next time you start; drag a tab to reorder.
 - 🖱️ **Mouse support** — click rows and labels, drag pane borders to resize and tabs to reorder.
-- **Window pets** are off by default. Press `:`, search for `pet`, and open **My pet** to enable Cat or an installed pet pack. It walks along the bottoms of panes 2–5 and flies between visible panes. Drag it into a pane and release it above the floor to watch it fall. You can catch it midair or let it land. The same menu lets you import a pet pack from a folder, change its name, preview its movements, or pause roaming.
+- **Window pets** are off by default. Press `:`, search for `pet`, and open **My pet** to enable Cat or an installed pet pack. It walks along the bottoms of panes 2–5 and, after 20–45 seconds of walking in one, flies on to the next visible pane. Drag it into a pane and release it above the floor to watch it fall. You can catch it midair or let it land. The same menu lets you import a pet pack from a folder, change its name, preview its movements, or pause roaming.
 - ⌨️ **Vim keys** (off by default; turn on from `:`) — `hjkl`, `gg`/`G`, page moves, counts like `5j`, `ctrl+w` pane jumps, `dd`/`yy`, and `V` to mark a range of files. See [Vim keys](#vim-keys).
 - ⌨️ **Input-method friendly** — on macOS the keyboard is switched to English while busygit runs and restored on exit; keys also work when a Korean source is active.
 
@@ -270,11 +270,11 @@ The four reserved animations play while walking (`walk`), falling after a drop (
 
 | Behavior event | When it plays |
 |---|---|
-| `roaming` | After a random amount of walking time in the specified `everySeconds` range. The countdown carries across pane crossings. |
-| `pane-enter` | When the pet completes an automatic crossing into another pane. |
+| `roaming` | After a random amount of walking time. All `roaming` rules share one countdown: its length comes from a random rule's `everySeconds` range, divided by the number of `roaming` rules, and it carries across pane crossings. Each time, one of the animations any rule plays is picked, each as likely as the others. |
+| `pane-enter` | When the pet completes an automatic crossing into another pane. Any `pane-enter` rule turns this on; the animation is then picked at random, each one any rule plays as likely as the others. |
 | `land` | After the base landing animation finishes, with auto-roam on. |
 
-A behavior normally plays to the last frame and resumes roaming. Set `"loop": true` on an individual behavior to repeat indefinitely until interrupted, for example `{"on":"land","play":"concert","loop":true}`. Grabbing the pet or opening **My pet** ends that action. With `"movement": "stop"` (the default) the pet stays in place. With `"movement": "continue"` it walks along the current pane during playback. Pausing auto-roam disables automatic behaviors. For several rules on the same landing or pane entry, BusyGit chooses one.
+A behavior normally plays to the last frame and resumes roaming. Set `"loop": true` on an individual behavior to repeat indefinitely until interrupted, for example `{"on":"land","play":"concert","loop":true}`. Grabbing the pet or opening **My pet** ends that action. With `"movement": "stop"` (the default) the pet stays in place. With `"movement": "continue"` it walks along the current pane during playback. Pausing auto-roam disables automatic behaviors. For several rules on the same landing, BusyGit chooses one; after a pane entry it picks among all the pack's behavior animations, as `pane-enter` above describes.
 
 Pack IDs must match the folder name. Pack and animation IDs use up to 64 lowercase ASCII letters, digits, or hyphens and start with a letter or digit. The pack ID `cat` is reserved. Display names accept up to 32 printable characters. The bundled [Cat](internal/ui/petart/cat/pet.json) manifest is a working example.
 

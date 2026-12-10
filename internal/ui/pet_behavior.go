@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math/rand/v2"
+	"slices"
 	"time"
 )
 
@@ -20,7 +21,7 @@ func (p *petState) pack() petPack { return p.art.packs[p.art.packs.index(p.prefs
 func (p *petState) resetBehaviors() {
 	p.action = nil
 	p.landing = nil
-	p.waits = nil
+	p.wait = 0
 }
 
 func (r petBehavior) delay() time.Duration {
@@ -28,38 +29,55 @@ func (r petBehavior) delay() time.Duration {
 	return time.Duration(low+rand.IntN(high-low+1)) * time.Second
 }
 
-// Roaming delays count only ordinary walking time, across pane crossings.
-func (p *petState) nextRoaming(rules []petBehavior, dt time.Duration) (time.Duration, int) {
-	if len(rules) == 0 {
-		return dt, -1
-	}
-	if p.waits == nil {
-		p.waits = make([]time.Duration, len(rules))
-		for i, r := range rules {
-			if r.On == "roaming" {
-				p.waits[i] = r.delay()
-			}
-		}
-	}
-	due := -1
-	for i, r := range rules {
-		if r.On == "roaming" && p.waits[i] <= dt {
-			dt, due = p.waits[i], i
-		}
-	}
-	for i, r := range rules {
+// Roaming delays count only ordinary walking time, across pane crossings. One timer serves every roaming rule, so randomAction makes each animation
+// as frequent as the others; split by the number of rules, it fires about as often as one timer per rule did together.
+func (p *petState) nextRoaming(rules []petBehavior, dt time.Duration) (time.Duration, bool) {
+	var roam []petBehavior
+	for _, r := range rules {
 		if r.On == "roaming" {
-			p.waits[i] -= dt
+			roam = append(roam, r)
 		}
 	}
-	if due >= 0 {
-		p.waits[due] = rules[due].delay()
+	if len(roam) == 0 {
+		return dt, false
 	}
-	return dt, due
+	next := func() time.Duration { return roam[rand.IntN(len(roam))].delay() / time.Duration(len(roam)) }
+	if p.wait == 0 {
+		p.wait = next()
+	}
+	if p.wait > dt {
+		p.wait -= dt
+		return dt, false
+	}
+	dt, p.wait = p.wait, next()
+	return dt, true
+}
+
+// randomAction plays one of the animations the pack's behaviors use, each as likely as the others: as event's rule for it plays it, or else once, standing still.
+func (p *petState) randomAction(event string) *petAction {
+	pack := p.pack()
+	var clips []int
+	for _, r := range pack.behaviors {
+		if !slices.Contains(clips, r.clip) {
+			clips = append(clips, r.clip)
+		}
+	}
+	clip := clips[rand.IntN(len(clips))]
+	rule := petBehavior{On: event, Play: pack.clips[clip].id, Movement: "stop", clip: clip}
+	if i := slices.IndexFunc(pack.behaviors, func(r petBehavior) bool { return r.On == event && r.clip == clip }); i >= 0 {
+		rule = pack.behaviors[i]
+	}
+	return &petAction{rule: rule}
 }
 
 func (p *petState) onPetEvent(event string) {
 	if p.prefs.Paused || p.art.rejected[p.art.packs.index(p.prefs.Kind)] != "" {
+		return
+	}
+	if event == "pane-enter" { // a pack that acts after a flight picks any of its animations
+		if slices.ContainsFunc(p.pack().behaviors, func(r petBehavior) bool { return r.On == event }) {
+			p.action = p.randomAction(event)
+		}
 		return
 	}
 	// Choose one matching behavior per event.

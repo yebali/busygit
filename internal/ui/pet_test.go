@@ -74,7 +74,8 @@ func TestPetRoamsVisiblePaneFloors(t *testing.T) {
 			order = slices.Delete(order, 1, 2)
 		}
 		for _, to := range order {
-			advance(petWalkTime)
+			m.pet.stay = petStayMin
+			advance(petStayMin)
 			if run := m.pet.run; run == nil || run.to != to {
 				t.Fatalf("missing crossing to %v: %+v", to, run)
 			}
@@ -218,7 +219,7 @@ func TestPetTimingAndSubcellTravel(t *testing.T) {
 		m.now = func() time.Time { return now }
 		m.after = func(time.Duration, tea.Msg) tea.Cmd { return nil }
 		m.pet.prefs.Enabled = true
-		m.pet.age = petWalkTime - 50*time.Millisecond
+		m.pet.stay = 50 * time.Millisecond
 		m.syncPet()
 		for _, dt := range steps {
 			now = now.Add(dt)
@@ -235,12 +236,12 @@ func TestPetTimingAndSubcellTravel(t *testing.T) {
 	if early.petBounds().dx == 0 {
 		t.Fatal("walking snapped to whole cells")
 	}
-	before := early.petBounds()
+	phase := early.pet.phase
 	early.focused = false
 	early.syncPet()
 	early.now = func() time.Time { return time.Unix(100, 0).Add(2 * petInterval) }
 	early.Update(petTick{})
-	if early.petBounds() == before {
+	if early.pet.phase == phase {
 		t.Fatal("pet stopped when the terminal lost focus")
 	}
 }
@@ -456,7 +457,7 @@ func TestPetReleasedAboveFloorAcceleratesAndLands(t *testing.T) {
 				}
 				prev = r
 			}
-			if !sawLanding || prev != floor || m.pet.pending || m.pet.age != 0 || tick(time.Second) != floor {
+			if !sawLanding || prev != floor || m.pet.pending || m.pet.stay != 0 || tick(time.Second) != floor {
 				t.Fatal("paused pet did not stop at the pane floor")
 			}
 		})

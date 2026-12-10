@@ -396,3 +396,33 @@ func TestPetPlaybackBeyondDurationRange(t *testing.T) {
 		t.Fatalf("left %v, done %v", left, done)
 	}
 }
+
+// Roaming and the end of a flight pick from every animation the pack's behaviors use, not only the rules of that event.
+func TestPetRandomActionsCoverEveryAnimation(t *testing.T) {
+	m := fakeWith(fakeData(), 120, 40)
+	p := &m.pet
+	pack := builtInPets[0]
+	rule := func(on, play string) petBehavior {
+		return petBehavior{On: on, Play: play, Movement: "stop", clip: pack.clipIndex(play)}
+	}
+	pack.behaviors = []petBehavior{rule("roaming", "stretch"), rule("pane-enter", "eat-fish"), rule("land", "groom")}
+	p.art.packs = petCatalog{pack}
+	for _, event := range []string{"roaming", "pane-enter"} {
+		seen := map[string]bool{}
+		for range 200 {
+			a := p.randomAction(event)
+			if a.rule.Loop || (a.rule.On != event) {
+				t.Fatalf("%s played %+v", event, a.rule)
+			}
+			seen[a.rule.Play] = true
+		}
+		if len(seen) != 3 {
+			t.Fatalf("%s played only %v", event, seen)
+		}
+	}
+	p.prefs.Enabled = true
+	p.onPetEvent("pane-enter")
+	if p.action == nil {
+		t.Fatal("no action after a flight")
+	}
+}

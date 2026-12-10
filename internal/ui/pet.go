@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math"
+	"math/rand/v2"
 	"slices"
 	"time"
 
@@ -14,8 +15,9 @@ var petStops = [...]Focus{FocusTree, FocusFiles, FocusDiff, FocusGraph}
 
 const (
 	petInterval  = time.Second / 30
-	petWalkTime  = 4420 * time.Millisecond
-	petRunTime   = 1020 * time.Millisecond
+	petStayMin   = 20 * time.Second // walking time in a pane before flying to the next, drawn anew for each pane
+	petStayMax   = 45 * time.Second
+	petRunTime   = 2000 * time.Millisecond
 	petWalkSpeed = 0.5 / 0.085 // terminal columns per second
 	petGravity   = 72.0        // terminal rows per second squared
 )
@@ -34,14 +36,15 @@ type petState struct {
 	pane       Focus
 	offset     float64 // fraction of the horizontal space the pet can walk through
 	left       bool
-	age, phase time.Duration
+	phase      time.Duration
+	stay       time.Duration // walking time left in this pane before flying on; 0 draws a new one
 	last       time.Time
 	run        *petCrossing
 	fall       *petFall
 	landing    *petPlayback
 	held       *spot // pointer position during a drag
 	action     *petAction
-	waits      []time.Duration
+	wait       time.Duration // until the next roaming action; 0 before it is drawn
 	pending    bool
 	art        petRenderer
 }
@@ -188,7 +191,7 @@ func (m *Model) syncPet() tea.Cmd {
 		p.held = nil
 	}
 	if petHeight(m.petPane(p.pane)) == 0 {
-		p.run, p.held, p.fall, p.landing, p.age = nil, nil, nil, nil, 0
+		p.run, p.held, p.fall, p.landing, p.stay = nil, nil, nil, nil, 0
 		for _, f := range petStops {
 			if petHeight(m.petPane(f)) > 0 {
 				p.pane = f
@@ -197,7 +200,7 @@ func (m *Model) syncPet() tea.Cmd {
 		}
 	}
 	if p.run != nil && petHeight(m.petPane(p.run.to)) == 0 {
-		p.run, p.age = nil, 0
+		p.run, p.stay = nil, 0
 	}
 	var upload tea.Cmd
 	preview, settings := m.mod.(*petSettings)
@@ -291,18 +294,20 @@ func (m *Model) stepPet() {
 			run.elapsed += dt
 			elapsed -= dt
 			if run.elapsed >= petRunTime {
-				p.pane, p.offset, p.run, p.age = run.to, run.offset, nil, 0
+				p.pane, p.offset, p.run, p.stay = run.to, run.offset, nil, 0
 				p.onPetEvent("pane-enter")
 			}
 		} else {
-			dt, due := p.nextRoaming(rules, min(elapsed, petWalkTime-p.age))
+			if p.stay <= 0 {
+				p.stay = petStayMin + rand.N(petStayMax-petStayMin+1)
+			}
+			dt, due := p.nextRoaming(rules, min(elapsed, p.stay))
 			m.walkPet(dt)
 			elapsed -= dt
-			p.age += dt
-			if due >= 0 {
-				p.action = &petAction{rule: pack.behaviors[due]}
-			} else if p.age >= petWalkTime {
-				p.age = 0
+			p.stay -= dt
+			if due {
+				p.action = p.randomAction("roaming")
+			} else if p.stay <= 0 {
 				m.startPetRun()
 			}
 		}
@@ -371,7 +376,7 @@ func (m *Model) renderPet(screen []string) []string {
 
 func (m *Model) releasePet(at spot) {
 	p := &m.pet
-	p.held, p.age = nil, 0
+	p.held, p.stay = nil, 0
 	if f, offset, ok := m.petDropTarget(at); ok {
 		p.pane, p.offset = f, offset
 		pane := m.petPane(f)

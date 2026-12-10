@@ -91,7 +91,7 @@ func (s *petSettings) save(m *Model) tea.Cmd {
 	}
 	m.pet.prefs = s.prefs
 	m.pet.resetBehaviors()
-	m.pet.run, m.pet.held, m.pet.fall, m.pet.age = nil, nil, nil, 0
+	m.pet.run, m.pet.held, m.pet.fall, m.pet.stay = nil, nil, nil, 0
 	m.closeModal()
 	return nil
 }
