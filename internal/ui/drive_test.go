@@ -107,6 +107,9 @@ func fakeData() *Data {
 		{"m2", "m1", "", "보안 패치"},
 	}
 	now := time.Now()
+	// commit times count back from noon today, so they stay on today's date (and read "today") whenever the tests run, even just after midnight
+	y, mo, d := now.Date()
+	noon := time.Date(y, mo, d, 12, 0, 0, 0, now.Location())
 	var log []git.Commit
 	for i := len(chrono) - 1; i >= 0; i-- {
 		x := chrono[i]
@@ -116,7 +119,7 @@ func fakeData() *Data {
 				ps = append(ps, hx(p))
 			}
 		}
-		log = append(log, git.Commit{Hash: hx(x.h), Parents: ps, Author: "kim", When: now.Add(time.Duration(i-len(chrono)) * time.Minute), Subject: x.msg})
+		log = append(log, git.Commit{Hash: hx(x.h), Parents: ps, Author: "kim", When: noon.Add(time.Duration(i-len(chrono)) * time.Minute), Subject: x.msg})
 	}
 	top := "/Users/me/code/shop-api"
 	devWT := &git.Worktree{Path: top, Branch: "develop", Main: true}
