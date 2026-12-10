@@ -426,14 +426,14 @@ func (m *Model) mixStems(t *petTile, at spot) *petTile {
 		return t
 	}
 	a := &m.pet.art
-	k := petMix{t.key, at, m.stemSent}
+	k := petMix{t.key, at, m.stemOn().key}
 	if a.mix != nil && a.mixKey == k {
 		return a.mix
 	}
 	b := t.img.Bounds()
 	cw, ch := float64(b.Dx())/float64(t.columns), float64(b.Dy())/float64(t.rows) // the tile's pixels per cell
 	s := m.stemRect()
-	if sk := (stemsAt{m.stemSent, cw, ch}); a.stems == nil || a.stemsKey != sk { // drawn once per scroll, not per step: Draw walks the whole history
+	if sk := (stemsAt{m.stemOn().key, cw, ch}); a.stems == nil || a.stemsKey != sk { // drawn once per scroll, not per step: Draw walks the whole history
 		a.stems, a.stemsKey = m.lay.Draw(m.gTop, s.H, s.W, cw, ch), sk
 	}
 	px := func(x, y int) image.Point { return image.Pt(round(float64(x)*cw), round(float64(y)*ch)) }

@@ -402,7 +402,7 @@ func (m *Model) renderGraph(r Rect) []string {
 		var g strings.Builder
 		gw := sw
 		if img {
-			g.WriteString(stemCells(i-m.gTop, sw))
+			g.WriteString(stemCells(m.stemOn().id, i-m.gTop, sw))
 		} else {
 			gw = len(m.lay.Cells[i])
 			for _, cell := range m.lay.Cells[i] {
