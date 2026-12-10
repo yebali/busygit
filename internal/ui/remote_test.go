@@ -28,19 +28,6 @@ func realModel(t *testing.T) (*Model, *gittest.Repo) {
 	return m, r
 }
 
-func TestFetchFailureKeepsData(t *testing.T) {
-	m, r := realModel(t)
-	sel, names := m.sel, strings.Join(treeNames(m), ",")
-	r.Git("remote", "set-url", "origin", r.Root+"/nope.git")
-	out := drive(t, m, key("f"))
-	if !strings.Contains(out, "Error") || !strings.Contains(out, "Could not read from remote repository") {
-		t.Fatalf("error toast missing:\n%s", out)
-	}
-	if m.sel != sel || strings.Join(treeNames(m), ",") != names || m.busyOp != "" {
-		t.Fatalf("data changed: sel %s names %v busy %q", m.sel, treeNames(m), m.busyOp)
-	}
-}
-
 func TestFetchOK(t *testing.T) {
 	m, r := realModel(t)
 	c := r.Clone()

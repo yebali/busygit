@@ -42,6 +42,7 @@ func TestFinishedActionLeavesNoMarkOnTheRow(t *testing.T) {
 
 func TestFetchProgressAndFailureInBranchPane(t *testing.T) {
 	m, r := realModel(t)
+	sel, names := m.sel, strings.Join(treeNames(m), ",")
 	r.Git("remote", "set-url", "origin", r.Root+"/missing.git")
 	work := m.press("f")
 	if line := ansi.Strip(m.groupLine(50)); !strings.Contains(line, m.spinner()) || !strings.Contains(branchPane(m), "Fetching origin") {
@@ -50,6 +51,12 @@ func TestFetchProgressAndFailureInBranchPane(t *testing.T) {
 	pump(m, work())
 	if screen := branchPane(m); !strings.Contains(screen, "× Fetching") || m.activity.running {
 		t.Fatalf("missing failure:\n%s", screen)
+	}
+	if out := ansi.Strip(m.View().Content); !strings.Contains(out, "Error") || !strings.Contains(out, "Could not read from remote repository") {
+		t.Fatalf("error dialog missing:\n%s", out)
+	}
+	if m.sel != sel || strings.Join(treeNames(m), ",") != names || m.busyOp != "" {
+		t.Fatalf("data changed: sel %s names %v busy %q", m.sel, treeNames(m), m.busyOp)
 	}
 }
 

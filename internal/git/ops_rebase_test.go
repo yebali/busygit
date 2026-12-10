@@ -39,8 +39,8 @@ func TestRebaseConflictRollsBack(t *testing.T) {
 	if !errors.As(err, &c) {
 		t.Fatalf("want *Conflict, got %v", err)
 	}
-	if !slices.Equal(c.Files, []string{"a.txt"}) || !strings.HasSuffix(c.Stop, " a1") {
-		t.Fatalf("conflict %+v", c)
+	if !slices.Equal(c.Files, []string{"a.txt"}) || !strings.HasSuffix(c.Stop, " a1") || c.Error() != "conflict: a.txt" {
+		t.Fatalf("conflict %+v %q", c, c.Error())
 	}
 	if got := r.Git("rev-parse", "HEAD"); got != before {
 		t.Fatalf("HEAD moved %s", got)
