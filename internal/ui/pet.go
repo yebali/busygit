@@ -373,7 +373,11 @@ func (m *Model) renderPet(screen []string) []string {
 		})
 	}
 	if m.img {
-		return clearStems(screen, m.stemsUnder(spot{r.X, r.Y}, t))
+		u := m.stemsUnder(spot{r.X, r.Y}, t)
+		if m.petLag > 0 { // the picture falls short of the tile's last column, so the stems there stay
+			u.W = min(u.W, r.X+t.columns-1-u.X)
+		}
+		return clearStems(screen, u)
 	}
 	return drawPetOverText(screen, r.Rect, t.spans)
 }
@@ -435,6 +439,9 @@ func (m *Model) mixStems(t *petTile, at spot) *petTile {
 	px := func(x, y int) image.Point { return image.Pt(round(float64(x)*cw), round(float64(y)*ch)) }
 	img := image.NewNRGBA(b)
 	to := px(u.X-at.x, u.Y-at.y)
+	if m.cellW > 0 { // drawn that much right, so that they land on their cells where the terminal draws the picture left of its own
+		to.X += round(m.petLag * cw / float64(m.cellW))
+	}
 	draw.Draw(img, image.Rectangle{to, to.Add(px(u.W, u.H))}, a.stems, px(u.X-s.X, u.Y-s.Y), draw.Src)
 	draw.Draw(img, b, t.img, b.Min, draw.Over)
 	slot := petSlots // the two IDs after the cache's take turns, so the new image never replaces the one on screen

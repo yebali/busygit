@@ -141,4 +141,22 @@ func TestPetDrawsStemsUnderIt(t *testing.T) {
 	if m.mixStems(tile, spot{r.X, r.Y}) != mix {
 		t.Fatal("remade the same image")
 	}
+	m.petLag, m.pet.art.mix = 5, nil
+	if bytes.Equal(m.mixStems(tile, spot{r.X, r.Y}).img.Pix, mix.img.Pix) {
+		t.Fatal("stems not moved right for a terminal that draws the pet left of its cells")
+	}
+}
+
+func TestPetLagForOldITerm(t *testing.T) {
+	for _, c := range []struct {
+		program, version string
+		lag              float64
+	}{
+		{"iTerm.app", "3.7.9", 5}, {"iTerm.app", "3.5.14", 5}, {"iTerm.app", "3.7.10", 0}, {"iTerm.app", "3.8.0", 0},
+		{"iTerm.app", "3.7.20261209-nightly", 0}, {"iTerm.app", "", 0}, {"ghostty", "1.3.2", 0},
+	} {
+		if got := petLagEnv(c.program, c.version); got != c.lag {
+			t.Errorf("%s %s: lag %v, want %v", c.program, c.version, got, c.lag)
+		}
+	}
 }

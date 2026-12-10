@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -37,6 +38,17 @@ func stemEnv() (try, sure bool) {
 	}
 	tp, term := os.Getenv("TERM_PROGRAM"), os.Getenv("TERM")
 	return tp == "iTerm.app" || tp == "ghostty" || term == "xterm-kitty" || term == "xterm-ghostty" || os.Getenv("KITTY_WINDOW_ID") != "", false
+}
+
+// petLagEnv is how far left of its cells the terminal draws a picture placed in cells, where its placeholder pictures sit in theirs.
+// iTerm2 up to 3.7.9 leaves out the window's side margin there: 5 points unless changed in Settings > Appearance > Panes.
+func petLagEnv(program, version string) float64 {
+	var v [3]int
+	fmt.Sscanf(version, "%d.%d.%d", &v[0], &v[1], &v[2])
+	if program != "iTerm.app" || v[0] == 0 || slices.Compare(v[:], []int{3, 7, 9}) > 0 {
+		return 0
+	}
+	return 5 // shortcut: assumes the default side margin; read com.googlecode.iterm2 TerminalMargin if someone changes it
 }
 
 // stemKey identifies the image that was sent. If any part changes, it is redrawn and resent.

@@ -132,6 +132,7 @@ type Model struct {
 	clickAt                 spot      // pointer position for the active hit callback
 	selChanged              bool      // the selected branch changed (the commit graph scrolls to its end line)
 	img, imgAsk             bool      // stem drawn as an image; asking whether the terminal accepts images
+	petLag                  float64   // how far left of its cells, in cell-size units (16t), the terminal draws the pet's picture
 	cellW, cellH            int       // size of one terminal cell (pixels)
 	stemSent                stemKey   // stem image already sent to the terminal
 	anchor                  *spot     // where a note attaches in this frame: just past the name on the focused pane's selected row
@@ -230,6 +231,7 @@ func New(dir, statePath string) (*Model, error) {
 		m.relayout()
 	}
 	m.imgAsk, m.img = stemEnv()
+	m.petLag = petLagEnv(os.Getenv("TERM_PROGRAM"), os.Getenv("TERM_PROGRAM_VERSION"))
 	return m, nil
 }
 
