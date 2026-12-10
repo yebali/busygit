@@ -21,6 +21,7 @@ func withTags(d *Data) *Data {
 }
 
 func TestTagsViewSwitchesWithBrackets(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(withTags(fakeData()), 160, 50)
 	m.choose("feature/cart")
 	if out := drive(t, m); !strings.Contains(out, "Branches  Tags · 2") || !strings.Contains(out, "◆ v1.4.1") { // the title, and the tag's chip in Commits
@@ -55,6 +56,7 @@ func TestTagsViewSwitchesWithBrackets(t *testing.T) {
 }
 
 func TestTagsSearchAndChip(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(withTags(fakeData()), 160, 50)
 	drive(t, m, key("]"))
 	drive(t, m, append([]tea.Msg{key("/")}, keys("1.4.0")...)...)
@@ -73,6 +75,7 @@ func TestTagsSearchAndChip(t *testing.T) {
 }
 
 func TestTagsViewEmpty(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	out := drive(t, m, key("]"))
 	if m.sel != "" || !strings.Contains(out, "No tags yet") {
@@ -88,6 +91,7 @@ func TestTagsViewEmpty(t *testing.T) {
 
 // Clicking the other view's name in the pane title switches to it.
 func TestTagsTitleClick(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(withTags(fakeData()), 160, 50)
 	click := func(s string) { // the pane title is the pane's top line
 		x := at(t, lineWith(drive(t, m), s), s)
@@ -103,6 +107,7 @@ func TestTagsTitleClick(t *testing.T) {
 
 // The Branches pane keeps its size when it switches to tags, however many tags there are.
 func TestTagsViewKeepsPaneSize(t *testing.T) {
+	t.Parallel()
 	for _, d := range []*Data{fakeData(), withTags(fakeData())} {
 		m := fakeWith(d, 160, 50)
 		drive(t, m)

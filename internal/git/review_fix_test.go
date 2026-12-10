@@ -12,6 +12,7 @@ import (
 
 // I-1: if a PR branch is merged after someone else's fix commits were added to it, the local tip is not the merge commit's second parent. It still counts as merged.
 func TestClassifyIndirectMerge(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "-c", "feature/a", "develop")
 	r.CommitFile("a.txt", "a\n", "a1")
@@ -32,6 +33,7 @@ func TestClassifyIndirectMerge(t *testing.T) {
 
 // I-4: if another worktree is mid-rebase (detached HEAD), that branch gets the worktree and 'rebase in progress' attached.
 func TestLoadBusyRebaseOtherWorktree(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "develop")
 	r.CommitFile("a.txt", "base\n", "a0")
@@ -51,6 +53,7 @@ func TestLoadBusyRebaseOtherWorktree(t *testing.T) {
 
 // I-5: if the range to restack contains a merge commit and stops midway, even what was stacked earlier is rolled back.
 func TestMergePickSequencerRollsBack(t *testing.T) {
+	t.Parallel()
 	r := mergeRepo(t, true)
 	r.Git("switch", "-q", "-c", "side", "feature/s")
 	r.CommitFile("side.txt", "x\n", "side")
@@ -72,6 +75,7 @@ func TestMergePickSequencerRollsBack(t *testing.T) {
 
 // I-6: if deletion fails, the children's records are not changed.
 func TestDeleteFailureKeepsChildren(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	wt := filepath.Join(r.Root, "work-p")
 	r.Git("worktree", "add", "-q", "-b", "feature/p", wt, "develop")
@@ -91,6 +95,7 @@ func TestDeleteFailureKeepsChildren(t *testing.T) {
 // I-9: git does not ask for a password on the terminal (it fails instead of covering the screen).
 // Its messages stay English whatever the user's locale, so authErr recognizes a refused login.
 func TestRunnerEnv(t *testing.T) {
+	t.Parallel()
 	env := Runner{}.cmd(ctx, "version").Env
 	for _, want := range []string{"GIT_TERMINAL_PROMPT=0", "LC_ALL=C"} {
 		if !slices.Contains(env, want) {
@@ -101,6 +106,7 @@ func TestRunnerEnv(t *testing.T) {
 
 // M1: changes are still read even with user settings (diff.external, color.ui=always).
 func TestDiffIgnoresUserDiffConfig(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	r.CommitFile("a.txt", "1\n", "c1")
 	h := r.CommitFile("a.txt", "1\n2\n", "c2")

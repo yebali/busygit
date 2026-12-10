@@ -36,6 +36,7 @@ func twoRepos(t *testing.T) (*gittest.Repo, string, *Model) {
 }
 
 func TestTabsOpenSwitchClose(t *testing.T) {
+	t.Parallel()
 	r, other, m := twoRepos(t)
 	out := drive(t, m, key("t"))
 	if _, ok := m.mod.(*picker); !ok {
@@ -84,6 +85,7 @@ func TestTabsOpenSwitchClose(t *testing.T) {
 
 // A reload for a background tab goes into that tab and does not overwrite the current tab.
 func TestBackgroundLoadGoesToItsTab(t *testing.T) {
+	t.Parallel()
 	r, other, m := twoRepos(t)
 	drive(t, m, append(append([]tea.Msg{key("t")}, keys("oth")...), key("enter"))...)
 	drive(t, m, key("{"))
@@ -98,6 +100,7 @@ func TestBackgroundLoadGoesToItsTab(t *testing.T) {
 }
 
 func TestPickerPathMode(t *testing.T) {
+	t.Parallel()
 	r, _, m := twoRepos(t)
 	wt := filepath.Join(r.Root, "work-feat")
 	r.Git("worktree", "add", "-q", "-b", "feat", wt)
@@ -126,6 +129,7 @@ func TestPickerPathMode(t *testing.T) {
 }
 
 func TestPickerPrefersNameStart(t *testing.T) {
+	t.Parallel()
 	r, _, m := twoRepos(t)
 	r.GitIn(r.Root, "init", "-q", "-b", "main", filepath.Join(r.Root, "a-other-x"))
 	m.remember(filepath.Join(r.Root, "a-other-x")) // even when the recent group is ahead, the group with a line whose name starts with the typed text comes first
@@ -140,6 +144,7 @@ func TestPickerPrefersNameStart(t *testing.T) {
 }
 
 func TestPickerMissingFolder(t *testing.T) {
+	t.Parallel()
 	_, _, m := twoRepos(t)
 	gone := filepath.Join(t.TempDir(), "moved-away")
 	m.recent = []string{gone}
@@ -154,6 +159,7 @@ func TestPickerMissingFolder(t *testing.T) {
 }
 
 func TestWorkFolderFocus(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.choose("bugfix/stock-count") // top of the list
 	out := drive(t, m, key("up"))
@@ -188,6 +194,7 @@ func TestWorkFolderFocus(t *testing.T) {
 }
 
 func TestTabKeysWaitForRunningOp(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.busyOp = "Fetching"
 	out := drive(t, m, key("t"))
@@ -198,6 +205,7 @@ func TestTabKeysWaitForRunningOp(t *testing.T) {
 
 // Pressed in Korean input mode, it is still read as a command key; where text is typed, the jamo is kept as is.
 func TestKoreanInputKeys(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		msg  tea.KeyPressMsg
 		want string
@@ -230,6 +238,7 @@ func TestKoreanInputKeys(t *testing.T) {
 }
 
 func TestTabBarShrinks(t *testing.T) {
+	t.Parallel()
 	if got := []string{shortName("storefront-backend"), shortName("storefront-middleware"), shortName("busygit")}; !slices.Equal(got, []string{"…backend", "…middleware", "busygit"}) {
 		t.Fatalf("shortName %v", got)
 	}
@@ -258,6 +267,7 @@ func TestTabBarShrinks(t *testing.T) {
 
 // when the tab line is short, drop the fetch indicator before the branch name.
 func TestTabBarDropsFetchFirst(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 200, 30)
 	for i := range 3 {
 		d := fakeData()
@@ -289,6 +299,7 @@ func openOther(t *testing.T, m *Model) {
 
 // A closed tab stops reading history, and a late read arriving for it does not overwrite the current tab and is closed.
 func TestCloseTabStopsItsReads(t *testing.T) {
+	t.Parallel()
 	r, other, m := twoRepos(t)
 	openOther(t, m)
 	lr, err := git.StartLog(context.Background(), git.Runner{Dir: other})
@@ -314,6 +325,7 @@ func TestCloseTabStopsItsReads(t *testing.T) {
 
 // A background tab's changed-files and history reads also go into that tab.
 func TestBackgroundChangesAndLog(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	drive(t, m)
 	a := m.tabState
@@ -366,6 +378,7 @@ func TestPickerHiddenFoldersAndCompletion(t *testing.T) {
 
 // The recent list holds up to 8 entries, most recent first; the same folder moves to the front; and the file is not rewritten if nothing changed.
 func TestRecentList(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.statePath = filepath.Join(t.TempDir(), "state.json")
 	for i := range 10 {
@@ -384,6 +397,7 @@ func TestRecentList(t *testing.T) {
 }
 
 func TestNewTabWhileBusyStaysPut(t *testing.T) {
+	t.Parallel()
 	r, other, m := twoRepos(t)
 	drive(t, m, append([]tea.Msg{key("t")}, keys("oth")...)...)
 	m.busyOp = "Fetching" // an operation started while picking
@@ -413,6 +427,7 @@ func at(t *testing.T, line, s string) int {
 }
 
 func TestTabBarMouse(t *testing.T) {
+	t.Parallel()
 	r, other, m := twoRepos(t)
 	openOther(t, m)
 	line := func() string { return strings.Split(drive(t, m), "\n")[0] }
@@ -438,6 +453,7 @@ func TestTabBarMouse(t *testing.T) {
 
 // The folder the shell follows on exit and the window title follow the current tab.
 func TestCdTargetFollowsTab(t *testing.T) {
+	t.Parallel()
 	_, other, m := twoRepos(t)
 	openOther(t, m)
 	if m.CdTarget() != other || m.View().WindowTitle != other {
@@ -450,6 +466,7 @@ func TestCdTargetFollowsTab(t *testing.T) {
 }
 
 func TestOpenTabErrors(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.opening = "foo"
 	if out := drive(t, m, tabMsg{dir: "/x/foo", err: git.ErrNotRepo}); m.opening != "" || len(m.tabs) != 1 || !strings.Contains(out, "foo isn't a git repository") {
@@ -464,6 +481,7 @@ func TestOpenTabErrors(t *testing.T) {
 }
 
 func TestHeadBranch(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	r.Commit("a")
 	if b := headBranch(r.Dir, true); b != "main" {
@@ -479,6 +497,7 @@ func isPicker(m *Model) bool { _, ok := m.mod.(*picker); return ok }
 
 // If opened from a worktree, the right side of the Folder pane shows "worktree" instead of the branch count.
 func TestWorkFolderShowsWorktree(t *testing.T) {
+	t.Parallel()
 	d := fakeData()
 	if out := drive(t, fakeWith(d, 160, 50)); !strings.Contains(out, "7 branches") {
 		t.Fatalf("main folder:\n%s", out)
@@ -492,6 +511,7 @@ func TestWorkFolderShowsWorktree(t *testing.T) {
 
 // Number keys move to a pane directly: 1 working folder · 2 branches · 3 changed files · 4 commit graph · 5 diff. The number appears before the pane title.
 func TestNumberKeysJumpToPanes(t *testing.T) {
+	t.Parallel()
 	m := cartModel(t, false) // 3 files with uncommitted changes on feature/cart
 	hereDirty(m)             // and on develop, checked out here
 	out := drive(t, m)
@@ -534,6 +554,7 @@ func TestNumberKeysJumpToPanes(t *testing.T) {
 
 // Tabs left open are reopened in the background the next time it starts. The tab of the starting folder is the current tab (so the shell does not move on exit), and the saved order is kept.
 func TestTabsComeBack(t *testing.T) {
+	t.Parallel()
 	r, other, m := twoRepos(t)
 	openOther(t, m)
 	left := m.p.LW
@@ -583,6 +604,7 @@ func tabDirs(m *Model) []string {
 
 // A folder that is gone or is no longer a repo is announced and removed from the list. If the user exits while reopening, the previous list is left as is.
 func TestTabsComeBackDropsGone(t *testing.T) {
+	t.Parallel()
 	r, other, m := twoRepos(t)
 	tp := tabsPath(m.statePath)
 	saved := []string{r.Dir, other, filepath.Join(r.Root, "gone"), filepath.Join(r.Root, "plain")}
@@ -617,6 +639,7 @@ func TestTabsComeBackDropsGone(t *testing.T) {
 
 // If a reopened tab and a directly opened tab overlap, only one remains (whichever comes first).
 func TestReopenAndOpenSameFolder(t *testing.T) {
+	t.Parallel()
 	for _, restoreFirst := range []bool{true, false} {
 		_, other, m := twoRepos(t)
 		m.pending = []string{other}
@@ -634,6 +657,7 @@ func TestReopenAndOpenSameFolder(t *testing.T) {
 
 // Dragging a tab along the tab line moves it; the order is saved when the button is let go.
 func TestTabDragReorders(t *testing.T) {
+	t.Parallel()
 	r, other, m := twoRepos(t)
 	openOther(t, m)
 	line := func() string { return strings.Split(drive(t, m), "\n")[0] }

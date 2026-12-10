@@ -20,6 +20,7 @@ func pushedByOthers(t *testing.T) (*Snapshot, string) {
 }
 
 func TestLoadOriginOnly(t *testing.T) {
+	t.Parallel()
 	s, _ := pushedByOthers(t)
 	if len(s.OriginOnly) != 1 || s.OriginOnly[0].Name != "feature/remote" {
 		var names []string
@@ -45,6 +46,7 @@ func TestLoadOriginOnly(t *testing.T) {
 }
 
 func TestCheckoutOriginTracks(t *testing.T) {
+	t.Parallel()
 	s, dir := pushedByOthers(t)
 	if err := CheckoutOrigin(ctx, dir, "feature/remote"); err != nil {
 		t.Fatal(err)
@@ -62,6 +64,7 @@ func TestCheckoutOriginTracks(t *testing.T) {
 }
 
 func TestWorktreeOriginTracks(t *testing.T) {
+	t.Parallel()
 	s, dir := pushedByOthers(t)
 	path := filepath.Join(filepath.Dir(s.Top), "work-remote")
 	if err := WorktreeOrigin(ctx, Runner{Dir: s.Top}, path, "feature/remote"); err != nil {

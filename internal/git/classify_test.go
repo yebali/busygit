@@ -52,6 +52,7 @@ func classify(t *testing.T, dir string) (*Snapshot, map[string]Rel, map[string]O
 }
 
 func TestClassifyKinds(t *testing.T) {
+	t.Parallel()
 	k := classifyRepo(t)
 	_, rel, _ := classify(t, k.r.Dir)
 	if got := rel["feature/same"]; got.Kind != KindSame {
@@ -75,6 +76,7 @@ func TestClassifyKinds(t *testing.T) {
 }
 
 func TestClassifyRootAgainstOrigin(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	c := r.Clone()
 	r.GitIn(c, "switch", "-q", "develop")
@@ -88,6 +90,7 @@ func TestClassifyRootAgainstOrigin(t *testing.T) {
 }
 
 func TestClassifyNoOriginUsesLocalRoot(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	r.Git("remote", "remove", "origin")
 	r.Commit("c1")
@@ -104,6 +107,7 @@ func TestClassifyNoOriginUsesLocalRoot(t *testing.T) {
 }
 
 func TestEstimateBase(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	r.Commit("c1")
 	r.Git("branch", "release")
@@ -124,6 +128,7 @@ func TestEstimateBase(t *testing.T) {
 }
 
 func TestRecordPointsToDeletedBranch(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "develop")
 	r.Commit("d1")
@@ -140,6 +145,7 @@ func TestRecordPointsToDeletedBranch(t *testing.T) {
 }
 
 func TestOriRelKinds(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	c := r.Clone()
 	mk := func(n string) {
@@ -183,6 +189,7 @@ func TestOriRelKinds(t *testing.T) {
 }
 
 func TestOrderedGroups(t *testing.T) {
+	t.Parallel()
 	k := classifyRepo(t)
 	k.r.Git("worktree", "add", "-q", "-b", "feature/behind-wt", filepath.Join(k.r.Root, "work-bw"), "develop~1")
 	s, rel, _ := classify(t, k.r.Dir)

@@ -8,6 +8,7 @@ import (
 
 // A moved ref changes Refs; an edited file changes only Rest.
 func TestReadSigSplitsRefsFromRest(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	r.Commit("c1")
 	read := func() Sig {

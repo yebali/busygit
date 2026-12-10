@@ -15,6 +15,7 @@ type fc struct {
 }
 
 func TestDiffOnlyShowsTheSelectedLiteralPath(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	r.Commit("base")
 	const name = "한글 [ab].txt"
@@ -56,6 +57,7 @@ func eqFC(a, b []fc) bool {
 }
 
 func TestCommitFilesNumstat(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	r.CommitFile("a.txt", "1\n2\n3\n", "c1")
 	r.Write(r.Dir, "a.txt", "1\nX\n3\n4\n")
@@ -71,6 +73,7 @@ func TestCommitFilesNumstat(t *testing.T) {
 }
 
 func TestCommitFilesMergeFirstParent(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	r.Commit("c1")
 	r.Git("switch", "-q", "-c", "feat")
@@ -89,6 +92,7 @@ func TestCommitFilesMergeFirstParent(t *testing.T) {
 }
 
 func TestCommitFilesRename(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	r.CommitFile("old", strings.Repeat("line\n", 20), "c1")
 	r.Git("mv", "old", "new")
@@ -104,6 +108,7 @@ func TestCommitFilesRename(t *testing.T) {
 }
 
 func TestCommitFilesRootCommit(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	h := r.CommitFile("a.txt", "1\n2\n", "c1")
 	fs, err := CommitFiles(context.Background(), Runner{Dir: r.Dir}, h)
@@ -122,6 +127,7 @@ func TestCommitFilesRootCommit(t *testing.T) {
 var png = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
 
 func TestCommitFilesBinary(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	r.Commit("c1")
 	h := r.CommitFile("img.png", png, "img")
@@ -140,6 +146,7 @@ func TestCommitFilesBinary(t *testing.T) {
 }
 
 func TestWorktreeFiles(t *testing.T) {
+	t.Parallel()
 	r := gittest.New(t)
 	r.CommitFile("s.txt", "1\n", "c1")
 	r.CommitFile("u.txt", "1\n", "c2")
@@ -177,6 +184,7 @@ func TestWorktreeFiles(t *testing.T) {
 }
 
 func TestParseDiffNumbers(t *testing.T) {
+	t.Parallel()
 	d := ParseDiff("diff --git a/x b/x\nindex 1..2 100644\n--- a/x\n+++ b/x\n@@ -43,4 +43,12 @@ func f() {\n ctx\n ctx2\n+add\n-del\n\\ No newline at end of file\n")
 	if d.Lines[0].Kind != '@' {
 		t.Fatalf("first %+v", d.Lines[0])
@@ -196,6 +204,7 @@ func TestParseDiffNumbers(t *testing.T) {
 }
 
 func TestParseDiffCut(t *testing.T) {
+	t.Parallel()
 	p := "@@ -0,0 +1,1500 @@\n" + strings.Repeat("+x\n", 1500)
 	d := ParseDiff(p)
 	n := 0

@@ -20,6 +20,7 @@ func divergedDevelop(t *testing.T) (r *gittest.Repo, local, remote string) {
 }
 
 func TestResetToOriginCheckedOutKeepsUncommitted(t *testing.T) {
+	t.Parallel()
 	r, local, remote := divergedDevelop(t)
 	r.Write(r.Dir, "f1.txt", "edited\n") // untouched by the reset
 	s := mustLoad(t, r.Dir)
@@ -39,6 +40,7 @@ func TestResetToOriginCheckedOutKeepsUncommitted(t *testing.T) {
 
 // reset --keep refuses when an uncommitted change sits on a file the reset would change, and nothing moves.
 func TestResetToOriginKeepRefusesOverwrite(t *testing.T) {
+	t.Parallel()
 	r, local, _ := divergedDevelop(t)
 	r.Write(r.Dir, "local.txt", "edited\n")
 	s := mustLoad(t, r.Dir)
@@ -52,6 +54,7 @@ func TestResetToOriginKeepRefusesOverwrite(t *testing.T) {
 
 // A commit made after the branch was read is never dropped.
 func TestResetToOriginCheckedOutMoved(t *testing.T) {
+	t.Parallel()
 	r, _, _ := divergedDevelop(t)
 	s := mustLoad(t, r.Dir)
 	newer := r.Commit("made after the read")
@@ -64,6 +67,7 @@ func TestResetToOriginCheckedOutMoved(t *testing.T) {
 }
 
 func TestResetToOriginNotCheckedOut(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "-c", "feature/x")
 	r.Git("push", "-q", "origin", "feature/x")

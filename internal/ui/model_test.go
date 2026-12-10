@@ -9,6 +9,7 @@ import (
 )
 
 func TestViewShowsStatusLine(t *testing.T) {
+	t.Parallel()
 	out := drive(t, fakeWith(fakeData(), 160, 50))
 	for _, s := range []string{"✓ develop", "busygit", "shop-api", "all keys", "fetch 12m ago"} {
 		if !strings.Contains(out, s) {
@@ -27,6 +28,7 @@ func TestViewShowsStatusLine(t *testing.T) {
 }
 
 func TestViewTooSmall(t *testing.T) {
+	t.Parallel()
 	out := drive(t, fakeWith(fakeData(), 30, 10))
 	if !strings.Contains(out, "Make the window a bit bigger") {
 		t.Fatalf("%s", out)
@@ -34,6 +36,7 @@ func TestViewTooSmall(t *testing.T) {
 }
 
 func TestAssignColorsStable(t *testing.T) {
+	t.Parallel()
 	c := AssignColors([]string{"develop", "a", "b"}, nil)
 	if c["develop"] != "#6CA8FF" || c["a"] != BPAL[0] || c["b"] != BPAL[1] {
 		t.Fatalf("%v", c)
@@ -45,6 +48,7 @@ func TestAssignColorsStable(t *testing.T) {
 }
 
 func TestOverlayKeepsWidth(t *testing.T) {
+	t.Parallel()
 	base := []string{"가나다라마바사아자차", fg(cKey).r("한글") + "abcdef" + fg(cWt).r("한글한글"), "abcdefghijklmnopqrst"}
 	top := []string{"XYZ", "가나"}
 	for _, x := range []int{0, 1, 3, 17} {
@@ -62,6 +66,7 @@ func TestOverlayKeepsWidth(t *testing.T) {
 
 // An error stays until it is closed, also when a result arrives after it; a result goes away on its timer.
 func TestErrorStaysResultExpires(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.toast(ToastErr, "fatal: unable to access 'origin'")
 	out := drive(t, m)
@@ -79,6 +84,7 @@ func TestErrorStaysResultExpires(t *testing.T) {
 
 // Even with the window resized back and forth, the screen is drawn at exactly the window size and what was being viewed stays inside the panes.
 func TestViewSurvivesWindowResize(t *testing.T) {
+	t.Parallel()
 	for _, img := range []bool{false, true} {
 		m := cartModel(t, false)
 		m.img = img
@@ -109,6 +115,7 @@ func TestViewSurvivesWindowResize(t *testing.T) {
 // A note is a chip right after the name on the focused pane's selected row, in one line even when given several or styled ones;
 // it takes no keys, and with no row to attach to it sits at the bottom right above the key line.
 func TestNoteChipSitsOnSelectedRow(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.choose("develop")
 	m.toast(ToastTip, "Already in sync", "with "+fg(cKey).bold().r("origin"))

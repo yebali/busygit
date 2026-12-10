@@ -10,6 +10,7 @@ import (
 )
 
 func TestCreateAndPublishBranchFromHelp(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	m := repoModel(t, r, r.Dir)
 	m.choose("develop")
@@ -36,6 +37,7 @@ func TestCreateAndPublishBranchFromHelp(t *testing.T) {
 }
 
 func TestStageQueueRecoversFromLockedIndex(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	r.Write(r.Dir, "f1.txt", "changed\n")
 	r.Write(r.Dir, "new.txt", "untracked\n")
@@ -74,6 +76,7 @@ func TestStageQueueRecoversFromLockedIndex(t *testing.T) {
 }
 
 func TestSearchWrapsAcrossMatchingBranches(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	drive(t, m, key("/"), tea.PasteMsg{Content: "FEATURE/"})
 	hits := m.searchHits()

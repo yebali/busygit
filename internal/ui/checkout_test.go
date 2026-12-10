@@ -31,6 +31,7 @@ func mainDevelopRepo(t *testing.T) *gittest.Repo {
 }
 
 func TestSwitchBlockedWhenDirty(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	r.Write(r.Dir, "f1.txt", "changed\n")
 	m := repoModel(t, r, r.Dir)
@@ -45,6 +46,7 @@ func TestSwitchBlockedWhenDirty(t *testing.T) {
 }
 
 func TestSwitchNoWorktree(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	m := repoModel(t, r, r.Dir)
 	m.choose("develop")
@@ -77,6 +79,7 @@ func TestMoveToOwnWorktree(t *testing.T) {
 }
 
 func TestWorktreeVanishedFallsBack(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	wt := filepath.Join(r.Root, "wt-dev")
 	r.Git("worktree", "add", "-q", wt, "develop")

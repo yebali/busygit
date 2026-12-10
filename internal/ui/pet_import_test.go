@@ -51,6 +51,7 @@ func folderNames(t *testing.T, dir string) []string {
 }
 
 func TestPetImportCopiesPacksThatOutliveTheirSource(t *testing.T) {
+	t.Parallel()
 	src := filepath.Join(t.TempDir(), "my pets")
 	installTestPack(t, filepath.Join(src, "fox"), "Fox")
 	installTestPack(t, filepath.Join(src, "owl"), "Owl")
@@ -92,6 +93,7 @@ func TestPetImportCopiesPacksThatOutliveTheirSource(t *testing.T) {
 }
 
 func TestPetImportUsesManifestIDAndReplaces(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "pets")
 	made := filepath.Join(t.TempDir(), "fox")
 	installTestPack(t, made, "Fox")
@@ -135,6 +137,7 @@ func TestPetImportUsesManifestIDAndReplaces(t *testing.T) {
 }
 
 func TestPetImportRejects(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "pets")
 	base := t.TempDir()
 	installTestPack(t, filepath.Join(base, "cat"), "Not a cat")
@@ -161,6 +164,7 @@ func TestPetImportRejects(t *testing.T) {
 }
 
 func TestDroppedPaths(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	spaced := filepath.Join(base, "my pets")
 	plain := filepath.Join(base, "fox")
@@ -201,6 +205,7 @@ func TestDroppedPaths(t *testing.T) {
 }
 
 func TestMyPetImportsADroppedFolder(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 100, 30)
 	m.statePath = filepath.Join(t.TempDir(), "state.json")
 	src := filepath.Join(t.TempDir(), "drop me")
@@ -245,6 +250,7 @@ func TestMyPetImportsADroppedFolder(t *testing.T) {
 }
 
 func TestMyPetImportsATypedFolderWithTab(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 100, 30)
 	m.statePath = filepath.Join(t.TempDir(), "state.json")
 	parent := t.TempDir()

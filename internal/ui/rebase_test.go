@@ -19,6 +19,7 @@ func featureRepo(t *testing.T) *gittest.Repo {
 }
 
 func TestRebaseConfirmShowsDirection(t *testing.T) {
+	t.Parallel()
 	r := featureRepo(t)
 	m := repoModel(t, r, r.Dir)
 	m.choose("release")
@@ -38,6 +39,7 @@ func TestRebaseConfirmShowsDirection(t *testing.T) {
 }
 
 func TestRebaseConflictToast(t *testing.T) {
+	t.Parallel()
 	r := featureRepo(t)
 	r.Git("switch", "-q", "develop")
 	r.CommitFile("a.txt", "theirs\n", "d1")
@@ -62,6 +64,7 @@ func TestRebaseConflictToast(t *testing.T) {
 }
 
 func TestMergeDialogDisablesFF(t *testing.T) {
+	t.Parallel()
 	r := featureRepo(t)
 	r.Git("switch", "-q", "develop")
 	r.CommitFile("d.txt", "d\n", "d1")

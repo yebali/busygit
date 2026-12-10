@@ -9,6 +9,7 @@ import (
 var someFiles = Hint{TreeRows: 9, TreeFit: 50, HasFiles: true}
 
 func TestComputeDefault(t *testing.T) {
+	t.Parallel()
 	p := Compute(160, 50, state.Sizes{}, someFiles)
 	if p.Rows != 48 || p.LRows != 45 || p.LW != 50 || p.TH != 11 || p.DH != 22 || p.Keys.Y != 49 {
 		t.Fatalf("%+v", p)
@@ -35,6 +36,7 @@ func TestComputeDefault(t *testing.T) {
 }
 
 func TestResizeClampsWithReason(t *testing.T) {
+	t.Parallel()
 	p := Compute(160, 50, state.Sizes{}, someFiles)
 	s, why := Resize(p, state.Sizes{}, SizeLeft, 5)
 	if s.Left != 20.0/160 || why != "The left column can't be narrower than 20" {
@@ -60,6 +62,7 @@ func TestResizeClampsWithReason(t *testing.T) {
 }
 
 func TestComputeAnySizeNoPanic(t *testing.T) {
+	t.Parallel()
 	for w := 0; w <= 200; w++ {
 		for h := 0; h <= 60; h++ {
 			for _, has := range []bool{false, true} {
@@ -81,6 +84,7 @@ func TestComputeAnySizeNoPanic(t *testing.T) {
 }
 
 func TestNarrowStacks(t *testing.T) {
+	t.Parallel()
 	p := Compute(70, 40, state.Sizes{}, someFiles)
 	if !p.Narrow || p.Tree.W != 70 || p.Graph.Y <= p.Tree.Y || p.Files.Y <= p.Graph.Y || p.DiffB.X != p.Files.W || p.Files.W+p.DiffB.W != 70 {
 		t.Fatalf("%+v", p)
@@ -91,6 +95,7 @@ func TestNarrowStacks(t *testing.T) {
 }
 
 func TestSplitAt(t *testing.T) {
+	t.Parallel()
 	p := Compute(160, 50, state.Sizes{}, someFiles)
 	cases := []struct {
 		x, y int

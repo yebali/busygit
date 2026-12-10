@@ -9,6 +9,7 @@ import (
 )
 
 func TestAuthErr(t *testing.T) {
+	t.Parallel()
 	for msg, want := range map[string]bool{
 		"remote: Permission to yebali/busygit.git denied to someone.\nfatal: unable to access 'https://github.com/yebali/busygit.git/': The requested URL returned error: 403": true,
 		"remote: Repository not found.\nfatal: repository 'https://github.com/o/private.git/' not found":                                                                       true,
@@ -25,6 +26,7 @@ func TestAuthErr(t *testing.T) {
 
 // A command run as a gh account sees only that account's token, even over a helper configured for the host.
 func TestAccountCredentialsReplaceHelpers(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("config", "credential.https://example.com.helper", "!f() { echo password=wrong; }; f")
 	cmd := Runner{Dir: r.Dir, as: &account{"me", "tok"}}.cmd(context.Background(), "credential", "fill")

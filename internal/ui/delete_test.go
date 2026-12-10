@@ -15,6 +15,7 @@ func delList(t *testing.T, m *Model) *listBox {
 }
 
 func TestDeleteDefaultScope(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.choose("feature/signup")
 	out := drive(t, m, key("d"))
@@ -44,6 +45,7 @@ func TestDeleteDefaultScope(t *testing.T) {
 }
 
 func TestDeleteBlocked(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.choose("develop")
 	if out := drive(t, m, key("d")); !strings.Contains(out, "Root branch") || m.mod != nil {
@@ -60,6 +62,7 @@ func TestDeleteBlocked(t *testing.T) {
 }
 
 func TestDeleteDialogMovesChildren(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	r.Git("switch", "-q", "-c", "feature/p", "develop")
 	r.CommitFile("p.txt", "p\n", "p1")

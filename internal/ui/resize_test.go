@@ -12,6 +12,7 @@ import (
 
 // Pane sizes change only by dragging a border. [ ] { } do not change pane size ({ } move tabs, [ ] switch to tags).
 func TestResizeKeysDoNothing(t *testing.T) {
+	t.Parallel()
 	m := cartModel(t, false)
 	drive(t, m)
 	p := m.p
@@ -27,6 +28,7 @@ func TestResizeKeysDoNothing(t *testing.T) {
 }
 
 func TestResizeLimitShowsReason(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	drive(t, m)
 	lw := m.p.LW
@@ -53,6 +55,7 @@ func stateModel(t *testing.T) (*Model, string) {
 }
 
 func TestResetSizes(t *testing.T) {
+	t.Parallel()
 	m, sp := stateModel(t)
 	lw := m.p.LW
 	drive(t, m,
@@ -72,6 +75,7 @@ func TestResetSizes(t *testing.T) {
 }
 
 func TestDragSplitter(t *testing.T) {
+	t.Parallel()
 	m, sp := stateModel(t)
 	lw := m.p.LW
 	drive(t, m,
@@ -97,6 +101,7 @@ func TestDragSplitter(t *testing.T) {
 
 // Hovering or dragging a border shows no size-number hint. Only the border color changes.
 func TestBorderShowsNoSizeLabel(t *testing.T) {
+	t.Parallel()
 	m := cartModel(t, false)
 	drive(t, m)
 	ty, th := m.p.Tree.Y+m.p.TH, m.p.TH

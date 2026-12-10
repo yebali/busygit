@@ -10,6 +10,7 @@ import (
 
 // In the Files pane, space and a mark uncommitted files and d discards them after a confirmation whose default is Cancel.
 func TestDiscardMarkedFiles(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	r.Write(r.Dir, "f1.txt", "changed\n")
 	r.Write(r.Dir, "new.txt", "new\n")
@@ -53,6 +54,7 @@ func TestDiscardMarkedFiles(t *testing.T) {
 
 // With no marks d discards the file under the cursor; on a commit's files the keys only explain, instead of acting on the branch.
 func TestDiscardCursorFileAndCommitFiles(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	r.Write(r.Dir, "f1.txt", "changed\n")
 	r.Write(r.Dir, "new.txt", "new\n")
@@ -75,6 +77,7 @@ func TestDiscardCursorFileAndCommitFiles(t *testing.T) {
 
 // In a worktree's changes a file is green when staged and red when not (as in git status); in a commit the letter's color says the kind of change.
 func TestFileColors(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		f    git.FileChange
 		wt   bool
@@ -103,6 +106,7 @@ func TestFileColors(t *testing.T) {
 
 // s stages and u unstages the file under the cursor, or the marked files; the marks go so the names show their new color.
 func TestStageUnstageKeys(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	r.Write(r.Dir, "f1.txt", "changed\n")
 	r.Write(r.Dir, "new.txt", "new\n")
@@ -145,6 +149,7 @@ func TestStageUnstageKeys(t *testing.T) {
 
 // A palette command keeps its branch meaning in the Files pane, where its letter marks or discards files.
 func TestPaletteBranchKeysInFiles(t *testing.T) {
+	t.Parallel()
 	m := cartModel(t, false) // feature/cart: a worktree with 3 uncommitted files
 	hereDirty(m)
 	if drive(t, m, key("3")); m.focus != FocusFiles || m.sel != "feature/cart" {
@@ -162,6 +167,7 @@ func TestPaletteBranchKeysInFiles(t *testing.T) {
 
 // s and u change the screen before git runs; keys pressed in a row queue up instead of being refused, and the list matches git once they are done.
 func TestStageShowsFirst(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	r.Write(r.Dir, "f1.txt", "changed\n")
 	r.Write(r.Dir, "new.txt", "new\n")
@@ -208,6 +214,7 @@ func TestStageShowsFirst(t *testing.T) {
 
 // A staged new file is deleted by a discard just like an untracked one, so the warning counts it too.
 func TestDiscardWarnsStagedNewFiles(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.askDiscard(&m.wt, chgSource{Dir: "/x"}, []git.FileChange{{Path: "a.go", Status: 'A', Staged: true}, {Path: "b.go", Status: 'A', Untracked: true}, {Path: "c.go", Status: 'M'}})
 	if out := drive(t, m); !strings.Contains(out, "2 new files will be deleted") {

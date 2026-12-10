@@ -30,6 +30,7 @@ func wantAll(t *testing.T, out string, want ...string) {
 
 // p on a diverged branch asks how to pull instead of pointing at r; reset drops the local commit and names the old tip.
 func TestPullDivergedReset(t *testing.T) {
+	t.Parallel()
 	r, mine, theirs := divergedMain(t)
 	m := repoModel(t, r, r.Dir)
 	m.choose("main")
@@ -49,6 +50,7 @@ func TestPullDivergedReset(t *testing.T) {
 }
 
 func TestPullDivergedRebase(t *testing.T) {
+	t.Parallel()
 	r, _, theirs := divergedMain(t)
 	m := repoModel(t, r, r.Dir)
 	m.choose("main")
@@ -60,6 +62,7 @@ func TestPullDivergedRebase(t *testing.T) {
 }
 
 func TestPullDivergedMerge(t *testing.T) {
+	t.Parallel()
 	r, mine, theirs := divergedMain(t)
 	m := repoModel(t, r, r.Dir)
 	m.choose("main")
@@ -72,6 +75,7 @@ func TestPullDivergedMerge(t *testing.T) {
 
 // A root only ahead of origin offers the reset alone, and the selection starts on the disabled rebase, so p enter drops nothing.
 func TestPullRootAheadOffersReset(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	mine := r.Commit("slip")
 	m := repoModel(t, r, r.Dir)
@@ -89,6 +93,7 @@ func TestPullRootAheadOffersReset(t *testing.T) {
 }
 
 func TestPullNonRootAheadPointsAtPush(t *testing.T) {
+	t.Parallel()
 	d := fakeData()
 	d.Snap.Get("feature/cart").Origin = hx("c2")
 	d.Ori["feature/cart"] = git.OriRel{Kind: git.OriOut, Ahead: 1}
@@ -101,6 +106,7 @@ func TestPullNonRootAheadPointsAtPush(t *testing.T) {
 
 // Rebase and merge need a clean worktree of the branch; reset works without one, through update-ref.
 func TestPullDivergedNeedsWorktree(t *testing.T) {
+	t.Parallel()
 	d := fakeData()
 	d.Snap.Get("feature/old-report").Origin = hx("o3")
 	d.Ori["feature/old-report"] = git.OriRel{Kind: git.OriDiv, Ahead: 1, Behind: 1}

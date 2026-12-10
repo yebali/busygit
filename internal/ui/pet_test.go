@@ -20,6 +20,7 @@ import (
 const petFrames = 20
 
 func TestPetPaletteSettingsAndPersistence(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 100, 30)
 	m.statePath = filepath.Join(t.TempDir(), "state.json")
 	if m.syncPet() != nil || m.pet.pending {
@@ -48,6 +49,7 @@ func TestPetPaletteSettingsAndPersistence(t *testing.T) {
 }
 
 func TestPetRoamsVisiblePaneFloors(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 120, 40)
 	// Exercise uninterrupted crossings with a pack that has no optional actions.
 	pack := builtInPets[0]
@@ -99,6 +101,7 @@ func TestPetRoamsVisiblePaneFloors(t *testing.T) {
 }
 
 func TestPetDragOwnsMouseAndHiddenPaneRecovery(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 130, 35)
 	m.pet.prefs = state.Pet{Kind: "cat", Enabled: true}
 	drive(t, m)
@@ -131,6 +134,7 @@ func TestPetDragOwnsMouseAndHiddenPaneRecovery(t *testing.T) {
 }
 
 func TestPetFramesFitBothRenderers(t *testing.T) {
+	t.Parallel()
 	art := petRenderer{packs: builtInPets}
 	for k := range builtInPets {
 		for pose := range builtInPets[k].clips {
@@ -157,6 +161,7 @@ func TestPetFramesFitBothRenderers(t *testing.T) {
 }
 
 func TestPetFrameEdgesStayInTheirVirtualCells(t *testing.T) {
+	t.Parallel()
 	const size = 24
 	src := image.NewNRGBA(image.Rect(0, 0, petFrames*size, 6*size))
 	// A single opaque pixel at each corner would be lost by the text renderer's threshold.
@@ -200,6 +205,7 @@ func TestPetFrameEdgesStayInTheirVirtualCells(t *testing.T) {
 }
 
 func TestPetSearchOnPetBranch(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 100, 30)
 	b := m.d.Snap.Get("feature/signup")
 	b.Name = "feature/window-pets"
@@ -212,6 +218,7 @@ func TestPetSearchOnPetBranch(t *testing.T) {
 }
 
 func TestPetTimingAndSubcellTravel(t *testing.T) {
+	t.Parallel()
 	advance := func(steps []time.Duration) *Model {
 		m := fakeWith(fakeData(), 120, 40)
 		var now = time.Unix(100, 0)
@@ -245,6 +252,7 @@ func TestPetTimingAndSubcellTravel(t *testing.T) {
 }
 
 func TestPetFractionalTilePreservesPixelsAndHits(t *testing.T) {
+	t.Parallel()
 	art := petRenderer{packs: builtInPets}
 	art.fitCells(8, 18)
 	base := petFrameKey{kind: 0, row: 1, frame: builtInPets[0].clips[0].frames - 1, height: 5, graphics: true}
@@ -277,6 +285,7 @@ func TestPetFractionalTilePreservesPixelsAndHits(t *testing.T) {
 }
 
 func TestPetTickReusesPanesUntilInput(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 120, 40)
 	m.pet.prefs.Enabled = true
 	drive(t, m)
@@ -308,6 +317,7 @@ func checkPreviewUpload(t *testing.T, art *petRenderer, key petFrameKey) {
 }
 
 func TestPetGraphicsPreserveTextWhileMovingAndHiding(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 120, 40)
 	m.img = true
 	m.pet.prefs = state.Pet{Enabled: true, Paused: true, Kind: "cat"}
@@ -374,6 +384,7 @@ func TestPetGraphicsPreserveTextWhileMovingAndHiding(t *testing.T) {
 }
 
 func TestPetTextFallbackProtectsPartialGraphemes(t *testing.T) {
+	t.Parallel()
 	// The first cell is just shy of opaque, the second is opaque, and the
 	// third is transparent. Even one transparent pixel must protect the text.
 	im := image.NewNRGBA(image.Rect(0, 0, 6, 2))
@@ -412,6 +423,7 @@ func TestPetTextFallbackProtectsPartialGraphemes(t *testing.T) {
 }
 
 func TestPetReleasedAboveFloorAcceleratesAndLands(t *testing.T) {
+	t.Parallel()
 	for _, pack := range builtInPets {
 		kind := pack.id
 		t.Run(kind, func(t *testing.T) {
@@ -463,6 +475,7 @@ func TestPetReleasedAboveFloorAcceleratesAndLands(t *testing.T) {
 }
 
 func TestPetCatchDuringFallAndResumeRoaming(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 120, 48)
 	now := time.Unix(100, 0)
 	m.now = func() time.Time { return now }

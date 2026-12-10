@@ -10,6 +10,7 @@ import (
 )
 
 func TestPollTracksExternalTagChanges(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	first := r.Git("rev-parse", "HEAD")
 	second := r.Commit("next")
@@ -59,6 +60,7 @@ func TestFocusTriggersReload(t *testing.T) {
 }
 
 func TestPollSkipsWhenUnchanged(t *testing.T) {
+	t.Parallel()
 	r := mainDevelopRepo(t)
 	m := repoModel(t, r, r.Dir)
 	m.bgFetchAt = m.now() // no background fetch in this test (TestAutoFetch covers it)

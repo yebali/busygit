@@ -163,6 +163,9 @@ func synth(n int) ([]Row, []Head) {
 }
 
 func TestLayLargeIsFast(t *testing.T) {
+	if raceOn {
+		t.Skip("the race detector makes wall-clock limits measure itself; Windows CI runs this without -race")
+	}
 	rows, heads := synth(30000)
 	start := time.Now()
 	l := Lay(rows, heads, "#6E7480")

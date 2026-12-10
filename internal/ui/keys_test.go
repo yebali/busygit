@@ -10,6 +10,7 @@ import (
 
 // The key-hint line lists the keys of the focused pane, between : ? and q.
 func TestKeyHintsFollowPane(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(withTags(fakeData()), 160, 50)
 	for _, c := range []struct {
 		focus     Focus
@@ -40,6 +41,7 @@ func TestKeyHintsFollowPane(t *testing.T) {
 }
 
 func TestKeyHintsVim(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	m.focus = FocusTree
 	line := strings.TrimSpace(ansi.Strip(m.renderKeys(0, 1<<10)))
@@ -69,6 +71,7 @@ func TestKeyHintsVim(t *testing.T) {
 }
 
 func TestKeyHintsPending(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	m.focus = FocusTree
 	drive(t, m, key("5"), key("d"))
@@ -87,6 +90,7 @@ func TestKeyHintsPending(t *testing.T) {
 }
 
 func TestKeyHintClickVim(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	deletable(t, m)
 	m.hits = nil
@@ -103,6 +107,7 @@ func TestKeyHintClickVim(t *testing.T) {
 }
 
 func TestHelpVimRows(t *testing.T) {
+	t.Parallel()
 	m := vimModel(t, true)
 	keysOf := func() []string {
 		var ks []string

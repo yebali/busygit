@@ -29,6 +29,7 @@ func realModel(t *testing.T) (*Model, *gittest.Repo) {
 }
 
 func TestFetchOK(t *testing.T) {
+	t.Parallel()
 	m, r := realModel(t)
 	c := r.Clone()
 	r.GitIn(c, "switch", "-q", "develop")
@@ -44,6 +45,7 @@ func TestFetchOK(t *testing.T) {
 }
 
 func TestPushDivergedAsksConfirm(t *testing.T) {
+	t.Parallel()
 	d := fakeData()
 	d.Snap.Get("feature/cart").Origin = hx("c2")
 	d.Ori["feature/cart"] = git.OriRel{Kind: git.OriDiv, Ahead: 1, Behind: 1}
@@ -60,6 +62,7 @@ func TestPushDivergedAsksConfirm(t *testing.T) {
 }
 
 func TestBusyBlocksSecondOp(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.busyOp = "Fetching"
 	if out := drive(t, m, key("f")); !strings.Contains(out, "Already working on it") {
@@ -69,6 +72,7 @@ func TestBusyBlocksSecondOp(t *testing.T) {
 
 // The gh account that reached an origin is kept per origin across runs, and dropped once the configured credentials work again.
 func TestRememberAccount(t *testing.T) {
+	t.Parallel()
 	m, _ := stateModel(t)
 	const o = "https://github.com/o/r.git"
 	saved := func() map[string]string { return state.LoadMap(accountsPath(m.statePath)) }
@@ -86,6 +90,7 @@ func TestRememberAccount(t *testing.T) {
 // The focused tab fetches by itself once its last fetch is older than fetchEvery: quietly, and the poll then rereads what moved.
 // A failure shows only next to "last fetch" and is retried no sooner than fetchEvery.
 func TestAutoFetch(t *testing.T) {
+	t.Parallel()
 	m, r := realModel(t)
 	now := time.Now()
 	m.now = func() time.Time { return now }
@@ -119,6 +124,7 @@ func TestAutoFetch(t *testing.T) {
 
 // While a background fetch runs, commands that reach origin wait instead of racing it for the same refs.
 func TestBackgroundFetchHoldsRemoteOps(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.bgFetch = true
 	if out := drive(t, m, key("f")); !strings.Contains(out, "Already fetching") || m.busyOp != "" {
@@ -132,6 +138,7 @@ func TestBackgroundFetchHoldsRemoteOps(t *testing.T) {
 
 // p on a checked-out branch fetches first, like git pull: it takes commits origin got after the last fetch too.
 func TestPullFetchesFirst(t *testing.T) {
+	t.Parallel()
 	m, r := realModel(t)
 	c := r.Clone()
 	r.CommitIn(c, "seen")
@@ -151,6 +158,7 @@ func TestPullFetchesFirst(t *testing.T) {
 
 // A fetch made a moment ago, by f or outside busygit, counts: no background fetch until it is fetchEvery old.
 func TestAutoFetchWaitsAfterRecentFetch(t *testing.T) {
+	t.Parallel()
 	m, r := realModel(t)
 	r.Git("fetch", "-q", "origin")
 	drive(t, m, tea.FocusMsg{}) // reread: last fetch just now

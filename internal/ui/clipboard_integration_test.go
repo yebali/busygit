@@ -9,6 +9,7 @@ import (
 
 // Opt in only on a disposable desktop: this exercises the real clipboard.
 func TestDesktopClipboardRoundTrip(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("BUSYGIT_TEST_DESKTOP_CLIPBOARD") != "1" {
 		t.Skip("requires an isolated desktop clipboard")
 	}

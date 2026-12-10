@@ -22,6 +22,7 @@ func lineWith(out, s string) string {
 }
 
 func TestGraphShowsChipsAndColumns(t *testing.T) {
+	t.Parallel()
 	out := drive(t, fakeWith(fakeData(), 160, 50))
 	for _, s := range []string{"Commits · all branches", " feature/cart ", "✓develop", "origin/bugfix/stock-count", "today ", "kim"} {
 		if !strings.Contains(out, s) {
@@ -35,6 +36,7 @@ func TestGraphShowsChipsAndColumns(t *testing.T) {
 
 // The selected tip row lights up and eases back to a faint tint. Ticks run only for the latest selection and stop when the fade ends.
 func TestGraphSelectedTipFades(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	clock := func() time.Time { return now }
 	lit, rest := sty{bg: mix(cKey, cBg, .72)}.sgr(), sty{bg: mix(cKey, cBg, .22)}.sgr()
@@ -77,6 +79,7 @@ func TestGraphSelectedTipFades(t *testing.T) {
 // If equal to origin, origin follows the name; if different, origin/name stands as a separate chip,
 // and each commit in between gets ↑ (to push) or ↓ (to pull) before its hash. Shown even when the branch is not selected.
 func TestGraphOriginMarks(t *testing.T) {
+	t.Parallel()
 	d := fakeData()
 	d.Snap.Get("feature/old-report").Origin = hx("o2")
 	d.Ori["feature/old-report"] = git.OriRel{Kind: git.OriOut, Ahead: 2}
@@ -101,6 +104,7 @@ func TestGraphOriginMarks(t *testing.T) {
 
 // A branch without a remote gets no mark before the hash, only a ∅ after its chip (same as the Branches pane).
 func TestGraphNoRemoteBranch(t *testing.T) {
+	t.Parallel()
 	d := fakeData()
 	d.Snap.Get("feature/old-report").Origin = ""
 	d.Ori["feature/old-report"] = git.OriRel{Kind: git.OriNone}
@@ -116,6 +120,7 @@ func TestGraphNoRemoteBranch(t *testing.T) {
 }
 
 func TestDiverge(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	short := func(hs []string) string {
 		var out []string
@@ -139,6 +144,7 @@ func TestDiverge(t *testing.T) {
 }
 
 func TestGraphRangeTitle(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 30)
 	out := drive(t, m)
 	h := m.p.Graph.H - 2
@@ -148,6 +154,7 @@ func TestGraphRangeTitle(t *testing.T) {
 }
 
 func TestGraphNarrowHidesAuthorDate(t *testing.T) {
+	t.Parallel()
 	out := drive(t, fakeWith(fakeData(), 70, 40))
 	if strings.Contains(out, "kim") {
 		t.Fatal("author shown in narrow")
@@ -158,6 +165,7 @@ func TestGraphNarrowHidesAuthorDate(t *testing.T) {
 }
 
 func TestGraphWheelKeepsCursor(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 20)
 	drive(t, m)
 	top, cur := m.gTop, m.gCursor
@@ -169,6 +177,7 @@ func TestGraphWheelKeepsCursor(t *testing.T) {
 }
 
 func TestGraphCursorSelectsChipBranch(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.focus = FocusGraph
 	m.gCursor = hx("d8")
@@ -184,6 +193,7 @@ func TestGraphCursorSelectsChipBranch(t *testing.T) {
 
 // Clicking a chip in the Commits pane selects that branch, not that commit (the chip hit is found before the row hit).
 func TestGraphChipClickChoosesBranch(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	drive(t, m)
 	r := m.p.Graph

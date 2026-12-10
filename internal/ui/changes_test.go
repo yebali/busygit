@@ -49,6 +49,7 @@ func hereModel(t *testing.T) *Model {
 }
 
 func TestChangesFollowTreeSelection(t *testing.T) {
+	t.Parallel()
 	m := cartModel(t, false)
 	out := drive(t, m, key("down"), key("up"))
 	if m.sel != "feature/cart" {
@@ -68,6 +69,7 @@ func TestChangesFollowTreeSelection(t *testing.T) {
 
 // A branch with no worktree has no uncommitted changes: 5 says so, and the Files pane keeps listing this folder's.
 func TestChangesNoWorktree(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	fakeChanges(m, false)
 	m.choose("feature/old-report")
@@ -78,6 +80,7 @@ func TestChangesNoWorktree(t *testing.T) {
 
 // The Files pane lists only the uncommitted changes of this folder (the ✓ branch); another branch's changes and a commit's files go to the Diff pane's tree.
 func TestFilesPaneListsOnlyHere(t *testing.T) {
+	t.Parallel()
 	m := cartModel(t, false) // develop (✓) is clean, feature/cart has 3 uncommitted files in its own worktree
 	out := drive(t, m)
 	files := strings.Join(paneLines(out, m.p.Files), "\n")
@@ -101,6 +104,7 @@ func TestFilesPaneListsOnlyHere(t *testing.T) {
 
 // Coming from the Files pane, the Diff pane shows only the diff (the Files pane is its tree, with the same cursor); ← steps back out through the Files pane.
 func TestDiffTreeMirrorsFilesPane(t *testing.T) {
+	t.Parallel()
 	m := hereModel(t)
 	out := drive(t, m, key("enter"), key("down"))
 	if m.focus != FocusFiles || m.wt.files[m.wt.fi].Path != "src/cart/CartApi.kt" || !strings.Contains(strings.Join(paneLines(out, m.p.DiffB), "\n"), "Uncommitted · develop") {
@@ -133,6 +137,7 @@ func paneLines(out string, r Rect) []string {
 }
 
 func TestArrowRightGoesToWIPRow(t *testing.T) {
+	t.Parallel()
 	m := cartModel(t, false)
 	drive(t, m, key("right"), key("right"))
 	if m.gCursor != "~feature/cart" || m.focus != FocusDTree {
@@ -141,6 +146,7 @@ func TestArrowRightGoesToWIPRow(t *testing.T) {
 }
 
 func TestFocusChainRightLeft(t *testing.T) {
+	t.Parallel()
 	m := cartModel(t, false)
 	drive(t, m, key("right"), key("right"), key("right"), key("right"))
 	if m.focus != FocusDiff {
@@ -157,6 +163,7 @@ func TestFocusChainRightLeft(t *testing.T) {
 }
 
 func TestDiffCutNotice(t *testing.T) {
+	t.Parallel()
 	m := cartModel(t, true)
 	if out := drive(t, m, key("right"), key("right")); !strings.Contains(out, "Too big · showing the first 1,000 lines") {
 		t.Fatal("cut notice missing")
@@ -164,6 +171,7 @@ func TestDiffCutNotice(t *testing.T) {
 }
 
 func TestMergeCommitTitle(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	fakeChanges(m, false)
 	m.focus = FocusGraph
@@ -174,6 +182,7 @@ func TestMergeCommitTitle(t *testing.T) {
 }
 
 func TestNoWorktreeBranchGoesToTipCommit(t *testing.T) {
+	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	fakeChanges(m, false)
 	m.choose("feature/old-report")
@@ -184,6 +193,7 @@ func TestNoWorktreeBranchGoesToTipCommit(t *testing.T) {
 }
 
 func TestFileTreeCompactsAndOrders(t *testing.T) {
+	t.Parallel()
 	order, rows := fileTree([]git.FileChange{{Path: "README.md"}, {Path: "api/src/main/a/A.kt"}, {Path: "api/src/main/a/b/B.kt"}, {Path: "api/src/test/T.kt"}, {Path: "docs/x.md"}})
 	var got []string
 	for _, r := range rows {
@@ -202,6 +212,7 @@ func TestFileTreeCompactsAndOrders(t *testing.T) {
 
 // ↑↓ move over the file rows and the folder rows; the cursor starts on the first file.
 func TestFilesArrowsStopOnDirRows(t *testing.T) {
+	t.Parallel()
 	m := hereModel(t)
 	out := drive(t, m, key("enter"), key("down"), key("down"), key("down"))
 	if f, _ := m.wt.cur(chgSource{Key: m.wt.key}); m.focus != FocusFiles || f.Path != "src/cart/Total.kt" || !strings.Contains(out, "│ src/cart/Total.kt") {

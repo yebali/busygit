@@ -5,6 +5,7 @@ import (
 )
 
 func TestDivergenceProtectsBothHistories(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "develop")
 	local := r.CommitFile("local", "local work", "local")
@@ -30,6 +31,7 @@ func TestDivergenceProtectsBothHistories(t *testing.T) {
 }
 
 func TestPullFastForwardCheckedOut(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	c := r.Clone()
 	r.GitIn(c, "switch", "-q", "develop")
@@ -47,6 +49,7 @@ func TestPullFastForwardCheckedOut(t *testing.T) {
 }
 
 func TestPullNotCheckedOut(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("branch", "feature/x")
 	r.Git("push", "-q", "origin", "feature/x")
@@ -64,6 +67,7 @@ func TestPullNotCheckedOut(t *testing.T) {
 }
 
 func TestPushSetsUpstream(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "-c", "feature/new")
 	r.Commit("n1")
@@ -77,6 +81,7 @@ func TestPushSetsUpstream(t *testing.T) {
 }
 
 func TestPushForceWithLease(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "-c", "feature/f")
 	r.Commit("f1")
@@ -99,6 +104,7 @@ func TestPushForceWithLease(t *testing.T) {
 }
 
 func TestFetchError(t *testing.T) {
+	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("remote", "set-url", "origin", r.Root+"/nope.git")
 	err := Fetch(ctx, Runner{Dir: r.Dir})
