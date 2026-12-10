@@ -12,6 +12,7 @@ type Sizes struct {
 	Left float64 `json:"left,omitempty"`     // left column (Branches / Uncommitted) width / screen width
 	Tree float64 `json:"branches,omitempty"` // Branches pane height / pane area height
 	Diff float64 `json:"diff,omitempty"`     // diff pane height / pane area height
+	Vim  bool    `json:"vim,omitempty"`      // Vim keys switch (saved here with the rest of the window state)
 }
 
 // Path is os.UserConfigDir()/busygit/state.json.

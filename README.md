@@ -41,6 +41,7 @@ busygit puts those answers side by side:
 - 🗂️ **Tabs** — one per project, reopened the next time you start; drag a tab to reorder.
 - 🖱️ **Mouse support** — click rows and labels, drag pane borders to resize and tabs to reorder.
 - **Window pets** are off by default. Press `:`, search for `pet`, and open **My pet** to enable Cat or an installed pet pack. It walks along the bottoms of panes 2–5 and flies between visible panes. Drag it into a pane and release it above the floor to watch it fall. You can catch it midair or let it land. The same menu lets you import a pet pack from a folder, change its name, preview its movements, or pause roaming.
+- ⌨️ **Vim keys** (off by default; turn on from `:`) — `hjkl`, `gg`/`G`, page moves, counts like `5j`, `ctrl+w` pane jumps, `dd`/`yy`, and `V` to mark a range of files. See [Vim keys](#vim-keys).
 - ⌨️ **Input-method friendly** — on macOS the keyboard is switched to English while busygit runs and restored on exit; keys also work when a Korean source is active.
 
 ## Requirements
@@ -177,6 +178,25 @@ The screen has five panes. Jump to any of them with its number, or walk through 
 The bottom line shows the keys of the focused pane. Press `?` any time for the full list and what every symbol means:
 
 <img src="assets/keys.png" alt="busygit help overlay listing every key and the legend" width="100%">
+
+### Vim keys
+
+Turn them on from the command palette: press `:` and pick **Vim keys: turn on**. The setting is remembered; pick it again to turn it off. While it is on, the right end of the bottom line shows `VIM`, or the keys of a sequence you are typing (`5d`). Arrow keys and every key not listed below work as before.
+
+| Key | Action |
+|---|---|
+| `h` `j` `k` `l` | Left · down · up · right |
+| `gg` · `G` | Top · bottom of the pane |
+| `ctrl+d` `ctrl+u` · `ctrl+f` `ctrl+b` | Half page · full page down / up (inside tmux, `ctrl+b` goes to tmux) |
+| `5j`, `3ctrl+d` | A count repeats a move. Digits are counts, so `1`–`5` no longer jump to panes |
+| `ctrl+w` then `h` `j` `k` `l` · `w` | Jump to the pane in that direction · next pane |
+| `n` · `N` | Next · previous hit of the last `/` search |
+| `dd` · `yy` | Delete (in Files: discard) · Copy the worktree path. A single `d` or `y` waits for the second key |
+| `V` in a file list | In Files or the Diff pane's file tree, mark a range with `j` `k` (a folder row marks its files); it adds to the files marked with `space`, and `s` `u` `dd` act on all of them. Uncommitted changes only. `esc` stops |
+| `za` | Fold or open the `origin only` group |
+| `ctrl+n` `ctrl+p` | Move in lists you can type into (commands, help, new tab); letters there still type |
+
+`{` `}` still switch tabs. A key that doesn't finish a sequence cancels it.
 
 ## How it works
 

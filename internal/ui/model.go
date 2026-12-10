@@ -148,6 +148,8 @@ type Model struct {
 	saveWarned              bool
 	mod                     modal        // open dialog
 	search                  *searchState // open search line
+	vim                     vimState     // Vim keys sequence in progress
+	lastSearch              string       // the last search closed with enter (vim n and N)
 	hinted                  map[string]bool
 	fetching                bool
 	busyOp                  string     // name of the running operation
@@ -400,11 +402,17 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 	case tea.KeyPressMsg:
 		k := msg.String()
+		if m.vimOn() {
+			return m.vimKey(msg, k)
+		}
 		if m.mod == nil && m.search == nil { // outside text-input dialogs, keys pressed in Korean input mode are also read as Latin keys
 			k = latinKey(msg, k)
 		}
 		return m.press(k)
 	case tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg, rzHide:
+		if _, ok := msg.(tea.MouseClickMsg); ok {
+			m.vim.pend, m.vim.count = "", 0 // a click drops a vim sequence in progress
+		}
 		if m.dragPet(msg) {
 			return nil
 		}

@@ -36,13 +36,14 @@ type help struct {
 	i int
 }
 
-func (h *help) rows() [][2]string {
+func (h *help) rows(m *Model) [][2]string {
+	all := m.helpRows()
 	q := strings.ToLower(strings.TrimSpace(h.q))
 	if q == "" {
-		return helpKeys
+		return all
 	}
 	var out [][2]string
-	for _, r := range helpKeys {
+	for _, r := range all {
 		if strings.Contains(strings.ToLower(r[0]), q) || strings.Contains(strings.ToLower(r[1]), q) {
 			out = append(out, r)
 		}
@@ -51,7 +52,7 @@ func (h *help) rows() [][2]string {
 }
 
 func (h *help) run(m *Model, i int) tea.Cmd {
-	rs := h.rows()
+	rs := h.rows(m)
 	if i < 0 || i >= len(rs) {
 		return nil
 	}
@@ -60,8 +61,10 @@ func (h *help) run(m *Model, i int) tea.Cmd {
 	switch {
 	case strings.HasPrefix(k, ":"):
 		return m.openPalette()
-	case k == "↑↓" || k == "←→  tab" || k == "1–5" || k == "esc" || k == "Legend" || k == "":
+	case k == "↑↓" || k == "←→  tab" || k == "1–5" || k == "esc" || k == "Legend" || k == "" || vimOnly(k):
 		return nil
+	case k == "dd" || k == "yy":
+		k = k[:1]
 	case k == "[  ]":
 		k = "]"
 	case k == "{  }":
@@ -73,7 +76,7 @@ func (h *help) run(m *Model, i int) tea.Cmd {
 }
 
 func (h *help) key(m *Model, k string) tea.Cmd {
-	n := len(h.rows())
+	n := len(h.rows(m))
 	switch k {
 	case "esc":
 		m.closeModal()
@@ -100,11 +103,15 @@ func (h *help) view(m *Model) []string {
 	if h.q != "" {
 		body = append(body, " "+fg(cKey).bold().r("/")+" "+h.q+fg(cKey).r("▏"), "")
 	}
-	rs := h.rows()
+	rs := h.rows(m)
+	col := 10
+	if m.vimOn() {
+		col = 16 // room for "ctrl+d  ctrl+u"
+	}
 	rows := max(m.h-10, 3)
 	top := max(min(h.i-rows/2, len(rs)-rows), 0)
 	for j := top; j < len(rs) && j < top+rows; j++ {
-		line := fit(" "+fg(cKey).bold().r(fit(rs[j][0], 10))+" "+fg(cFg).r(rs[j][1]), in)
+		line := fit(" "+fg(cKey).bold().r(fit(rs[j][0], col))+" "+fg(cFg).r(rs[j][1]), in)
 		if j == h.i {
 			line = paint(fg(cKey).r("▌")+ansi.Cut(line, 1, in), cSel)
 		}
