@@ -39,8 +39,9 @@ func (r Runner) cmd(ctx context.Context, args ...string) *exec.Cmd {
 	}
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = r.Dir
-	// fail rather than ask for a password on the terminal (so it neither covers the screen nor steals keys)
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	// fail rather than ask for a password on the terminal (so it neither covers the screen nor steals keys);
+	// LC_ALL=C keeps git's messages in English, the language of the UI and of the text authErr matches
+	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	noTerminal(cmd)
 	if r.as != nil {
 		cmd.Env = append(cmd.Env, "BUSYGIT_GH_USER="+r.as.login, "BUSYGIT_GH_TOKEN="+r.as.token)

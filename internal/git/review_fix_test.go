@@ -89,9 +89,13 @@ func TestDeleteFailureKeepsChildren(t *testing.T) {
 }
 
 // I-9: git does not ask for a password on the terminal (it fails instead of covering the screen).
-func TestRunnerNoTerminalPrompt(t *testing.T) {
-	if !slices.Contains(Runner{}.cmd(ctx, "version").Env, "GIT_TERMINAL_PROMPT=0") {
-		t.Fatal("GIT_TERMINAL_PROMPT=0 missing")
+// Its messages stay English whatever the user's locale, so authErr recognizes a refused login.
+func TestRunnerEnv(t *testing.T) {
+	env := Runner{}.cmd(ctx, "version").Env
+	for _, want := range []string{"GIT_TERMINAL_PROMPT=0", "LC_ALL=C"} {
+		if !slices.Contains(env, want) {
+			t.Fatalf("%s missing", want)
+		}
 	}
 }
 
