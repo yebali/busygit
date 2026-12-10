@@ -66,6 +66,13 @@ func TestImageStemsFollowScrollAndResize(t *testing.T) {
 	if got := sent(m, tea.MouseWheelMsg{X: g.X + 5, Y: g.Y + 3, Button: tea.MouseWheelDown}); len(got) != 1 {
 		t.Fatalf("scroll: %d images", len(got))
 	}
+	// scrolling back shows the image the terminal still holds, under its own ID, without resending
+	if got := sent(m, tea.MouseWheelMsg{X: g.X + 5, Y: g.Y + 3, Button: tea.MouseWheelUp}); len(got) != 0 {
+		t.Fatalf("scroll back: %d images resent", len(got))
+	}
+	if !strings.Contains(m.View().Content, "\x1b[38;5;77m") || len(m.stems) != 2 {
+		t.Fatalf("scroll back: placeholders don't point at image 77 (%d cached)", len(m.stems))
+	}
 	// a window resize resends at the new height
 	got := sent(m, tea.WindowSizeMsg{Width: 120, Height: 16})
 	if want := fmt.Sprintf("c=%d,r=%d", m.stemW(), m.graphH()); len(got) != 1 || !strings.Contains(got[0], want) || m.graphH() != 12 {
@@ -83,6 +90,31 @@ func TestImageStemsFollowScrollAndResize(t *testing.T) {
 	sent(m, key("esc"))
 	if !strings.ContainsRune(m.View().Content, kitty.Placeholder) {
 		t.Fatal("placeholders not back after closing the dialog")
+	}
+}
+
+// Past stemCache positions the least recently shown image gives up its ID, so the terminal never holds more than stemCache stem images.
+func TestStemCacheReusesIDs(t *testing.T) {
+	t.Parallel()
+	m := fakeWith(fakeData(), 160, 14)
+	m.img = true
+	sent(m, tea.WindowSizeMsg{Width: 160, Height: 14})
+	ids := map[int]bool{}
+	for top := 0; top <= stemCache && top+m.graphH() <= len(m.d.Log); top++ {
+		m.gTop = top
+		for _, s := range sent(m, tea.WindowSizeMsg{Width: 160, Height: 14}) {
+			var id int
+			fmt.Sscanf(s[strings.Index(s, "i=")+2:], "%d", &id)
+			ids[id] = true
+		}
+	}
+	for id := range ids {
+		if id < stemID || id >= stemID+stemCache {
+			t.Fatalf("stem image ID %d outside %d…%d", id, stemID, stemID+stemCache-1)
+		}
+	}
+	if len(m.stems) > stemCache {
+		t.Fatalf("%d images cached", len(m.stems))
 	}
 }
 

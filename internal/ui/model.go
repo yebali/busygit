@@ -134,7 +134,7 @@ type Model struct {
 	img, imgAsk             bool      // stem drawn as an image; asking whether the terminal accepts images
 	petLag                  float64   // how far left of its cells, in cell-size units (16t), the terminal draws the pet's picture
 	cellW, cellH            int       // size of one terminal cell (pixels)
-	stemSent                stemKey   // stem image already sent to the terminal
+	stems                   []stemImg // stem images the terminal holds, least recently shown first
 	anchor                  *spot     // where a note attaches in this frame: just past the name on the focused pane's selected row
 	flashAt                 time.Time // when the selected tip row lit up; it fades back over tipFade
 	ghost                   *ghostRow
@@ -795,7 +795,7 @@ func (m *Model) quit(force bool) tea.Cmd {
 
 func (m *Model) exitTerminal() tea.Cmd {
 	if m.img {
-		return tea.Sequence(tea.Raw(stemDrop+m.pet.art.drop()), tea.Quit)
+		return tea.Sequence(tea.Raw(stemDrop()+m.pet.art.drop()), tea.Quit)
 	}
 	return tea.Quit
 }

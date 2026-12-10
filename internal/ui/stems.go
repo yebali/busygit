@@ -19,10 +19,34 @@ const (
 	stemID    = 77 // image ID, written as the placeholder's foreground color (256-color)
 	stemProbe = 31 // ID for asking whether the terminal accepts images
 	// ask it to try receiving a 1×1 image (a=q), and also ask for the cell size (in pixels)
-	stemAsk  = "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\" + askCell
-	askCell  = "\x1b[16t"
-	stemDrop = "\x1b_Ga=d,d=I,i=77,q=2\x1b\\"
+	stemAsk = "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\" + askCell
+	askCell = "\x1b[16t"
+	// stemCache is how many stem images the terminal keeps (IDs stemID… below the pet's), so going back to a recent scroll position, as moving between branches does, resends nothing
+	stemCache = 16
 )
+
+// stemImg is a stem image the terminal holds under id.
+type stemImg struct {
+	key stemKey
+	id  int
+}
+
+// stemDrop deletes every stem image the terminal may hold.
+func stemDrop() string {
+	var b strings.Builder
+	for id := stemID; id < stemID+stemCache; id++ {
+		fmt.Fprintf(&b, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", id)
+	}
+	return b.String()
+}
+
+// stemOn is the stem image on screen: the last one shown.
+func (m *Model) stemOn() stemImg {
+	if n := len(m.stems); n > 0 {
+		return m.stems[n-1]
+	}
+	return stemImg{id: stemID}
+}
 
 // stemEnv guesses from environment variables whether the terminal should try drawing stems as images (only terminals that also support placeholders).
 // If sure, it turns on without asking. BUSYGIT_STEMS=image|box can force the choice.
@@ -76,9 +100,9 @@ func (m *Model) stemRect() Rect {
 }
 
 // stemCells is the placeholder text that points at line row of the image, cols cells wide.
-func stemCells(row, cols int) string {
+func stemCells(id, row, cols int) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "\x1b[38;5;%dm", stemID)
+	fmt.Fprintf(&b, "\x1b[38;5;%dm", id)
 	for c := 0; c < cols; c++ {
 		b.WriteString(string([]rune{kitty.Placeholder, kitty.Diacritic(row), kitty.Diacritic(c)}))
 	}
@@ -86,15 +110,28 @@ func stemCells(row, cols int) string {
 	return b.String()
 }
 
-// syncStems redraws and resends the image if the visible stems changed (scroll, window/pane size, history).
+// syncStems shows the visible stems when they changed (scroll, window/pane size, history): with the image the terminal already holds for them, else drawn and sent.
 func (m *Model) syncStems() tea.Cmd {
 	if !m.stemsOn() {
 		return nil
 	}
 	m.prepGraph()
 	k := stemKey{m.lay, m.gTop, m.graphH(), m.stemW(), m.cellW, m.cellH}
-	if k == m.stemSent || k.rows <= 0 || k.cols <= 0 {
+	if k == m.stemOn().key || k.rows <= 0 || k.cols <= 0 {
 		return nil
+	}
+	if len(m.stems) > 0 && m.stems[0].key.lay != k.lay {
+		m.stems = nil // a new history: its images replace the old ones under the same IDs
+	}
+	if i := slices.IndexFunc(m.stems, func(s stemImg) bool { return s.key == k }); i >= 0 {
+		s := m.stems[i]
+		m.stems = append(slices.Delete(m.stems, i, i+1), s) // last is the one on screen
+		return nil
+	}
+	id := stemID + len(m.stems)
+	if len(m.stems) == stemCache {
+		id = m.stems[0].id // the least recently shown makes way
+		m.stems = slices.Delete(m.stems, 0, 1)
 	}
 	var b bytes.Buffer
 	sc := 2 // keeps lines crisp on high-resolution screens even in terminals that report cell size in points (iTerm2). The terminal scales it down to fit the cell
@@ -102,9 +139,9 @@ func (m *Model) syncStems() tea.Cmd {
 		sc = 1 // already reported in pixels
 	}
 	im := m.lay.Draw(k.top, k.rows, k.cols, float64(sc*k.cw), float64(sc*k.ch))
-	if err := kitty.EncodeGraphics(&b, im, &kitty.Options{Action: kitty.TransmitAndPut, Transmission: kitty.Direct, Format: kitty.PNG, ID: stemID, VirtualPlacement: true, Columns: k.cols, Rows: k.rows, Quiet: 2, Chunk: true}); err != nil {
+	if err := kitty.EncodeGraphics(&b, im, &kitty.Options{Action: kitty.TransmitAndPut, Transmission: kitty.Direct, Format: kitty.PNG, ID: id, VirtualPlacement: true, Columns: k.cols, Rows: k.rows, Quiet: 2, Chunk: true}); err != nil {
 		return nil
 	}
-	m.stemSent = k
+	m.stems = append(m.stems, stemImg{k, id})
 	return tea.Raw(b.String())
 }
