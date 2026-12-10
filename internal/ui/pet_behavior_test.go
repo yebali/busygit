@@ -148,7 +148,6 @@ func TestPetActionEventsAndInterruption(t *testing.T) {
 				p.prefs.Enabled = true
 				now := time.Unix(100, 0)
 				m.now = func() time.Time { return now }
-				m.after = func(time.Duration, tea.Msg) tea.Cmd { return nil }
 				m.syncPet()
 				advance := func(d time.Duration) {
 					for d > 0 {

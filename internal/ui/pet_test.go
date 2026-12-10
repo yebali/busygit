@@ -54,7 +54,6 @@ func TestPetRoamsVisiblePaneFloors(t *testing.T) {
 	pack.behaviors = nil
 	m.pet.art.packs = petCatalog{pack}
 	m.pet.prefs.Enabled = true
-	m.after = func(time.Duration, tea.Msg) tea.Cmd { return nil }
 	now := time.Now()
 	m.now = func() time.Time { return now }
 	advance := func(duration time.Duration) {
@@ -217,7 +216,6 @@ func TestPetTimingAndSubcellTravel(t *testing.T) {
 		m := fakeWith(fakeData(), 120, 40)
 		var now = time.Unix(100, 0)
 		m.now = func() time.Time { return now }
-		m.after = func(time.Duration, tea.Msg) tea.Cmd { return nil }
 		m.pet.prefs.Enabled = true
 		m.pet.stay = 50 * time.Millisecond
 		m.syncPet()
