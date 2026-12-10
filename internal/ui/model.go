@@ -277,6 +277,9 @@ func (m *Model) relayout() {
 		}
 		m.focus = v.back
 	}
+	if m.focus == FocusDTree && m.diffOnly() { // the Diff pane leaves out its tree: the Files pane stands in for it
+		m.focus = FocusFiles
+	}
 	has, _ := m.hasFiles()
 	gh := m.graphH()
 	m.p = Compute(m.w, m.h, m.sizes, Hint{TreeRows: len(m.branchRows()), TreeFit: m.treeFit(), HasFiles: has})
@@ -443,7 +446,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		case in(m.p.Files, mm.X, mm.Y):
 			m.wt.top, m.wt.follow = max(m.wt.top+d, 0), false
 		case in(m.p.DiffB, mm.X, mm.Y):
-			if tree, _ := splitDiff(m.p.DiffB); in(tree, mm.X, mm.Y) {
+			if tree, _ := m.diffRects(m.p.DiffB); in(tree, mm.X, mm.Y) {
 				l := m.listOf(FocusDTree).l
 				l.top, l.follow = max(l.top+d, 0), false
 			} else {

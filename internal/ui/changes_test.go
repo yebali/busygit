@@ -99,7 +99,7 @@ func TestFilesPaneListsOnlyHere(t *testing.T) {
 	}
 }
 
-// Coming from the Files pane, the Diff pane's tree is the same list with the same cursor; ← steps back out through the diff, the tree and the Files pane.
+// Coming from the Files pane, the Diff pane shows only the diff (the Files pane is its tree, with the same cursor); ← steps back out through the Files pane.
 func TestDiffTreeMirrorsFilesPane(t *testing.T) {
 	m := hereModel(t)
 	out := drive(t, m, key("enter"), key("down"))
@@ -109,12 +109,12 @@ func TestDiffTreeMirrorsFilesPane(t *testing.T) {
 	if out = drive(t, m, key("enter")); m.focus != FocusDiff || !strings.Contains(out, "src/cart/CartApi.kt") || !strings.Contains(out, "new") {
 		t.Fatalf("enter on a file: focus %v\n%s", m.focus, out)
 	}
-	drive(t, m, key("left"), key("down"))
-	if m.focus != FocusDTree || m.wt.files[m.wt.fi].Path != "src/cart/Total.kt" {
-		t.Fatalf("← then ↓ in the Diff pane's tree: focus %v file %s", m.focus, m.wt.files[m.wt.fi].Path)
+	if diff := strings.Join(paneLines(out, m.p.DiffB), "\n"); strings.Contains(diff, "Total.kt") {
+		t.Fatalf("the Diff pane repeats the Files pane's tree:\n%s", diff)
 	}
-	if drive(t, m, key("left")); m.focus != FocusFiles {
-		t.Fatalf("← from the tree: focus %v", m.focus)
+	drive(t, m, key("left"), key("down"))
+	if m.focus != FocusFiles || m.wt.files[m.wt.fi].Path != "src/cart/Total.kt" {
+		t.Fatalf("← then ↓ from the diff: focus %v file %s", m.focus, m.wt.files[m.wt.fi].Path)
 	}
 	if drive(t, m, key("left")); m.focus != FocusTree {
 		t.Fatalf("← from the Files pane: focus %v", m.focus)

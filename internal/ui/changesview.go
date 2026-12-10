@@ -127,6 +127,18 @@ func (m *Model) listOf(f Focus) listView {
 	return v
 }
 
+// diffOnly reports whether the Diff pane lists the Files pane's files: then it leaves out its tree, and the Files pane stands in for it.
+func (m *Model) diffOnly() bool { return m.listOf(FocusDTree).l == &m.wt }
+
+// diffRects is splitDiff for the Diff pane r as it is drawn: with no tree (zero width) when diffOnly.
+func (m *Model) diffRects(r Rect) (tree, diff Rect) {
+	tree, diff = splitDiff(r)
+	if m.diffOnly() {
+		return Rect{}, Rect{r.X + 1, r.Y + 1, r.W - 2, diff.H}
+	}
+	return tree, diff
+}
+
 // has reports whether v lists files. known is false while they are still being read.
 func (v listView) has() (has, known bool) {
 	switch {
@@ -664,7 +676,7 @@ func (m *Model) renderDiff(r Rect) []string {
 	if len(v.l.shown(v.src)) == 0 { // still being read
 		return box(r, 5, v.title, "", "", in, nil)
 	}
-	tr, dr := splitDiff(r)
+	tr, dr := m.diffRects(r)
 	m.hit(r, func(m *Model) tea.Cmd { m.focus = FocusDTree; return nil })
 	m.hit(dr, func(m *Model) tea.Cmd {
 		if _, ok := v.l.cur(v.src); ok {
@@ -672,9 +684,12 @@ func (m *Model) renderDiff(r Rect) []string {
 		}
 		return nil
 	})
-	tree := m.renderList(v.l, tr, FocusDTree, v.src.Hash == "")
+	var tree []string
+	if tr.W > 0 {
+		tree = m.renderList(v.l, tr, FocusDTree, v.src.Hash == "")
+	}
 	diff := m.diffArea(v, dr.W, dr.H)
-	body := make([]string, tr.H)
+	body := make([]string, dr.H)
 	for i := range body {
 		t, d := "", ""
 		if i < len(tree) {
@@ -683,7 +698,10 @@ func (m *Model) renderDiff(r Rect) []string {
 		if i < len(diff) {
 			d = diff[i]
 		}
-		body[i] = fit(t, tr.W) + fg(cLine).r("│") + fit(d, dr.W)
+		body[i] = fit(d, dr.W)
+		if tr.W > 0 {
+			body[i] = fit(t, tr.W) + fg(cLine).r("│") + body[i]
+		}
 	}
 	hint, foot := listHead(v)
 	return box(r, 5, v.title, hint, foot, in, body)

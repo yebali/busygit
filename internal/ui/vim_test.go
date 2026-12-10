@@ -387,8 +387,8 @@ func TestVimZA(t *testing.T) {
 }
 
 func TestVimCtrlW(t *testing.T) {
-	m := vimCart(t, false)                     // develop's 3 files are in both Files and the diff tree
-	diffPane := []Focus{FocusDTree, FocusDiff} // 5 lands on the tree, or on the diff when the cursor is on a file
+	m := vimCart(t, false)                     // develop's 3 files are in Files, so the Diff pane shows only the diff and Files stands in for its tree
+	diffPane := []Focus{FocusFiles, FocusDiff} // 5 lands on the diff when the cursor is on a file, else on Files
 	for _, c := range []struct {
 		from Focus
 		k    string
@@ -397,8 +397,7 @@ func TestVimCtrlW(t *testing.T) {
 		{FocusTree, "j", []Focus{FocusFiles}}, {FocusTree, "k", []Focus{FocusWD}}, {FocusTree, "l", []Focus{FocusGraph}},
 		{FocusGraph, "h", []Focus{FocusTree}}, {FocusGraph, "j", diffPane},
 		{FocusFiles, "k", []Focus{FocusTree}}, {FocusFiles, "l", diffPane},
-		{FocusDTree, "h", []Focus{FocusFiles}}, {FocusDTree, "k", []Focus{FocusGraph}}, {FocusDTree, "l", []Focus{FocusDiff}},
-		{FocusDiff, "h", []Focus{FocusDTree}}, {FocusDiff, "k", []Focus{FocusGraph}},
+		{FocusDiff, "h", []Focus{FocusFiles}}, {FocusDiff, "k", []Focus{FocusGraph}},
 		{FocusWD, "j", []Focus{FocusTree}}, {FocusWD, "l", []Focus{FocusGraph}},
 		{FocusTree, "w", []Focus{FocusGraph}},
 	} {
