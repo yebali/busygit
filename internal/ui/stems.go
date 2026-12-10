@@ -57,6 +57,12 @@ func (m *Model) stemW() int {
 	return min(w, max(m.p.Graph.W-4, 0)) // two borders, the cursor mark, and one cell of gap before the text
 }
 
+// stemRect is the cells the stems are drawn in: after the Commits pane's border and cursor mark, on the rows that hold commits.
+func (m *Model) stemRect() Rect {
+	g := m.p.Graph
+	return Rect{g.X + 2, g.Y + 1, m.stemW(), min(m.graphH(), len(m.d.Log)-m.gTop)}
+}
+
 // stemCells is the placeholder text that points at line row of the image, cols cells wide.
 func stemCells(row, cols int) string {
 	var b strings.Builder
@@ -83,7 +89,7 @@ func (m *Model) syncStems() tea.Cmd {
 	if k.cw >= 14 {
 		sc = 1 // already reported in pixels
 	}
-	im := m.lay.Draw(k.top, k.rows, k.cols, sc*k.cw, sc*k.ch)
+	im := m.lay.Draw(k.top, k.rows, k.cols, float64(sc*k.cw), float64(sc*k.ch))
 	if err := kitty.EncodeGraphics(&b, im, &kitty.Options{Action: kitty.TransmitAndPut, Transmission: kitty.Direct, Format: kitty.PNG, ID: stemID, VirtualPlacement: true, Columns: k.cols, Rows: k.rows, Quiet: 2, Chunk: true}); err != nil {
 		return nil
 	}

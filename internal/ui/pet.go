@@ -1,12 +1,16 @@
 package ui
 
 import (
+	"image"
+	"image/draw"
 	"math"
 	"math/rand/v2"
+	"regexp"
 	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/yebali/busygit/internal/state"
 )
@@ -214,7 +218,7 @@ func (m *Model) syncPet() tea.Cmd {
 				tile = p.art.tile(preview.previewFrame(true))
 			} else {
 				r := m.petBounds()
-				tile = p.art.tile(m.roamingFrame(r))
+				tile = m.mixStems(p.art.tile(m.roamingFrame(r)), spot{r.X, r.Y})
 				at = &spot{r.X, r.Y}
 			}
 		}
@@ -360,8 +364,8 @@ func (m *Model) renderPet(screen []string) []string {
 	}
 	p := &m.pet
 	r := m.petBounds()
-	spans := p.art.tile(m.roamingFrame(r)).spans
-	for _, s := range spans {
+	t := p.art.tile(m.roamingFrame(r))
+	for _, s := range t.spans {
 		m.hit(Rect{r.X + s.x, r.Y + s.y, s.width, 1}, func(m *Model) tea.Cmd {
 			p.run, p.fall, p.landing, p.action = nil, nil, nil, nil
 			p.held = &spot{m.clickAt.x, m.clickAt.y}
@@ -369,9 +373,77 @@ func (m *Model) renderPet(screen []string) []string {
 		})
 	}
 	if m.img {
-		return screen
+		return clearStems(screen, m.stemsUnder(spot{r.X, r.Y}, t))
 	}
-	return drawPetOverText(screen, r.Rect, spans)
+	return drawPetOverText(screen, r.Rect, t.spans)
+}
+
+// Some terminals (cmux) draw the stem image's placeholder cells over the pet's image whatever its z-index. So under the pet the stems leave
+// their cells (clearStems) and are drawn into the pet's own image (mixStems): the pet is always on top, and the stems show through it.
+
+// stemsUnder is the cells of the graph's stems that tile t, placed at at, covers.
+func (m *Model) stemsUnder(at spot, t *petTile) Rect {
+	if !m.stemsOn() || m.lay == nil { // no graph laid out, so no stems drawn
+		return Rect{}
+	}
+	s := m.stemRect()
+	i := image.Rect(s.X, s.Y, s.X+s.W, s.Y+s.H).Intersect(image.Rect(at.x, at.y, at.x+t.columns, at.y+t.rows))
+	return Rect{i.Min.X, i.Min.Y, i.Dx(), i.Dy()}
+}
+
+var stemCell = regexp.MustCompile(`\x{10EEEE}\p{Mn}*`)
+
+// clearStems turns the stem placeholders in u into spaces, keeping the row's colors (the cursor row's band).
+func clearStems(screen []string, u Rect) []string {
+	for y := u.Y; y < u.Y+u.H; y++ {
+		line := screen[y]
+		mid := stemCell.ReplaceAllLiteralString(ansi.Cut(line, u.X, u.X+u.W), " ")
+		screen[y] = ansi.Truncate(line, u.X, "") + mid + ansi.TruncateLeft(line, u.X+u.W, "")
+	}
+	return screen
+}
+
+type petMix struct {
+	frame petFrameKey
+	at    spot
+	stems stemKey
+}
+
+// stemsAt is the stems image mixStems crops: the visible stems at a tile's pixels per cell.
+type stemsAt struct {
+	stems  stemKey
+	cw, ch float64
+}
+
+// mixStems is tile t, placed at at, with the stems it covers drawn behind the pet, or t itself if it covers none.
+func (m *Model) mixStems(t *petTile, at spot) *petTile {
+	u := m.stemsUnder(at, t)
+	if u.W == 0 {
+		return t
+	}
+	a := &m.pet.art
+	k := petMix{t.key, at, m.stemSent}
+	if a.mix != nil && a.mixKey == k {
+		return a.mix
+	}
+	b := t.img.Bounds()
+	cw, ch := float64(b.Dx())/float64(t.columns), float64(b.Dy())/float64(t.rows) // the tile's pixels per cell
+	s := m.stemRect()
+	if sk := (stemsAt{m.stemSent, cw, ch}); a.stems == nil || a.stemsKey != sk { // drawn once per scroll, not per step: Draw walks the whole history
+		a.stems, a.stemsKey = m.lay.Draw(m.gTop, s.H, s.W, cw, ch), sk
+	}
+	px := func(x, y int) image.Point { return image.Pt(round(float64(x)*cw), round(float64(y)*ch)) }
+	img := image.NewNRGBA(b)
+	to := px(u.X-at.x, u.Y-at.y)
+	draw.Draw(img, image.Rectangle{to, to.Add(px(u.W, u.H))}, a.stems, px(u.X-s.X, u.Y-s.Y), draw.Src)
+	draw.Draw(img, b, t.img, b.Min, draw.Over)
+	slot := petSlots // the two IDs after the cache's take turns, so the new image never replaces the one on screen
+	if a.mix != nil && a.mix.slot == slot {
+		slot++
+	}
+	a.mix = &petTile{slot: slot, img: img, columns: t.columns, rows: t.rows}
+	a.mixKey = k
+	return a.mix
 }
 
 func (m *Model) releasePet(at spot) {

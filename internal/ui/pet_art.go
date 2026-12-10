@@ -30,6 +30,8 @@ type petSpan struct {
 	opaque      bool // the entire cell footprint is covered, including both halves
 }
 
+const petSlots = 128
+
 type petRenderer struct {
 	packs                          petCatalog
 	issues                         []string
@@ -38,9 +40,13 @@ type petRenderer struct {
 	source                         image.Image
 	mirror                         bool
 	frames                         map[petFrameKey]*petTile
-	slots                          [128]*petTile // reuse terminal image IDs as old poses leave the cache
+	slots                          [petSlots]*petTile // reuse terminal image IDs as old poses leave the cache
 	next                           int
-	uploaded                       [128]bool
+	uploaded                       [petSlots + 2]bool // and the two IDs after them, which mixStems takes turns on
+	mix                            *petTile           // the last tile mixStems made, and what it was made from
+	mixKey                         petMix
+	stems                          *image.NRGBA // the stems mixStems crops from
+	stemsKey                       stemsAt
 	cell                           image.Point
 	placed                         petPlacement
 	writing                        bool // only one graphics packet may be waiting in Bubble Tea
@@ -62,6 +68,7 @@ func (a *petRenderer) clearFrames() {
 	a.source = nil
 	clear(a.frames)
 	clear(a.slots[:])
+	a.mix, a.stems = nil, nil
 }
 
 // Fit just the requested frame. Cached tiles own their pixels, so they never

@@ -103,13 +103,13 @@ func (c canvas) ring(o pt, r, w, dash float64, col color.NRGBA) {
 	}
 }
 
-// Draw draws the lanes for rows rows starting at row top, over cols cells from the left. One cell is cw×ch pixels and the background is transparent.
+// Draw draws the lanes for rows rows starting at row top, over cols cells from the left. One cell is cw×ch pixels (not always whole) and the background is transparent.
 // Lines pass through the center of a cell, and where they split or join they are connected by curves. The inside of merge and change dots is cleared so the row's background color shows through.
-func (l *Layout) Draw(top, rows, cols, cw, ch int) *image.NRGBA {
-	c := canvas{image.NewNRGBA(image.Rect(0, 0, cols*cw, rows*ch))}
-	k := float64(cw) / 7 // reference dimensions for a 7×16 cell
-	X := func(slot int) float64 { return (float64(slot*LW) + .5) * float64(cw) }
-	Y := func(i float64) float64 { return (i - float64(top) + .5) * float64(ch) }
+func (l *Layout) Draw(top, rows, cols int, cw, ch float64) *image.NRGBA {
+	c := canvas{image.NewNRGBA(image.Rect(0, 0, int(math.Round(float64(cols)*cw)), int(math.Round(float64(rows)*ch))))}
+	k := cw / 7 // reference dimensions for a 7×16 cell
+	X := func(slot int) float64 { return (float64(slot*LW) + .5) * cw }
+	Y := func(i float64) float64 { return (i - float64(top) + .5) * ch }
 	vis := func(a, b int) bool { return b >= top-1 && a <= top+rows }
 	sw := 1.5 * k
 	for _, s := range l.Segs {

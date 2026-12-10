@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 	"testing"
@@ -103,5 +104,41 @@ func TestStemEnv(t *testing.T) {
 		if try, sure := stemEnv(); try != c.try || sure != c.sure {
 			t.Errorf("%v: got %v %v", c.env, try, sure)
 		}
+	}
+}
+
+// Over the graph the pet's cells hold no stem placeholders, so no terminal can draw the stems over the pet; its own image draws the stems behind it.
+func TestPetDrawsStemsUnderIt(t *testing.T) {
+	m := fakeWith(fakeData(), 160, 24) // short enough for commits down to the graph's last row
+	m.after = func(time.Duration, tea.Msg) tea.Cmd { return nil }
+	m.imgAsk = true
+	sent(m, tea.WindowSizeMsg{Width: 160, Height: 24})
+	sent(m, uv.KittyGraphicsEvent{Options: kitty.Options{ID: stemProbe}, Payload: []byte("OK")})
+	m.pet.prefs.Enabled, m.pet.prefs.Paused, m.pet.prefs.Kind = true, true, "cat"
+	m.pet.pane, m.pet.offset = FocusGraph, 0
+	lines := strings.Split(m.View().Content, "\n")
+	r := m.petBounds()
+	tile := m.pet.art.tile(m.roamingFrame(r))
+	u := m.stemsUnder(spot{r.X, r.Y}, tile)
+	if u.W == 0 {
+		t.Fatalf("pet at %+v is not over the stems", r)
+	}
+	for y := u.Y; y < u.Y+u.H; y++ {
+		if w := ansi.StringWidth(lines[y]); w != 160 {
+			t.Fatalf("row %d width %d", y, w)
+		}
+		if cells := ansi.Cut(lines[y], u.X, u.X+u.W); strings.ContainsRune(cells, kitty.Placeholder) {
+			t.Fatalf("stem under the pet on row %d: %q", y, cells)
+		}
+	}
+	if strings.Count(strings.Join(lines, "\n"), string(kitty.Placeholder)) != m.stemW()*m.graphH()-u.W*u.H {
+		t.Fatal("cleared stems outside the pet")
+	}
+	mix := m.mixStems(tile, spot{r.X, r.Y})
+	if mix == tile || mix.img.Bounds() != tile.img.Bounds() || bytes.Equal(mix.img.Pix, tile.img.Pix) { // the pet is drawn over the stems, so any change is a stem
+		t.Fatal("no image with the stems behind the pet")
+	}
+	if m.mixStems(tile, spot{r.X, r.Y}) != mix {
+		t.Fatal("remade the same image")
 	}
 }
