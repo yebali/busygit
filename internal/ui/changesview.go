@@ -24,6 +24,14 @@ type changesMsg struct {
 	err   error
 }
 
+// diffView 는 검색을 취소할 때 원래 보던 파일과 스크롤 위치를 함께 복원한다.
+type diffView struct {
+	diff    git.FileDiff
+	diffKey string
+	diffGen int
+	dTop    int
+}
+
 type diffMsg struct {
 	tab *tabState
 	key string
@@ -172,7 +180,9 @@ func (m *Model) syncChanges() tea.Cmd {
 	if f, ok := v.l.cur(v.src); ok { // a folder row has no diff
 		gen := srcGen(m, v.src)
 		dk := v.src.Key + "\x00" + f.Path
-		if (dk != m.diffKey || gen != m.diffGen) && (dk != m.diffWant || gen != m.diffWantGen) {
+		if dk == m.diffKey && gen == m.diffGen {
+			m.diffWant = ""
+		} else if dk != m.diffWant || gen != m.diffWantGen {
 			m.diffWant, m.diffWantGen = dk, gen
 			read, tab, src := m.readDiff, m.tabState, v.src
 			cmds = append(cmds, func() tea.Msg {
@@ -180,6 +190,8 @@ func (m *Model) syncChanges() tea.Cmd {
 				return diffMsg{tab: tab, key: dk, gen: gen, d: d, err: err}
 			})
 		}
+	} else {
+		m.diffWant = ""
 	}
 	return tea.Batch(cmds...)
 }
@@ -195,7 +207,12 @@ func srcGen(m *Model, src chgSource) int {
 // readList reads src's files into l unless they are loaded or being read already.
 func (m *Model) readList(l *fileList, src chgSource) tea.Cmd {
 	gen := srcGen(m, src)
-	if src.Key == l.key && gen == l.gen || src.Key == l.want && gen == l.wantGen {
+	if src.Key == l.key && gen == l.gen {
+		// 다른 커밋을 읽는 사이 원래 커밋으로 돌아왔다면 늦게 온 응답을 버린다.
+		l.want = ""
+		return nil
+	}
+	if src.Key == l.want && gen == l.wantGen {
 		return nil
 	}
 	l.want, l.wantGen = src.Key, gen
@@ -463,7 +480,7 @@ func splitPath(p string) (name, dir string) {
 
 // fileLine is one file row: status letter, name, and the added/removed line counts on the right. In a worktree's changes (wt) the letter and name take fileColor; a marked name is violet.
 // sel is the list's cursor row, on when that list has the focus.
-func fileLine(f git.FileChange, depth, w int, sel, on, wt, marked bool) string {
+func fileLine(f git.FileChange, depth, w int, sel, on, wt, marked bool, match matchSpan) string {
 	name, _ := splitPath(f.Path)
 	c, ns := fileColor(f, wt), fg(cFg)
 	switch {
@@ -483,7 +500,7 @@ func fileLine(f git.FileChange, depth, w int, sel, on, wt, marked bool) string {
 		}
 		right += " "
 	}
-	return listRow(filePad(depth, w)+fg(c).bold().r(string(f.Status))+" "+ns.r(name), right, w, sel, on)
+	return listRow(filePad(depth, w)+fg(c).bold().r(string(f.Status))+" "+match.paint(name, ns, ns.under()), right, w, sel, on)
 }
 
 // listRow lays out a file list row: the cursor mark (on), then left, and right flush right; the cursor row (sel) is painted.
@@ -506,26 +523,28 @@ func filePad(depth, w int) string { return strings.Repeat(" ", min(depth*2, max(
 
 // dirLine is a folder row: ▾ open, or ▸ folded with the count of the files it hides (n) on the right.
 // When narrow, it shortens the start of the name (so the end nearest the files stays). It returns the name as drawn.
-func dirLine(row fileRow, w, n int, sel, on bool) (string, string) {
+func dirLine(row fileRow, w, n int, sel, on bool, match matchSpan) (string, string) {
 	glyph, right := "▾ ", ""
 	if n > 0 {
 		glyph, right = "▸ ", " "+fg(cMut).r(count(n, "file"))+" "
 	}
 	pad := filePad(row.Depth, w)
 	d, room := row.Dir, max(w-3-len(pad)-ansi.StringWidth(right), 1)
-	if dw := ansi.StringWidth(d); dw > room {
-		d = ansi.TruncateLeft(d, dw-room+1, "…")
-	}
 	ds := fg(cMut)
 	if sel {
 		ds = fg(cFg).bold()
 	}
-	return listRow(pad+fg(cConn).r(glyph)+ds.r(d), right, w, sel, on), d
+	name := match.paint(d, ds, ds.under())
+	if dw := ansi.StringWidth(d); dw > room {
+		name = ansi.TruncateLeft(name, dw-room+1, "…")
+		d = ansi.Strip(name)
+	}
+	return listRow(pad+fg(cConn).r(glyph)+name, right, w, sel, on), d
 }
 
 func tabs(s string) string { return strings.ReplaceAll(strings.ReplaceAll(s, "\t", "    "), "\r", "") }
 
-func (m *Model) diffLines(f git.FileChange, w int, wt bool) []string {
+func diffLines(f git.FileChange, d git.FileDiff, w int, wt bool) []string {
 	name, dir := splitPath(f.Path)
 	ns := fg(cFg)
 	if wt {
@@ -533,7 +552,6 @@ func (m *Model) diffLines(f git.FileChange, w int, wt bool) []string {
 	}
 	head := fg(cMut).r(" "+dir) + ns.bold().r(name)
 	out := []string{fit(head, w)}
-	d := m.diff
 	if d.Binary || f.Binary {
 		return append(out, fit(" "+fg(cBehind).r("Binary file"), w))
 	}
@@ -584,7 +602,17 @@ func lineSums(fs []git.FileChange) string {
 }
 
 // renderList draws the shown rows of l in r (inside a pane's border). Focus f is the pane's: it shows the cursor mark and takes clicks, and a click on a folder folds or opens it.
-func (m *Model) renderList(l *fileList, r Rect, f Focus, wt bool) []string {
+func (m *Model) renderList(v listView, r Rect, f Focus) []string {
+	l, wt := v.l, v.src.Hash == ""
+	var body []string
+	if s := l.search; s != nil {
+		body = append(body, s.line(r.W))
+		r.Y++
+		r.H--
+	}
+	if r.H <= 0 || len(l.shown(v.src)) == 0 {
+		return body
+	}
 	rows := l.shownRows()
 	cur := l.curRow(rows)
 	if l.follow {
@@ -596,7 +624,6 @@ func (m *Model) renderList(l *fileList, r Rect, f Focus, wt bool) []string {
 		l.follow = false
 	}
 	l.top = max(min(l.top, len(rows)-r.H), 0)
-	var body []string
 	for i := 0; i < r.H && l.top+i < len(rows); i++ {
 		row, sel := rows[l.top+i], l.top+i == cur
 		on := sel && m.focus == f
@@ -606,15 +633,18 @@ func (m *Model) renderList(l *fileList, r Rect, f Focus, wt bool) []string {
 			if l.fold[row.Path] {
 				n = row.Hi - row.Lo
 			}
-			line, name = dirLine(row, r.W, n, sel, on)
+			line, name = dirLine(row, r.W, n, sel, on, l.rowMatch(row))
 		} else {
 			fc := l.files[row.F]
-			line = fileLine(fc, row.Depth, r.W, sel, on, wt, l.marks[fc.Path])
+			line = fileLine(fc, row.Depth, r.W, sel, on, wt, l.marks[fc.Path], l.rowMatch(row))
 			name, _ = splitPath(fc.Path)
 		}
 		body = append(body, line)
 		m.anchorAt(f, sel, r.X+min(3+len(filePad(row.Depth, r.W))+ansi.StringWidth(name), r.W), r.Y+i) // mark, pad, status and space or fold glyph, name
 		m.hit(Rect{r.X, r.Y + i, r.W, 1}, func(m *Model) tea.Cmd {
+			if l.search != nil {
+				l.search, l.follow = nil, true
+			}
 			l.setCursor(row)
 			m.focus = f
 			if row.F < 0 {
@@ -653,7 +683,7 @@ func (m *Model) renderFiles(r Rect) []string {
 	})
 	hint, foot := "", wtLegend
 	var body []string
-	if len(v.l.shown(v.src)) == 0 {
+	if len(v.l.shown(v.src)) == 0 && v.l.search == nil {
 		msg := v.empty
 		if msg == "" && v.src.Key == v.l.key {
 			msg = "No changed files"
@@ -661,7 +691,8 @@ func (m *Model) renderFiles(r Rect) []string {
 		body = []string{"", " " + fg(cMut).r(msg)}[min(max(2-(r.H-2), 0), 1):]
 	} else {
 		hint, foot = listHead(v)
-		body = m.renderList(v.l, Rect{r.X + 1, r.Y + 1, r.W - 2, r.H - 2}, FocusFiles, true)
+		list := Rect{r.X + 1, r.Y + 1, r.W - 2, r.H - 2}
+		body = m.renderList(v, list, FocusFiles)
 	}
 	return box(r, 3, v.title, hint, foot, m.focus == FocusFiles, body)
 }
@@ -673,20 +704,21 @@ func (m *Model) renderDiff(r Rect) []string {
 	}
 	v := m.listOf(FocusDTree)
 	in := m.focus == FocusDTree || m.focus == FocusDiff
-	if len(v.l.shown(v.src)) == 0 { // still being read
+	if len(v.l.shown(v.src)) == 0 && v.l.search == nil { // still being read
 		return box(r, 5, v.title, "", "", in, nil)
 	}
 	tr, dr := m.diffRects(r)
 	m.hit(r, func(m *Model) tea.Cmd { m.focus = FocusDTree; return nil })
 	m.hit(dr, func(m *Model) tea.Cmd {
 		if _, ok := v.l.cur(v.src); ok {
+			v.l.acceptSearch()
 			m.focus = FocusDiff
 		}
 		return nil
 	})
 	var tree []string
 	if tr.W > 0 {
-		tree = m.renderList(v.l, tr, FocusDTree, v.src.Hash == "")
+		tree = m.renderList(v, tr, FocusDTree)
 	}
 	diff := m.diffArea(v, dr.W, dr.H)
 	body := make([]string, dr.H)
@@ -709,6 +741,9 @@ func (m *Model) renderDiff(r Rect) []string {
 
 // diffArea is the right of the Diff pane, w by h: the diff of the file under the tree's cursor (its full path on top), or on a folder row its path and what it holds.
 func (m *Model) diffArea(v listView, w, h int) []string {
+	if len(v.l.shown(v.src)) == 0 {
+		return nil
+	}
 	if v.l.dir != "" {
 		in := v.l.folder()
 		return []string{fit(" "+fg(cMut).r(v.l.dir), w), fit(" "+count(len(in), "file")+" "+lineSums(in), w)}
@@ -717,11 +752,11 @@ func (m *Model) diffArea(v listView, w, h int) []string {
 	if !ok {
 		return nil
 	}
-	head := m.diffLines(f, w, v.src.Hash == "")
-	var lines []string
-	if v.src.Key+"\x00"+f.Path == m.diffKey {
-		lines = m.diffBody(w)
+	if v.src.Key+"\x00"+f.Path != m.diffKey {
+		return diffLines(f, git.FileDiff{}, w, v.src.Hash == "")
 	}
+	head := diffLines(f, m.diff, w, v.src.Hash == "")
+	lines := m.diffBody(w)
 	m.dTop = max(min(m.dTop, len(lines)-(h-len(head))), 0)
 	return append(head, lines[m.dTop:]...)
 }

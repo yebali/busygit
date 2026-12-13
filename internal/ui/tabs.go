@@ -48,6 +48,9 @@ func (m *Model) within(t *tabState, f func() tea.Cmd) tea.Cmd {
 }
 
 func (m *Model) switchTo(i int) {
+	if l := m.searchingFiles(); l != nil {
+		l.cancelSearch()
+	}
 	m.tabState = m.tabs[i]
 	m.search, m.ghost = nil, nil
 }

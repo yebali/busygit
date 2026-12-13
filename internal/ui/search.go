@@ -74,7 +74,31 @@ func (m *Model) jumpHit(hs []string, step int) {
 	m.choose(hs[i])
 }
 
+func (m *Model) repeatSearch(step int) {
+	target := m.searchTarget()
+	if target == FocusTree {
+		m.jumpHit(m.hitsFor(m.lastSearch), step)
+		return
+	}
+	m.endRange()
+	v := m.listOf(target)
+	if v.src.Key == v.l.key && v.l.repeatSearch(step) {
+		m.focus = target
+	}
+}
+
 func (m *Model) startSearch() tea.Cmd {
+	if target := m.searchTarget(); target != FocusTree {
+		from := m.focus
+		if cmd := m.toList(target); m.focus != target {
+			return cmd
+		}
+		m.endRange()
+		v := m.listOf(target)
+		v.l.startSearch(v.src.Key, from)
+		v.l.search.before = m.diffView
+		return nil
+	}
 	m.search = &searchState{}
 	m.focus = FocusTree
 	return nil
@@ -112,19 +136,35 @@ func (m *Model) highlight(name string, s sty) string {
 	if m.search == nil {
 		return s.r(name)
 	}
-	q := strings.TrimSpace(m.search.q)
+	u := s
+	u.fg = cKey
+	return findSpan(name, m.search.q).paint(name, s, u.bold().under())
+}
+
+type matchSpan struct{ start, end int }
+
+func findSpan(name, q string) matchSpan {
+	q = strings.TrimSpace(q)
 	lower := strings.ToLower(name)
 	i := strings.Index(lower, strings.ToLower(q))
 	if q == "" || i < 0 {
-		return s.r(name)
+		return matchSpan{}
 	}
-	u := s
-	u.fg = cKey
-	// Lowercasing can change UTF-8 byte widths (for example K to k).
+	// 소문자로 바꿀 때 UTF-8 바이트 수가 달라지는 문자도 원문 위치에 표시한다.
 	start := utf8.RuneCountInString(lower[:i])
-	end := start + utf8.RuneCountInString(q)
+	return matchSpan{start, start + utf8.RuneCountInString(q)}
+}
+
+func (h matchSpan) paint(name string, base, highlight sty) string {
+	if h.end <= 0 {
+		return base.r(name)
+	}
 	runes := []rune(name)
-	return s.r(string(runes[:start])) + u.bold().under().r(string(runes[start:end])) + s.r(string(runes[end:]))
+	start, end := max(h.start, 0), min(h.end, len(runes))
+	if start >= end {
+		return base.r(name)
+	}
+	return base.r(string(runes[:start])) + highlight.r(string(runes[start:end])) + base.r(string(runes[end:]))
 }
 
 func (m *Model) searchLine(w int) string {

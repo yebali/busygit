@@ -11,7 +11,7 @@ import (
 var helpKeys = [][2]string{
 	{"↑↓", "Move"}, {"←→  tab", "Switch pane · → steps from Branches into Commits, then into the Diff pane's file tree and the diff; ← steps back out"},
 	{"1–5", "Jump to a pane · 1 Folder  2 Branches  3 Files (this folder's uncommitted changes)  4 Commits  5 Diff (the number in each pane title)"},
-	{"enter", "Show the selected branch's uncommitted changes (the ✓ branch's in Files, another worktree's in Diff) · the selected commit's files in Diff · on 'origin only', fold or open the group · on a file: the diff · on a folder: fold or open it (▸ folded)"}, {"/", "Search branches, or tags in the tags view (↑↓ prev·next)"}, {"[  ]", "Branches pane: switch between branches and tags (◆ newest first)"}, {":  ctrl+p", "Commands"},
+	{"enter", "Show the selected branch's uncommitted changes (the ✓ branch's in Files, another worktree's in Diff) · the selected commit's files in Diff · on 'origin only', fold or open the group · on a file: the diff · on a folder: fold or open it (▸ folded)"}, {"/", "Search paths in Files or Diff, including after selecting a commit in Commits · elsewhere search branches or tags (↑↓ prev·next)"}, {"[  ]", "Branches pane: switch between branches and tags (◆ newest first)"}, {":  ctrl+p", "Commands"},
 	{"f", "Fetch · only refreshes where origin is · also by itself every 5 min while focused"}, {"p", "Pull · fetches, then fast-forwards; if diverged, asks how: rebase, merge or reset to origin"},
 	{"P", "Push · -u the first time, asks for --force-with-lease if diverged"},
 	{"b", "New branch · creates just the branch"}, {"B", "Change base"},

@@ -11,6 +11,9 @@ import (
 // fileList is a list of changed files drawn as a folder tree, with its cursor, folds and marks: the Files pane's (3),
 // or the Diff pane's own (5) for changes the Files pane doesn't list.
 type fileList struct {
+	search     *fileSearch
+	lastSearch string
+
 	files   []git.FileChange // folder-tree order
 	rows    []fileRow        // folder and file rows
 	key     string           // the source files were read from
@@ -82,10 +85,24 @@ func fileTree(fs []git.FileChange) ([]git.FileChange, []fileRow) {
 
 // load puts files read from source key in the list. A new source starts at the top with no marks; marks stay only on files still listed.
 func (l *fileList) load(key string, gen int, files []git.FileChange) {
+	var keepPath string
+	if l.search != nil {
+		if len(files) == 0 || key != l.search.key {
+			l.cancelSearch()
+		} else if len(l.search.hits) > 0 {
+			keepPath = l.files[l.fi].Path
+		}
+	}
 	if key != l.key {
 		l.fi, l.dir, l.top, l.marks = 0, "", 0, nil
 	}
 	l.files, l.rows = fileTree(files)
+	if s := l.search; s != nil && l.key != key {
+		// 커밋 파일이 도착하기 전에 입력한 검색어는 새 목록에서 적용한다.
+		l.fix()
+		l.startSearch(key, s.from)
+		l.search.q = s.q
+	}
 	if len(l.marks) > 0 {
 		keep := map[string]bool{}
 		for _, f := range l.marked(l.files) {
@@ -94,6 +111,10 @@ func (l *fileList) load(key string, gen int, files []git.FileChange) {
 		l.marks = keep
 	}
 	l.key, l.gen = key, gen
+	if l.search != nil {
+		l.updateSearch(l.search.q, keepPath)
+		return
+	}
 	l.fix()
 }
 

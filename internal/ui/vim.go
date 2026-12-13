@@ -35,7 +35,7 @@ var vimArrows = map[string]string{"h": "left", "j": "down", "k": "up", "l": "rig
 
 // vimKey is the key handling while Vim keys is on. It turns vim keys into the keys press already knows.
 func (m *Model) vimKey(msg tea.KeyPressMsg, k string) tea.Cmd {
-	if m.mod != nil || m.search != nil { // a sequence doesn't wait behind a dialog or the search line
+	if m.mod != nil || m.typing() { // a sequence doesn't wait behind a dialog or the search line
 		m.vim.pend, m.vim.count = "", 0
 	}
 	switch {
@@ -63,7 +63,7 @@ func (m *Model) vimKey(msg tea.KeyPressMsg, k string) tea.Cmd {
 // typing reports whether the keys go to a text field: the search line, or a dialog that takes typed text.
 func (m *Model) typing() bool {
 	_, ok := m.mod.(paster)
-	return m.search != nil || ok
+	return m.search != nil || m.searchingFiles() != nil || ok
 }
 
 // far is a move past either end of any pane; moveBy clamps it.
@@ -118,10 +118,12 @@ func (m *Model) normalKey(k string) tea.Cmd {
 	case "esc":
 		m.endRange()
 		return m.press(k)
-	case "n":
-		m.jumpHit(m.hitsFor(m.lastSearch), 1)
-	case "N":
-		m.jumpHit(m.hitsFor(m.lastSearch), -1)
+	case "n", "N":
+		step := 1
+		if k == "N" {
+			step = -1
+		}
+		m.repeatSearch(step)
 	case "ctrl+d":
 		m.moveBy(n * m.halfPage())
 	case "ctrl+u":

@@ -21,7 +21,7 @@ func TestDiscardMarkedFiles(t *testing.T) {
 	}
 	marked := func() (out []string) { // files whose name is drawn in the marked color
 		for _, f := range m.wt.files {
-			if strings.Contains(fileLine(f, 0, 60, false, false, true, m.wt.marks[f.Path]), fg(cMark).r(f.Path)) {
+			if strings.Contains(fileLine(f, 0, 60, false, false, true, m.wt.marks[f.Path], matchSpan{}), fg(cMark).r(f.Path)) {
 				out = append(out, f.Path)
 			}
 		}
@@ -96,10 +96,10 @@ func TestFileColors(t *testing.T) {
 		}
 	}
 	f := git.FileChange{Path: "a.go", Status: 'M', Staged: true}
-	if l := fileLine(f, 0, 40, false, false, true, false); !strings.Contains(l, fg(cWt).bold().r("M")) || !strings.Contains(l, fg(cWt).r("a.go")) {
+	if l := fileLine(f, 0, 40, false, false, true, false, matchSpan{}); !strings.Contains(l, fg(cWt).bold().r("M")) || !strings.Contains(l, fg(cWt).r("a.go")) {
 		t.Errorf("staged row %q", l)
 	}
-	if l := fileLine(f, 0, 40, false, false, false, false); !strings.Contains(l, fg(cFg).r("a.go")) { // a commit's file: the name stays plain
+	if l := fileLine(f, 0, 40, false, false, false, false, matchSpan{}); !strings.Contains(l, fg(cFg).r("a.go")) { // a commit's file: the name stays plain
 		t.Errorf("commit row %q", l)
 	}
 }
@@ -133,7 +133,7 @@ func TestStageUnstageKeys(t *testing.T) {
 	if out := drive(t, m, key("s")); status() != "M  f1.txt\n?? a-new.txt\n?? new.txt" || strings.Contains(out, "Staged") {
 		t.Fatalf("s on the cursor's file (the color is the feedback, no toast): %q\n%s", status(), out)
 	}
-	if l := fileLine(m.wt.files[1], 0, 60, false, false, true, false); !strings.Contains(l, fg(cWt).r("f1.txt")) {
+	if l := fileLine(m.wt.files[1], 0, 60, false, false, true, false, matchSpan{}); !strings.Contains(l, fg(cWt).r("f1.txt")) {
 		t.Fatalf("staged name not green: %q", l)
 	}
 	if drive(t, m, key("a"), key("s")); status() != "A  a-new.txt\nM  f1.txt\nA  new.txt" || len(m.wt.marks) != 0 {

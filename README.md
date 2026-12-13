@@ -167,7 +167,7 @@ The screen has five panes. Jump to any of them with its number, or walk through 
 | `enter` on a file tree | Show the diff · on a folder, fold or open it (folds stay while you move between commits) |
 | `space` · `a` on uncommitted files | Mark a file (on a folder, its files) · Mark all (or clear) |
 | `s` · `u` · `d` on uncommitted files | Stage · Unstage · Discard (new files are deleted) the marked files, or the file or folder under the cursor |
-| `/` | Search branches (or tags) |
+| `/` | Search changed file paths in Files (3) or Changes (5), including folded folders. Press `/` right after selecting a commit in Commits (4) to search its files in 5. Use `↑` `↓` to preview, `enter` to select or `esc` to return. Elsewhere, search branches or tags |
 | `[` `]` | Switch the Branches pane between branches and tags |
 | `:` or `ctrl+p` | Command palette |
 | `t` · `{` `}` · `x` | New tab · Previous / next tab · Close tab |
@@ -190,7 +190,7 @@ Turn them on from the command palette: press `:` and pick **Vim keys: turn on**.
 | `ctrl+d` `ctrl+u` · `ctrl+f` `ctrl+b` | Half page · full page down / up (inside tmux, `ctrl+b` goes to tmux) |
 | `5j`, `3ctrl+d` | A count repeats a move. Digits are counts, so `1`–`5` no longer jump to panes |
 | `ctrl+w` then `h` `j` `k` `l` · `w` | Jump to the pane in that direction · next pane |
-| `n` · `N` | Next · previous hit of the last `/` search |
+| `n` · `N` | Next · previous hit of the last `/` search (the file trees in 3 and 5 keep separate searches per tab) |
 | `dd` · `yy` | Delete (in Files: discard) · Copy the worktree path. A single `d` or `y` waits for the second key |
 | `V` in a file list | In Files or the Diff pane's file tree, mark a range with `j` `k` (a folder row marks its files); it adds to the files marked with `space`, and `s` `u` `dd` act on all of them. Uncommitted changes only. `esc` stops |
 | `za` | Fold or open the `origin only` group |

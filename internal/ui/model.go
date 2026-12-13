@@ -74,6 +74,7 @@ type hitArea struct {
 // tabState is the view state one tab keeps for itself: repo, selected branch, cursor, scroll, loaded changes.
 // It is embedded in Model so the current tab's fields are used directly as m.d, m.sel; switching tabs swaps the whole thing.
 type tabState struct {
+	diffView
 	activity         branchActivity
 	dir              string
 	d                *Data
@@ -98,12 +99,8 @@ type tabState struct {
 	gen              int             // number of times state was reloaded (basis for reloading worktree changes)
 	wt               fileList        // the Files pane's list: this folder's uncommitted changes
 	pick             fileList        // the Diff pane's own list, for changes the Files pane doesn't list
-	diff             git.FileDiff
-	diffKey          string
-	diffGen          int
 	diffWant         string
 	diffWantGen      int
-	dTop             int       // top line of the diff
 	fEdits           int       // stages and unstages shown before git did them (stageNow)
 	loading          bool      // reloading
 	loadSeq, applied int       // last started / last applied load sequence number
@@ -282,9 +279,21 @@ func (m *Model) relayout() {
 	if m.focus == FocusDTree && m.diffOnly() { // the Diff pane leaves out its tree: the Files pane stands in for it
 		m.focus = FocusFiles
 	}
+	if m.focus == FocusFiles || m.focus == FocusDTree {
+		m.search = nil
+	}
+	if m.focus != FocusFiles {
+		m.wt.cancelSearch()
+	}
+	if m.focus != FocusDTree {
+		m.pick.cancelSearch()
+	}
 	has, _ := m.hasFiles()
 	gh := m.graphH()
+	prev := m.p
 	m.p = Compute(m.w, m.h, m.sizes, Hint{TreeRows: len(m.branchRows()), TreeFit: m.treeFit(), HasFiles: has})
+	m.wt.resize(prev.Files.H, m.p.Files.H)
+	m.pick.resize(prev.DiffB.H, m.p.DiffB.H)
 	if m.focus == FocusWD && m.p.WD.H == 0 { // the window got short and the Folder pane was dropped
 		m.focus = FocusTree
 	}
@@ -410,7 +419,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		if m.vimOn() {
 			return m.vimKey(msg, k)
 		}
-		if m.mod == nil && m.search == nil { // outside text-input dialogs, keys pressed in Korean input mode are also read as Latin keys
+		if m.mod == nil && !m.typing() { // outside text-input dialogs, keys pressed in Korean input mode are also read as Latin keys
 			k = latinKey(msg, k)
 		}
 		return m.press(k)
@@ -462,6 +471,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.PasteMsg:
 		if p, ok := m.mod.(paster); ok {
 			return p.paste(m, msg.Content)
+		} else if l := m.searchingFiles(); l != nil {
+			l.pasteSearch(msg.Content)
 		} else if m.search != nil {
 			m.search.q += msg.Content
 			if hs := m.searchHits(); len(hs) > 0 {
@@ -529,6 +540,9 @@ func (m *Model) press(k string) tea.Cmd {
 	}
 	if m.mod != nil {
 		return m.mod.key(m, k)
+	}
+	if l := m.searchingFiles(); l != nil && m.fileSearchKey(l, k) {
+		return nil
 	}
 	if m.search != nil {
 		if cmd, ok := m.searchKey(k); ok {

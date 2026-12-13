@@ -118,6 +118,9 @@ var paneNames = map[Focus]string{FocusTree: "branches", FocusGraph: "commits", F
 // keyHints is the key-hint line for the focused pane: its main keys, most used first, between : and ? (which lead to every key) and q.
 // When width runs short, entries are dropped from the end.
 func (m *Model) keyHints() []keyHint {
+	if m.searchingFiles() != nil {
+		return []keyHint{{"", "↑↓ prev·next"}, {"enter", "select"}, {"esc", "cancel"}}
+	}
 	var pane []keyHint
 	switch m.focus {
 	case FocusWD:
@@ -131,6 +134,9 @@ func (m *Model) keyHints() []keyHint {
 			{"b", "new branch"}, {"w", "worktree"}, {"d", "delete"}, {"r", "rebase"}, {"m", "merge"}, {"B", "change base"}, {"y", "copy path"}}
 	case FocusGraph: // branch keys act on the branch whose chip the cursor last landed on
 		pane = []keyHint{{"", "↑↓ move  ← branches"}, {"enter", "files"}, {"space", "checkout"}, {"b", "new branch"}, {"w", "worktree"}, {"r", "rebase"}, {"m", "merge"}, {"f", "fetch"}}
+		if m.searchTarget() == FocusDTree {
+			pane = slices.Insert(pane, 2, keyHint{"/", "search files"})
+		}
 	case FocusFiles, FocusDTree:
 		v := m.listOf(m.focus)
 		pane = []keyHint{{"", "↑↓ move  ← " + paneNames[v.back]}, {"enter", "diff"}}
@@ -140,11 +146,12 @@ func (m *Model) keyHints() []keyHint {
 		case v.l.dir != "":
 			pane[1].label = "fold folder"
 		}
+		pane = append(pane, keyHint{"/", "search"})
 		if v.src.Hash == "" {
 			pane = append(pane, keyHint{"space", "mark"}, keyHint{"a", "mark all"}, keyHint{"s", "stage"}, keyHint{"u", "unstage"}, keyHint{"d", "discard"})
 		}
 	case FocusDiff:
-		pane = []keyHint{{"", "↑↓ scroll  ← files"}}
+		pane = []keyHint{{"", "↑↓ scroll  ← files"}, {"/", "search files"}}
 	}
 	if m.vimOn() {
 		pane = vimHints(pane, m.focus == FocusFiles || m.focus == FocusDTree)

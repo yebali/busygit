@@ -166,7 +166,12 @@ func commandList() []Cmd {
 			return "Show tags"
 		}, En: "tags branches switch view", Aliases: []string{"태그", "브랜치", "tag"}, Why: noWhy, Run: pressKey("]")},
 		{Key: "x", Any: true, Label: label("Close tab"), En: "tab close", Aliases: []string{"탭", "닫기", "tabclose"}, Why: noWhy, Run: pressKey("x")},
-		{Key: "/", Any: true, Label: label("Search branches"), En: "search", Aliases: []string{"찾기", "거르기", "filter"}, Why: noWhy, Run: pressKey("/")},
+		{Key: "/", Any: true, Label: func(m *Model, _ *git.Branch) string {
+			if m.searchTarget() != FocusTree {
+				return "Search files"
+			}
+			return "Search branches"
+		}, En: "search", Aliases: []string{"찾기", "거르기", "filter"}, Why: noWhy, Run: pressKey("/")},
 		{Key: "=", Any: true, Label: label("Reset pane sizes"), En: "reset layout", Aliases: []string{"칸", "크기", "기본", "layout"}, Why: noWhy, Run: pressKey("=")},
 		{Any: true, Label: func(m *Model, _ *git.Branch) string {
 			if p := m.pet.prefs; p.Enabled {
@@ -270,6 +275,9 @@ func (p *palette) refresh(m *Model) {
 		}
 		if q != "" {
 			fields := append([]string{it.label, c.En}, c.Aliases...)
+			if c.Key == "/" && m.searchTarget() != FocusTree {
+				fields = append(fields, "파일 검색")
+			}
 			best := -1
 			for f, s := range fields {
 				sc, idx := fuzzy(q, s)
