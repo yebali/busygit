@@ -301,3 +301,119 @@ func checkTypedPetImport(t *testing.T, m *Model) {
 		t.Fatalf("pasted name: %+v", s.prefs)
 	}
 }
+
+func TestImportedPetPermissions(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows uses ACLs")
+	}
+	src := filepath.Join(t.TempDir(), "fox")
+	installTestPack(t, src, "Fox")
+	dir := filepath.Join(t.TempDir(), "pets")
+	if res := importPets(dir, []string{src}); res.err != nil {
+		t.Fatal(res.err)
+	}
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		want := fs.FileMode(0o600)
+		if entry.IsDir() {
+			want = 0o700
+		}
+		if got := info.Mode().Perm(); got != want {
+			t.Errorf("%s permissions = %o, want %o", path, got, want)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPetReplacementRollsBack(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	target := filepath.Join(dir, "fox")
+	installTestPack(t, target, "Old Fox")
+	var res petImported
+	err := res.replaceFolder(filepath.Join(dir, "missing"), target, os.Rename)
+	if !errors.Is(err, fs.ErrNotExist) || len(res.alerts) != 0 {
+		t.Fatalf("replacement error %v, alerts %v", err, res.alerts)
+	}
+	if got := folderNames(t, dir); !slices.Equal(got, []string{"fox"}) {
+		t.Fatalf("after rollback: %v", got)
+	}
+	if p, err := readPetManifest(target, "fox"); err != nil || p.name != "Old Fox" {
+		t.Fatalf("restored %q, %v", p.name, err)
+	}
+}
+
+func TestPetRecoveryKeepsBackupAndShowsPath(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	target := filepath.Join(dir, "fox")
+	installTestPack(t, target, "Old Fox")
+	stage := filepath.Join(dir, ".import-fox")
+	installFailure, restoreFailure := errors.New("install failed"), errors.New("restore failed")
+	var backup string
+	rename := func(from, to string) error {
+		switch from {
+		case target:
+			backup = to
+			return os.Rename(from, to)
+		case stage:
+			return installFailure
+		default:
+			return restoreFailure
+		}
+	}
+	var res petImported
+	err := res.replaceFolder(stage, target, rename)
+	if !errors.Is(err, installFailure) || !errors.Is(err, restoreFailure) {
+		t.Fatalf("missing failure: %v", err)
+	}
+	if p, err := readPetManifest(backup, "fox"); err != nil || p.name != "Old Fox" {
+		t.Fatalf("backup %q, %v", p.name, err)
+	}
+	res.err = err
+	m := fakeWith(fakeData(), 120, 40)
+	m.openPetSettings()
+	m.applyPetImport(res)
+	box, ok := m.mod.(*errBox)
+	if !ok || !strings.Contains(strings.Join(box.lines, " "), backup) {
+		t.Fatalf("missing recovery location %q in %v", backup, res.alerts)
+	}
+	checkPetRecoveryImport(t, dir, backup)
+}
+
+func checkPetRecoveryImport(t *testing.T, dir, backup string) {
+	t.Helper()
+	res := importPets(dir, []string{backup})
+	if res.err != nil || !slices.Equal(res.ids, []string{"fox"}) || len(res.alerts) != 0 {
+		t.Fatalf("reimporting backup: %+v", res)
+	}
+	if p, err := readPetManifest(filepath.Join(dir, "fox"), "fox"); err != nil || p.name != "Old Fox" {
+		t.Fatalf("recovered %q, %v", p.name, err)
+	}
+}
+
+func TestPetImportAlertsAfterClosingSettings(t *testing.T) {
+	t.Parallel()
+	m := fakeWith(fakeData(), 120, 40)
+	m.statePath = filepath.Join(t.TempDir(), "state.json")
+	installTestPack(t, filepath.Join(petPackDir(m.statePath), "fox"), "Fox")
+	const warning = "Could not restore owl. Recover the previous pack from /pets/.replaced-123/owl"
+	m.applyPetImport(petImported{ids: []string{"fox"}, alerts: []string{warning}})
+	box, ok := m.mod.(*errBox)
+	if !ok || !slices.Contains(box.lines, warning) {
+		t.Fatal("missing backup alert after closing settings")
+	}
+	if m.pet.art.packs.index("fox") == 0 {
+		t.Fatal("successfully imported pack missing")
+	}
+}

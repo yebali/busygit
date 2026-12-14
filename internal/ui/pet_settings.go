@@ -225,6 +225,14 @@ func (s *petSettings) complete() {
 
 // applyPetImport 는 가져온 결과를 표시하고 Enter로 저장할 수 있게 첫 팩을 선택한다.
 func (m *Model) applyPetImport(msg petImported) tea.Cmd {
+	cmd := m.showPetImport(msg)
+	if len(msg.alerts) > 0 {
+		return m.toast(ToastErr, msg.alerts...)
+	}
+	return cmd
+}
+
+func (m *Model) showPetImport(msg petImported) tea.Cmd {
 	s, open := m.mod.(*petSettings)
 	if msg.err != nil {
 		if !open {
@@ -233,10 +241,13 @@ func (m *Model) applyPetImport(msg petImported) tea.Cmd {
 		s.busy, s.note, s.issue = false, "", "Couldn't import: "+msg.err.Error()
 		return nil
 	}
-	shown := m.pet.art.packs[s.kind].id
+	var shown string
+	if open {
+		shown = m.pet.art.packs[s.kind].id
+	}
 	m.refreshPetPacks()
 	packs := m.pet.art.packs
-	s.kind = packs.index(shown) // 팩이 추가되면 목록 위치가 바뀔 수 있다.
+
 	var names []string
 	first := -1
 	for _, id := range msg.ids {
@@ -258,6 +269,7 @@ func (m *Model) applyPetImport(msg petImported) tea.Cmd {
 	if !open {
 		return m.toast(ToastOK, note)
 	}
+	s.kind = packs.index(shown) // 팩이 추가되면 목록 위치가 바뀔 수 있다.
 	s.busy, s.path, s.note, s.issue = false, "", note, issue
 	if first >= 0 {
 		s.kind, s.row, s.pose, s.playback = first, 1, 0, petPlayback{}

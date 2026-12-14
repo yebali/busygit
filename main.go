@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"syscall"
 
@@ -67,6 +68,45 @@ func fail(err error) {
 	os.Exit(1)
 }
 
+// writeCDTarget 은 셸이 미리 만든 일반 파일에만 이동할 작업 트리 경로를 기록한다.
+func writeCDTarget(path, target string) (err error) {
+	dir, name := filepath.Split(path)
+	if dir == "" {
+		dir = "."
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, root.Close()) }()
+
+	before, err := root.Lstat(name)
+	if err != nil {
+		return err
+	}
+	if !before.Mode().IsRegular() {
+		return errors.New("expected an existing regular file")
+	}
+	// 검사와 열기 사이에 파일이 바뀌어도 다른 파일의 내용을 지우지 않는다.
+	f, err := root.OpenFile(name, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	opened, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(before, opened) {
+		return errors.New("file changed while opening")
+	}
+	if err := f.Truncate(0); err != nil {
+		return err
+	}
+	_, err = f.WriteString(target)
+	return err
+}
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "shell-init" {
 		sh := ""
@@ -120,9 +160,13 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	if f := os.Getenv("BUSYGIT_CD_FILE"); f != "" && m.CdTarget() != "" {
-		if err := os.WriteFile(f, []byte(m.CdTarget()), 0o600); err != nil {
-			fail(err)
+	path := os.Getenv("BUSYGIT_CD_FILE")
+	if path == "" {
+		return
+	}
+	if target := m.CdTarget(); target != "" {
+		if err := writeCDTarget(path, target); err != nil {
+			fail(fmt.Errorf("write BUSYGIT_CD_FILE: %w", err))
 		}
 	}
 }

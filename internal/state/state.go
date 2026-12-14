@@ -46,7 +46,7 @@ func LoadDirs(path string) []string {
 }
 
 func read(path string, v any) bool {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // G304 호출자가 지정한 로컬 설정 파일을 읽는 함수다.
 	return err == nil && json.Unmarshal(b, v) == nil
 }
 
@@ -66,7 +66,7 @@ func LoadMap(path string) map[string]string {
 func SaveMap(path string, m map[string]string) error { return write(path, m) }
 
 func write(path string, v any) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	b, err := json.Marshal(v)
@@ -77,9 +77,9 @@ func write(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
+	defer func() { _ = os.Remove(f.Name()) }() // 이름 변경에 성공하면 임시 파일은 이미 없다.
 	if _, err := f.Write(b); err != nil {
-		f.Close()
+		_ = f.Close() // 호출자에게 원래 쓰기 오류를 반환한다.
 		return err
 	}
 	if err := f.Close(); err != nil {

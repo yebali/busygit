@@ -132,6 +132,8 @@ brew upgrade yebali/tap/busygit
 
 The shell hook follows you into the worktree you switched to when you quit busygit. Make sure `busygit` is on your PATH.
 
+The built-in hooks create a temporary file before launching busygit and remove it afterward. Custom hooks must also create a regular file first and pass its path in `BUSYGIT_CD_FILE`. When writing the worktree path, busygit rejects missing files and symbolic links.
+
 For zsh, add this to `~/.zshrc`:
 
 ```sh
@@ -260,11 +262,15 @@ In the commit graph, the same commits carry `↑` (blue) or `↓` (orange) befor
 
 Tabs, recent projects, pane sizes, the Vim keys setting, pet preferences and the GitHub account each origin was reached with (the login name only, never a token) are stored in `~/Library/Application Support/busygit/` on macOS, `$XDG_CONFIG_HOME/busygit/` (default `~/.config/busygit/`) on Linux, and `%AppData%\busygit\` on Windows.
 
+On macOS and Linux, busygit creates configuration and pet pack directories with mode `0700` and files with mode `0600`. Existing directories keep their permissions.
+
 ### Pet packs
 
 Cat ships with busygit. To add another companion, open **My pet** and drag its folder onto the terminal window, or select **Import**, type the folder's path (Tab completes folder names) and press Enter. Dropping works on any row in terminals that paste a dropped file's path. A folder of packs, such as another `pets` folder, imports every pack in it. busygit copies `pet.json` and the PNG strips it names into `pets/<id>` inside the busygit configuration directory above, so the original folder can be moved or deleted. The imported companion is selected, so press Enter to save it.
 
-Importing a pack whose ID is already installed replaces it. A pack that fails the checks below is skipped with the reason, and an installed pack with its ID stays as it was. You can also copy a pack folder into `pets/` yourself and reopen **My pet**. Remove a pack's folder from `pets/` and reopen **My pet** to uninstall it. If a saved pack is missing, busygit shows Cat and remembers the selection for when the pack returns.
+Importing a pack whose ID is already installed replaces it. A pack that fails the checks below is skipped with the reason, and an installed pack with its ID stays as it was. If installation fails during replacement, busygit tries to restore the previous pack. If restoration also fails, the error dialog shows the saved folder under `pets/.replaced-*/<id>`. Import that folder to recover the pack.
+
+You can also copy a pack folder into `pets/` yourself and reopen **My pet**. Remove a pack's folder from `pets/` and reopen **My pet** to uninstall it. If a saved pack is missing, busygit shows Cat and remembers the selection for when the pack returns.
 
 A pet pack needs a v2 `pet.json`, four base animations (`walk` on a pane's floor, `run` while falling after a drop, `fly` while dragged or flying to another pane, `land`; packs that still name `fly` `carry` keep working), and at least three custom animation IDs. Incomplete packs are skipped with a message in **My pet** and the HTML gallery. To upgrade a v1 sheet, export each action as its own strip and add a v2 manifest. In **My pet**, highlight **Preview** and use ←/→ to cycle through the four base animations and every custom action, including when auto-roam is off.
 

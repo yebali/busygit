@@ -21,6 +21,7 @@ import (
 type petImported struct {
 	ids    []string // 발견 순서대로 나열한 설치 ID
 	issues []string // 건너뛴 팩과 사유
+	alerts []string // 복구 경로와 정리 실패는 다른 팩의 결과와 별도로 알린다.
 	err    error    // 아무것도 가져오지 못했을 때의 오류
 }
 
@@ -40,7 +41,7 @@ func importPets(dir string, paths []string) petImported {
 		found = append(found, packs...)
 	}
 	for _, src := range found {
-		id, err := importPetPack(src, dir)
+		id, err := res.importPetPack(src, dir)
 		switch {
 		case err != nil:
 			res.issues = append(res.issues, filepath.Base(src)+": "+err.Error())
@@ -98,7 +99,7 @@ func findPetPacks(path string) ([]string, error) {
 }
 
 // importPetPack 은 원본 폴더명과 무관하게 pet.json의 ID로 설치 폴더를 정한다.
-func importPetPack(src, dir string) (string, error) {
+func (res *petImported) importPetPack(src, dir string) (string, error) {
 	b, err := petPack{dir: src}.readFile("pet.json", petManifestSize)
 	var head struct {
 		ID string `json:"id"`
@@ -121,7 +122,7 @@ func importPetPack(src, dir string) (string, error) {
 	if sameFolder(src, target) {
 		return id, nil // 이미 설치된 폴더 자체다.
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", errors.New("couldn't create the pets folder")
 	}
 	// 점으로 시작하는 임시 폴더는 목록에서 제외되므로 복사 중인 팩이 노출되지 않는다.
@@ -129,7 +130,7 @@ func importPetPack(src, dir string) (string, error) {
 	if err != nil {
 		return "", errors.New("couldn't write to the pets folder")
 	}
-	defer os.RemoveAll(stage)
+	defer func() { _ = os.RemoveAll(stage) }() // 설치가 끝나면 임시 경로는 사라지며, 실패 시에는 원래 오류를 유지한다.
 	for _, name := range pack.files() {
 		limit := int64(petPNGSize)
 		if name == "pet.json" {
@@ -137,7 +138,7 @@ func importPetPack(src, dir string) (string, error) {
 		}
 		b, err := pack.readFile(name, limit)
 		if err == nil {
-			err = os.WriteFile(filepath.Join(stage, name), b, 0o644)
+			err = os.WriteFile(filepath.Join(stage, name), b, 0o600)
 		}
 		if err != nil {
 			return "", errors.New("couldn't copy " + name)
@@ -146,7 +147,7 @@ func importPetPack(src, dir string) (string, error) {
 	if _, err := readPetManifest(stage, id); err != nil { // 복사 중 원본이 바뀐 경우
 		return "", err
 	}
-	if err := replaceFolder(stage, target); err != nil {
+	if err := res.replaceFolder(stage, target, os.Rename); err != nil {
 		return "", errors.New("couldn't replace the installed " + id)
 	}
 	return id, nil
@@ -177,22 +178,31 @@ func sameFolder(a, b string) bool {
 }
 
 // replaceFolder 는 기존 폴더를 옮겨 둔 뒤 stage를 target으로 이동한다. 실패하면 이전 폴더의 복원을 시도한다.
-func replaceFolder(stage, target string) error {
-	if _, err := os.Lstat(target); errors.Is(err, fs.ErrNotExist) {
-		return os.Rename(stage, target)
+func (res *petImported) replaceFolder(stage, target string, rename func(string, string) error) error {
+	if _, err := os.Lstat(target); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return rename(stage, target)
+		}
+		return err
 	}
 	aside, err := os.MkdirTemp(filepath.Dir(target), ".replaced-")
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(aside)
 	old := filepath.Join(aside, filepath.Base(target))
-	if err := os.Rename(target, old); err != nil {
-		return err
+	if err := rename(target, old); err != nil {
+		return errors.Join(err, os.Remove(aside))
 	}
-	if err := os.Rename(stage, target); err != nil {
-		_ = os.Rename(old, target)
-		return err
+	if err := rename(stage, target); err != nil {
+		if restoreErr := rename(old, target); restoreErr != nil {
+			// 이전 팩이 남아 있으므로 이 경로에서는 백업을 정리하지 않는다.
+			res.alerts = append(res.alerts, "Could not restore "+filepath.Base(target)+". Recover the previous pack from "+printable(old))
+			return errors.Join(err, restoreErr)
+		}
+		return errors.Join(err, os.Remove(aside))
+	}
+	if err := os.RemoveAll(aside); err != nil {
+		res.alerts = append(res.alerts, "Installed "+filepath.Base(target)+". Could not remove the old backup at "+printable(aside))
 	}
 	return nil
 }
