@@ -13,7 +13,7 @@ import (
 	"github.com/yebali/busygit/internal/state"
 )
 
-// realModel builds a Model from a gittest repository (main, develop, pushed to origin).
+// realModel 은 main과 develop을 원격에 푸시한 테스트 저장소에서 모델을 만든다.
 func realModel(t *testing.T) (*Model, *gittest.Repo) {
 	t.Helper()
 	r := gittest.New(t)
@@ -70,14 +70,14 @@ func TestBusyBlocksSecondOp(t *testing.T) {
 	}
 }
 
-// The gh account that reached an origin is kept per origin across runs, and dropped once the configured credentials work again.
+// TestRememberAccount 에서는 성공한 gh 계정은 다음 실행에도 원격별로 유지하고 기본 인증이 다시 성공하면 지운다.
 func TestRememberAccount(t *testing.T) {
 	t.Parallel()
 	m, _ := stateModel(t)
 	const o = "https://github.com/o/r.git"
 	saved := func() map[string]string { return state.LoadMap(accountsPath(m.statePath)) }
 	m.rememberAccount(o, "me")
-	m.rememberAccount("", "me") // not https: nothing to remember by
+	m.rememberAccount("", "me") // HTTPS가 아니므로 저장할 키가 없다.
 	if want := map[string]string{o: "me"}; !maps.Equal(m.accounts, want) || !maps.Equal(saved(), want) {
 		t.Fatalf("remembered %v, saved %v", m.accounts, saved())
 	}
@@ -87,8 +87,7 @@ func TestRememberAccount(t *testing.T) {
 	}
 }
 
-// The focused tab fetches by itself once its last fetch is older than fetchEvery: quietly, and the poll then rereads what moved.
-// A failure shows only next to "last fetch" and is retried no sooner than fetchEvery.
+// TestAutoFetch 에서는 초점이 있는 탭은 fetchEvery가 지나면 조용히 가져오고 폴링으로 변경을 갱신한다. 실패는 마지막 가져오기 옆에만 표시하고 같은 간격을 두고 재시도한다.
 func TestAutoFetch(t *testing.T) {
 	t.Parallel()
 	m, r := realModel(t)
@@ -99,7 +98,7 @@ func TestAutoFetch(t *testing.T) {
 	r.CommitIn(c, "from clone")
 	r.GitIn(c, "push", "-q", "origin", "develop")
 
-	out := drive(t, m, pollTick{}) // never fetched: fetch now
+	out := drive(t, m, pollTick{}) // 가져온 적이 없으므로 즉시 실행한다.
 	if o := m.d.Ori["develop"]; o.Kind != git.OriIn || m.bgFetch || m.fetchFailed || strings.Contains(out, "Fetched") {
 		t.Fatalf("after auto fetch: develop %+v, running %v, failed %v\n%s", o, m.bgFetch, m.fetchFailed, out)
 	}
@@ -122,7 +121,7 @@ func TestAutoFetch(t *testing.T) {
 	}
 }
 
-// While a background fetch runs, commands that reach origin wait instead of racing it for the same refs.
+// TestBackgroundFetchHoldsRemoteOps 에서는 자동 가져오기 중에는 원격 명령이 같은 참조를 놓고 경쟁하지 않도록 기다린다.
 func TestBackgroundFetchHoldsRemoteOps(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
@@ -136,7 +135,7 @@ func TestBackgroundFetchHoldsRemoteOps(t *testing.T) {
 	}
 }
 
-// p on a checked-out branch fetches first, like git pull: it takes commits origin got after the last fetch too.
+// TestPullFetchesFirst 에서는 체크아웃한 브랜치에서 p는 git pull처럼 먼저 가져와 직전 갱신 이후의 원격 커밋도 반영한다.
 func TestPullFetchesFirst(t *testing.T) {
 	t.Parallel()
 	m, r := realModel(t)
@@ -144,7 +143,7 @@ func TestPullFetchesFirst(t *testing.T) {
 	r.CommitIn(c, "seen")
 	r.GitIn(c, "push", "-q", "origin", "main")
 	r.Git("fetch", "-q", "origin")
-	drive(t, m, tea.FocusMsg{}) // reread: main shows ↓1
+	drive(t, m, tea.FocusMsg{}) // 다시 읽으면 main에 ↓1 표시
 	newest := r.CommitIn(c, "not fetched yet")
 	r.GitIn(c, "push", "-q", "origin", "main")
 	m.choose("main")
@@ -156,12 +155,12 @@ func TestPullFetchesFirst(t *testing.T) {
 	}
 }
 
-// A fetch made a moment ago, by f or outside busygit, counts: no background fetch until it is fetchEvery old.
+// TestAutoFetchWaitsAfterRecentFetch 에서는 f나 외부 도구로 가져온 시각도 반영해 fetchEvery가 지나기 전에는 자동으로 가져오지 않는다.
 func TestAutoFetchWaitsAfterRecentFetch(t *testing.T) {
 	t.Parallel()
 	m, r := realModel(t)
 	r.Git("fetch", "-q", "origin")
-	drive(t, m, tea.FocusMsg{}) // reread: last fetch just now
+	drive(t, m, tea.FocusMsg{}) // 다시 읽으면 방금 가져온 것으로 표시
 	if drive(t, m, pollTick{}); !m.bgFetchAt.IsZero() {
 		t.Fatal("fetched right after a fetch")
 	}

@@ -11,7 +11,7 @@ import (
 	"github.com/yebali/busygit/internal/gittest"
 )
 
-// repoModel builds a Model from a ready gittest repository.
+// repoModel 은 준비한 테스트 저장소에서 모델을 만든다.
 func repoModel(t *testing.T, r *gittest.Repo, dir string) *Model {
 	t.Helper()
 	m, err := New(dir, "")

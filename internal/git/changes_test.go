@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,18 +45,6 @@ func brief(fs []FileChange) []fc {
 	return out
 }
 
-func eqFC(a, b []fc) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
 func TestCommitFilesNumstat(t *testing.T) {
 	t.Parallel()
 	r := gittest.New(t)
@@ -67,7 +56,7 @@ func TestCommitFilesNumstat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []fc{{"a.txt", 'M', 2, 1}, {"b.txt", 'A', 3, 0}}; !eqFC(brief(fs), want) {
+	if want := []fc{{"a.txt", 'M', 2, 1}, {"b.txt", 'A', 3, 0}}; !slices.Equal(brief(fs), want) {
 		t.Fatalf("got %+v want %+v", brief(fs), want)
 	}
 }
@@ -86,7 +75,7 @@ func TestCommitFilesMergeFirstParent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []fc{{"c.txt", 'A', 1, 0}}; !eqFC(brief(fs), want) {
+	if want := []fc{{"c.txt", 'A', 1, 0}}; !slices.Equal(brief(fs), want) {
 		t.Fatalf("got %+v", brief(fs))
 	}
 }
@@ -115,7 +104,7 @@ func TestCommitFilesRootCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []fc{{"a.txt", 'A', 2, 0}}; !eqFC(brief(fs), want) {
+	if want := []fc{{"a.txt", 'A', 2, 0}}; !slices.Equal(brief(fs), want) {
 		t.Fatalf("got %+v", brief(fs))
 	}
 	d, err := CommitDiff(context.Background(), Runner{Dir: r.Dir}, h, fs[0])
@@ -163,12 +152,7 @@ func TestWorktreeFiles(t *testing.T) {
 	for _, f := range fs {
 		got[f.Path] = f
 	}
-	if s := got["s.txt"]; !s.Staged || s.Untracked || s.Status != 'M' || s.Add != 1 {
-		t.Fatalf("s.txt %+v", s)
-	}
-	if u := got["u.txt"]; u.Staged || u.Untracked || u.Status != 'M' || u.Add != 1 || u.Del != 1 {
-		t.Fatalf("u.txt %+v", u)
-	}
+	checkTrackedChanges(t, got)
 	n := got["n/new.txt"]
 	if !n.Untracked || n.Status != 'A' || n.Add != 3 {
 		t.Fatalf("new %+v", n)
@@ -215,5 +199,15 @@ func TestParseDiffCut(t *testing.T) {
 	}
 	if !d.Cut || d.Total != 1500 || n != DiffLimit {
 		t.Fatalf("cut=%v total=%d plus=%d", d.Cut, d.Total, n)
+	}
+}
+
+func checkTrackedChanges(t *testing.T, got map[string]FileChange) {
+	t.Helper()
+	if s := got["s.txt"]; !s.Staged || s.Untracked || s.Status != 'M' || s.Add != 1 {
+		t.Fatalf("s.txt %+v", s)
+	}
+	if u := got["u.txt"]; u.Staged || u.Untracked || u.Status != 'M' || u.Add != 1 || u.Del != 1 {
+		t.Fatalf("u.txt %+v", u)
 	}
 }

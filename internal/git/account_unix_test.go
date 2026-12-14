@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Exercise gh's JSON and token output through the executable boundary, without a login.
+// TestGHAccountDiscoveryAndToken 에서는 로그인 없이 gh 실행 파일의 JSON과 토큰 출력을 검증한다.
 func TestGHAccountDiscoveryAndToken(t *testing.T) {
 	dir := t.TempDir()
 	const fakeGH = `#!/bin/sh
@@ -19,7 +19,7 @@ case "$*" in
   *) exit 1 ;;
 esac
 `
-	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(fakeGH), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(fakeGH), 0o700); err != nil { //nolint:gosec // G306 테스트에서 직접 실행할 스크립트라 소유자에게만 실행 권한을 준다.
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)

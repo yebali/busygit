@@ -8,7 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// buttons is the button row at the bottom of the dialog: 0 cancel, 1 run. Choose with ←→ and press with enter.
+// buttons 는 좌우 키로 취소(0)와 실행(1)을 고르고 Enter로 누르는 하단 버튼 행이다.
 func buttons(m *Model, ok string, sel, y int, press func(*Model, int) tea.Cmd) string {
 	c, o := button("esc", "Cancel", sel == 0), button("enter", ok, sel == 1)
 	x := 1
@@ -25,8 +25,7 @@ func button(k, label string, sel bool) string {
 	return s
 }
 
-// errBox is the error dialog: only enter, esc or its button close it, so no key acts on the screen behind it.
-// It covers whatever dialog was open and gives it back when closed.
+// errBox 는 뒤의 창으로 키가 전달되지 않게 막는다. Enter, Esc 또는 버튼으로 닫으면 이전 창을 복원한다.
 type errBox struct {
 	lines []string
 	prev  modal
@@ -63,7 +62,7 @@ func dlgWidth(m *Model, lines []string, min0 int) int {
 	return min(w+2, max(m.w-4, 20))
 }
 
-// confirmBox is the confirmation dialog.
+// confirmBox 는 확인 대화상자다.
 type confirmBox struct {
 	title, ok string
 	body      []string
@@ -108,7 +107,7 @@ func (c *confirmBox) view(m *Model) []string {
 	return boxc(Rect{0, 0, w, len(body) + 2}, cFocus, fg(cFg).bold().r(c.title), "", "", body)
 }
 
-// ListItem is an item in the list dialog. If Why is set, it is drawn dimmed and cannot be selected.
+// ListItem 은 목록 대화상자의 항목이다. Why가 있으면 흐리게 표시하고 선택을 막는다.
 type ListItem struct{ Label, Desc, Why string }
 
 type listBox struct {
@@ -120,8 +119,7 @@ type listBox struct {
 	run       func(*Model, int) tea.Cmd
 }
 
-// list opens the list dialog on items[sel] even when that item is disabled: enter on it only shows its Why.
-// openPull relies on this, so p enter on a root that is only ahead never runs its reset.
+// list 는 비활성 항목도 초기 위치로 허용하고 Enter를 누르면 이유만 표시한다. 앞선 루트에서 p와 Enter만으로 초기화되지 않게 한다.
 func (m *Model) list(title string, top []string, items []ListItem, sel int, foot func(i int) []string, ok string, run func(*Model, int) tea.Cmd) {
 	m.open(&listBox{title: title, top: top, items: items, i: max(min(sel, len(items)-1), 0), btn: 1, foot: foot, ok: ok, run: run})
 }
@@ -199,7 +197,7 @@ func (l *listBox) view(m *Model) []string {
 	return boxc(Rect{0, 0, w, len(body) + 2}, cFocus, fg(cFg).bold().r(l.title), "", "", body)
 }
 
-// dim turns the screen behind the dialog into dim-colored text.
+// dim 은 대화상자 뒤의 텍스트를 흐리게 표시한다.
 func dim(screen []string) []string {
 	out := make([]string, len(screen))
 	for i, l := range screen {
@@ -212,7 +210,7 @@ type opDone struct {
 	noReload bool
 	err      error
 	done     func(*Model) tea.Cmd
-	light    bool // reread only the state afterwards (the operation moved no ref)
+	light    bool // 참조가 바뀌지 않아 작업 후 상태만 갱신한다.
 }
 
 type spinTick struct{}
@@ -221,7 +219,7 @@ var spinFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧"
 
 func (m *Model) spinner() string { return spinFrames[m.spin%len(spinFrames)] }
 
-// titleSpin is the spinner attached after a pane title while fetching.
+// titleSpin 은 가져오는 동안 창 제목 뒤에 붙는 진행 표시다.
 func (m *Model) titleSpin() string {
 	if m.fetching {
 		return " " + fg(cKey).r(m.spinner())
@@ -229,15 +227,14 @@ func (m *Model) titleSpin() string {
 	return ""
 }
 
-// startOp runs a file operation and refreshes the affected view on success.
+// startOp 는 파일 작업에 성공하면 해당 화면을 갱신한다.
 func (m *Model) startOp(label string, op func(ctx context.Context) error, done func(*Model) tea.Cmd, light bool) tea.Cmd {
 	if m.busyOp != "" {
 		return m.toast(ToastTip, "Already working on it")
 	}
 	spin := m.startSpin()
 	m.busyOp = label
-	ctx := m.ctx
-	return tea.Batch(spin, func() tea.Msg { return opDone{err: op(ctx), done: done, light: light} })
+	return tea.Batch(spin, m.command(func(ctx context.Context) tea.Msg { return opDone{err: op(ctx), done: done, light: light} }))
 }
 
 func (m *Model) applyOp(msg opDone) tea.Cmd {

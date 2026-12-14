@@ -7,7 +7,7 @@ import (
 	"github.com/yebali/busygit/internal/gittest"
 )
 
-// featureRepo is a repository with feature/a (1 commit) branched from develop and checked out. It also has release.
+// featureRepo 는 develop에서 한 커밋 앞선 feature/a를 체크아웃하고 release도 둔다.
 func featureRepo(t *testing.T) *gittest.Repo {
 	r := mainDevelopRepo(t)
 	r.Git("branch", "release")

@@ -19,16 +19,16 @@ var petStops = [...]Focus{FocusTree, FocusFiles, FocusDiff, FocusGraph}
 
 const (
 	petInterval  = time.Second / 30
-	petStayMin   = 20 * time.Second // walking time in a pane before flying to the next, drawn anew for each pane
+	petStayMin   = 20 * time.Second // 다음 창으로 날기 전 걷는 시간으로 창마다 다시 뽑는다.
 	petStayMax   = 45 * time.Second
 	petRunTime   = 2000 * time.Millisecond
-	petWalkSpeed = 0.5 / 0.085 // terminal columns per second
-	petGravity   = 72.0        // terminal rows per second squared
+	petWalkSpeed = 0.5 / 0.085 // 초당 이동하는 터미널 열 수
+	petGravity   = 72.0        // 초의 제곱당 이동하는 터미널 행 수
 )
 
 type petTick struct{}
 
-// A timer tick changes only the pet. Every other model update invalidates these pane rows and click targets.
+// petBackground 는 펫 타이머 외의 갱신에서 무효화되는 창 행과 클릭 영역을 담는다.
 type petBackground struct {
 	rows []string
 	hits []hitArea
@@ -38,17 +38,17 @@ type petState struct {
 	background *petBackground
 	prefs      state.Pet
 	pane       Focus
-	offset     float64 // fraction of the horizontal space the pet can walk through
+	offset     float64 // 걸을 수 있는 가로 공간에서의 상대 위치
 	left       bool
 	phase      time.Duration
-	stay       time.Duration // walking time left in this pane before flying on; 0 draws a new one
+	stay       time.Duration // 현재 창에서 남은 보행 시간으로 0이면 다시 뽑는다.
 	last       time.Time
 	run        *petCrossing
 	fall       *petFall
 	landing    *petPlayback
-	held       *spot // pointer position during a drag
+	held       *spot // 드래그 중 포인터 위치
 	action     *petAction
-	wait       time.Duration // until the next roaming action; 0 before it is drawn
+	wait       time.Duration // 다음 배회 동작까지 남은 시간으로 뽑기 전에는 0
 	pending    bool
 	art        petRenderer
 }
@@ -61,7 +61,7 @@ type petCrossing struct {
 }
 
 type petFall struct {
-	fromTop int // release row relative to the inside of the pane
+	fromTop int // 창 내부 기준으로 놓은 행
 	elapsed time.Duration
 }
 
@@ -98,7 +98,7 @@ func petHeight(r Rect) int {
 
 type petPosition struct {
 	Rect
-	dx, dy int // quarters of a terminal cell beyond the top-left corner
+	dx, dy int // 왼쪽 위에서부터 4분의 1칸 단위의 변위
 }
 
 func placePet(x, y float64, h int) petPosition {
@@ -161,6 +161,7 @@ func (m *Model) roamingFrame(r petPosition) petFrameKey {
 	p := &m.pet
 	kind := p.art.packs.index(p.prefs.Kind)
 	pack := p.art.packs[kind]
+	cfg := petFrameConfig{kind: kind, left: p.left, position: r, graphics: m.img}
 	pose, phase := 0, p.phase
 	switch {
 	case p.held != nil || p.run != nil:
@@ -168,9 +169,9 @@ func (m *Model) roamingFrame(r petPosition) petFrameKey {
 	case p.fall != nil:
 		pose = pack.clipIndex("run")
 	case p.landing != nil:
-		return petKey(kind, pack.clipIndex("land"), p.landing.frame, p.left, r, m.img)
+		return cfg.key(pack.clipIndex("land"), p.landing.frame)
 	case p.action != nil:
-		return petKey(kind, p.action.rule.clip, p.action.frame, p.left, r, m.img)
+		return cfg.key(p.action.rule.clip, p.action.frame)
 	}
 	clip := pack.clips[pose]
 	frame := clip.frame(phase)
@@ -178,52 +179,24 @@ func (m *Model) roamingFrame(r petPosition) petFrameKey {
 		progress := min(1, fall.fallen()/max(1, fall.height(m.petPane(p.pane))))
 		frame = min(clip.frames-1, round((.6-.4*progress)*float64(clip.frames)))
 	}
-	return petKey(kind, pose, frame, p.left, r, m.img)
+	return cfg.key(pose, frame)
 }
 
 func (m *Model) petVisible() bool {
 	return m.pet.prefs.Enabled && !m.p.TooSmall && m.mod == nil && petHeight(m.petPane(m.pet.pane)) > 0
 }
 
-// syncPet reconciles the pet after pane resizing or a diff disappearing, and keeps at most one timer alive.
+// syncPet 은 창 크기가 바뀌거나 변경 내용 창이 사라지면 위치를 맞추고 타이머를 최대 하나만 유지한다.
 func (m *Model) syncPet() tea.Cmd {
-	if m.ctx.Err() != nil {
+	if m.stopped() {
 		return nil
 	}
 	p := &m.pet
-	if !p.prefs.Enabled || m.mod != nil || m.p.TooSmall || !m.focused {
-		p.held = nil
-	}
-	if petHeight(m.petPane(p.pane)) == 0 {
-		p.run, p.held, p.fall, p.landing, p.stay = nil, nil, nil, nil, 0
-		for _, f := range petStops {
-			if petHeight(m.petPane(f)) > 0 {
-				p.pane = f
-				break
-			}
-		}
-	}
-	if p.run != nil && petHeight(m.petPane(p.run.to)) == 0 {
-		p.run, p.stay = nil, 0
-	}
-	var upload tea.Cmd
+	m.reconcilePetPane()
+
 	preview, settings := m.mod.(*petSettings)
 	active := m.petVisible()
-	if m.img {
-		var tile *petTile
-		var at *spot
-		if !m.p.TooSmall && (active || settings) {
-			p.art.fitCells(m.cellW, m.cellH)
-			if settings {
-				tile = p.art.tile(preview.previewFrame(true))
-			} else {
-				r := m.petBounds()
-				tile = m.mixStems(p.art.tile(m.roamingFrame(r)), spot{r.X, r.Y})
-				at = &spot{r.X, r.Y}
-			}
-		}
-		upload = p.art.syncImage(tile, at)
-	}
+	upload := m.syncPetImage(preview, active)
 	animate := !m.p.TooSmall && (settings || active && p.moving())
 	if !animate {
 		p.last = time.Time{}
@@ -279,43 +252,7 @@ func (m *Model) stepPet() {
 		}
 		elapsed = left
 	}
-	p.phase += elapsed
-	if p.held != nil {
-		return
-	}
-	pack := p.pack()
-	rules := pack.behaviors
-	if p.art.rejected[p.art.packs.index(p.prefs.Kind)] != "" {
-		p.action = nil
-		rules = nil
-	}
-	// Carry leftover time through takeoff and landing if a redraw arrives late.
-	for elapsed > 0 {
-		if p.action != nil {
-			elapsed -= m.advancePetAction(pack, elapsed)
-		} else if run := p.run; run != nil {
-			dt := min(elapsed, petRunTime-run.elapsed)
-			run.elapsed += dt
-			elapsed -= dt
-			if run.elapsed >= petRunTime {
-				p.pane, p.offset, p.run, p.stay = run.to, run.offset, nil, 0
-				p.onPetEvent("pane-enter")
-			}
-		} else {
-			if p.stay <= 0 {
-				p.stay = petStayMin + rand.N(petStayMax-petStayMin+1)
-			}
-			dt, due := p.nextRoaming(rules, min(elapsed, p.stay))
-			m.walkPet(dt)
-			elapsed -= dt
-			p.stay -= dt
-			if due {
-				p.action = p.randomAction("roaming")
-			} else if p.stay <= 0 {
-				m.startPetRun()
-			}
-		}
-	}
+	m.roamPet(elapsed)
 }
 
 func (m *Model) walkPet(dt time.Duration) {
@@ -325,7 +262,7 @@ func (m *Model) walkPet(dt time.Duration) {
 	if space <= 0 {
 		return
 	}
-	// Unfold the return trip onto [1,2) to preserve partial steps at a wall.
+	// 벽에서 남은 이동량을 유지하도록 돌아오는 구간을 [1,2)에 펼친다.
 	distance := p.offset
 	if p.left {
 		distance = 2 - distance
@@ -374,7 +311,7 @@ func (m *Model) renderPet(screen []string) []string {
 	}
 	if m.img {
 		u := m.stemsUnder(spot{r.X, r.Y}, t)
-		if m.petLag > 0 { // the picture falls short of the tile's last column, so the stems there stay
+		if m.petLag > 0 { // 그림이 마지막 열에 닿지 않으므로 해당 줄기는 남긴다.
 			u.W = min(u.W, r.X+t.columns-1-u.X)
 		}
 		return clearStems(screen, u)
@@ -382,12 +319,11 @@ func (m *Model) renderPet(screen []string) []string {
 	return drawPetOverText(screen, r.Rect, t.spans)
 }
 
-// Some terminals (cmux) draw the stem image's placeholder cells over the pet's image whatever its z-index. So under the pet the stems leave
-// their cells (clearStems) and are drawn into the pet's own image (mixStems): the pet is always on top, and the stems show through it.
+// cmux 등은 이미지 순서와 무관하게 줄기 자리를 펫 위에 그린다. 그 자리를 비우고 펫 이미지 뒤에 줄기를 합성해 투명한 부분으로 보이게 한다.
 
-// stemsUnder is the cells of the graph's stems that tile t, placed at at, covers.
+// stemsUnder 는 at에 놓은 타일이 덮는 그래프 줄기 칸을 반환한다.
 func (m *Model) stemsUnder(at spot, t *petTile) Rect {
-	if !m.stemsOn() || m.lay == nil { // no graph laid out, so no stems drawn
+	if !m.stemsOn() || m.lay == nil { // 그래프가 배치되지 않아 그릴 줄기가 없다.
 		return Rect{}
 	}
 	s := m.stemRect()
@@ -397,7 +333,7 @@ func (m *Model) stemsUnder(at spot, t *petTile) Rect {
 
 var stemCell = regexp.MustCompile(`\x{10EEEE}\p{Mn}*`)
 
-// clearStems turns the stem placeholders in u into spaces, keeping the row's colors (the cursor row's band).
+// clearStems 는 행 배경색을 유지하며 줄기 자리 문자를 공백으로 바꾼다.
 func clearStems(screen []string, u Rect) []string {
 	for y := u.Y; y < u.Y+u.H; y++ {
 		line := screen[y]
@@ -413,13 +349,13 @@ type petMix struct {
 	stems stemKey
 }
 
-// stemsAt is the stems image mixStems crops: the visible stems at a tile's pixels per cell.
+// stemsAt 은 타일의 칸당 픽셀 크기로 그려 mixStems에서 잘라 쓸 줄기 이미지다.
 type stemsAt struct {
 	stems  stemKey
 	cw, ch float64
 }
 
-// mixStems is tile t, placed at at, with the stems it covers drawn behind the pet, or t itself if it covers none.
+// mixStems 는 타일이 덮는 줄기를 펫 뒤에 그린다. 덮는 줄기가 없으면 원래 타일을 반환한다.
 func (m *Model) mixStems(t *petTile, at spot) *petTile {
 	u := m.stemsUnder(at, t)
 	if u.W == 0 {
@@ -431,20 +367,20 @@ func (m *Model) mixStems(t *petTile, at spot) *petTile {
 		return a.mix
 	}
 	b := t.img.Bounds()
-	cw, ch := float64(b.Dx())/float64(t.columns), float64(b.Dy())/float64(t.rows) // the tile's pixels per cell
+	cw, ch := float64(b.Dx())/float64(t.columns), float64(b.Dy())/float64(t.rows) // 타일의 칸당 픽셀 수
 	s := m.stemRect()
-	if sk := (stemsAt{m.stemOn().key, cw, ch}); a.stems == nil || a.stemsKey != sk { // drawn once per scroll, not per step: Draw walks the whole history
+	if sk := (stemsAt{m.stemOn().key, cw, ch}); a.stems == nil || a.stemsKey != sk { // Draw는 이력 전체를 순회하므로 걸음마다 그리지 않고 스크롤할 때만 그린다.
 		a.stems, a.stemsKey = m.lay.Draw(m.gTop, s.H, s.W, cw, ch), sk
 	}
 	px := func(x, y int) image.Point { return image.Pt(round(float64(x)*cw), round(float64(y)*ch)) }
 	img := image.NewNRGBA(b)
 	to := px(u.X-at.x, u.Y-at.y)
-	if m.cellW > 0 { // drawn that much right, so that they land on their cells where the terminal draws the picture left of its own
+	if m.cellW > 0 { // 터미널이 그림을 왼쪽으로 그리는 만큼 오른쪽으로 보정한다.
 		to.X += round(m.petLag * cw / float64(m.cellW))
 	}
 	draw.Draw(img, image.Rectangle{to, to.Add(px(u.W, u.H))}, a.stems, px(u.X-s.X, u.Y-s.Y), draw.Src)
 	draw.Draw(img, b, t.img, b.Min, draw.Over)
-	slot := petSlots // the two IDs after the cache's take turns, so the new image never replaces the one on screen
+	slot := petSlots // 현재 이미지를 덮지 않도록 캐시 뒤의 두 ID를 교대로 쓴다.
 	if a.mix != nil && a.mix.slot == slot {
 		slot++
 	}
@@ -469,7 +405,7 @@ func (m *Model) releasePet(at spot) {
 	}
 }
 
-// During a drag the pet owns mouse motion and release, including over splitters or another tab.
+// dragPet 은 펫을 끄는 동안 경계나 다른 탭 위에서도 이동과 놓기 이벤트를 처리한다.
 func (m *Model) dragPet(msg tea.Msg) bool {
 	p := &m.pet
 	if p.held == nil {
@@ -493,4 +429,84 @@ func (m *Model) dragPet(msg tea.Msg) bool {
 		return false
 	}
 	return true
+}
+
+func (m *Model) syncPetImage(preview *petSettings, active bool) tea.Cmd {
+	if !m.img {
+		return nil
+	}
+	p := &m.pet
+	var tile *petTile
+	var at *spot
+	if !m.p.TooSmall && (active || preview != nil) {
+		p.art.fitCells(m.cellW, m.cellH)
+		if preview != nil {
+			tile = p.art.tile(preview.previewFrame(true))
+		} else {
+			r := m.petBounds()
+			tile = m.mixStems(p.art.tile(m.roamingFrame(r)), spot{r.X, r.Y})
+			at = &spot{r.X, r.Y}
+		}
+	}
+	return p.art.syncImage(tile, at)
+}
+
+func (m *Model) roamPet(elapsed time.Duration) {
+	p := &m.pet
+	p.phase += elapsed
+	if p.held != nil {
+		return
+	}
+	pack := p.pack()
+	rules := pack.behaviors
+	if p.art.rejected[p.art.packs.index(p.prefs.Kind)] != "" {
+		p.action = nil
+		rules = nil
+	}
+	// 다시 그리기가 늦으면 남은 시간을 이륙과 착륙에 이어 쓴다.
+	for elapsed > 0 {
+		if p.action != nil {
+			elapsed -= m.advancePetAction(pack, elapsed)
+		} else if run := p.run; run != nil {
+			dt := min(elapsed, petRunTime-run.elapsed)
+			run.elapsed += dt
+			elapsed -= dt
+			if run.elapsed >= petRunTime {
+				p.pane, p.offset, p.run, p.stay = run.to, run.offset, nil, 0
+				p.onPetEvent("pane-enter")
+			}
+		} else {
+			if p.stay <= 0 {
+				p.stay = petStayMin + rand.N(petStayMax-petStayMin+1) //nolint:gosec // G404 펫이 머무는 시간에만 사용한다.
+			}
+			dt, due := p.nextRoaming(rules, min(elapsed, p.stay))
+			m.walkPet(dt)
+			elapsed -= dt
+			p.stay -= dt
+			if due {
+				p.action = p.randomAction("roaming")
+			} else if p.stay <= 0 {
+				m.startPetRun()
+			}
+		}
+	}
+}
+
+func (m *Model) reconcilePetPane() {
+	p := &m.pet
+	if !p.prefs.Enabled || m.mod != nil || m.p.TooSmall || !m.focused {
+		p.held = nil
+	}
+	if petHeight(m.petPane(p.pane)) == 0 {
+		p.run, p.held, p.fall, p.landing, p.stay = nil, nil, nil, nil, 0
+		for _, f := range petStops {
+			if petHeight(m.petPane(f)) > 0 {
+				p.pane = f
+				break
+			}
+		}
+	}
+	if p.run != nil && petHeight(m.petPane(p.run.to)) == 0 {
+		p.run, p.stay = nil, 0
+	}
 }

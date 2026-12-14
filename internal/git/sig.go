@@ -2,10 +2,10 @@ package git
 
 import "context"
 
-// Sig is a signature for cheaply noticing outside changes. If Refs changes, history is re-read as well; if only Rest changes, only status is re-read.
+// Sig 는 외부 변경을 감지한다. Refs가 바뀌면 이력까지, Rest만 바뀌면 상태만 다시 읽는다.
 type Sig struct{ Refs, Rest string }
 
-// ReadSig reads the ref tips, the HEAD and changed files of the dir worktree, and the worktree list (three git calls).
+// ReadSig 는 Git을 세 번 호출해 참조, 현재 작업 트리의 HEAD와 변경 파일, 작업 트리 목록을 읽는다.
 func ReadSig(ctx context.Context, dir string) (Sig, error) {
 	r := Runner{Dir: dir}
 	refs, err := r.Out(ctx, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/remotes/origin", "refs/tags")

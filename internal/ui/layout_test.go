@@ -14,25 +14,11 @@ func TestComputeDefault(t *testing.T) {
 	if p.Rows != 48 || p.LRows != 45 || p.LW != 50 || p.TH != 11 || p.DH != 22 || p.Keys.Y != 49 {
 		t.Fatalf("%+v", p)
 	}
-	// the top 3 rows of the left column are the Folder pane, while the right column starts at the top
+	// 왼쪽 위 세 줄은 폴더 창이며 오른쪽 열은 맨 위부터 시작한다.
 	if p.WD != (Rect{0, 1, 50, 3}) || p.Tree != (Rect{0, 4, 50, 11}) || p.Files != (Rect{0, 15, 50, 34}) || p.Graph != (Rect{50, 1, 110, 26}) || p.DiffB != (Rect{50, 27, 110, 22}) {
 		t.Fatalf("%+v", p)
 	}
-	// with no file to view there is no diff pane, and the commit graph uses the full height
-	if q := Compute(160, 50, state.Sizes{}, Hint{TreeRows: 9, TreeFit: 50}); q.DH != 0 || q.DiffB != (Rect{}) || q.Graph.H != 48 {
-		t.Fatalf("%+v", q)
-	}
-	// even with many branches, the Branches pane takes up to half below the Folder pane, and the left column up to 40%
-	if q := Compute(160, 50, state.Sizes{}, Hint{TreeRows: 90, TreeFit: 120}); q.TH != 23 || q.LW != 64 {
-		t.Fatalf("%+v", q)
-	}
-	// in a short window, drop the Folder pane to leave rows in the list panes
-	if q := Compute(160, 15, state.Sizes{}, someFiles); q.WD.H != 0 || q.Tree.Y != 1 || q.LRows != q.Rows {
-		t.Fatalf("%+v", q)
-	}
-	if q := Compute(70, 40, state.Sizes{}, someFiles); q.WD != (Rect{0, 1, 70, 3}) || q.Tree.Y != 4 {
-		t.Fatalf("narrow %+v", q)
-	}
+	checkLayoutVariants(t)
 }
 
 func TestResizeClampsWithReason(t *testing.T) {
@@ -67,11 +53,7 @@ func TestComputeAnySizeNoPanic(t *testing.T) {
 		for h := 0; h <= 60; h++ {
 			for _, has := range []bool{false, true} {
 				p := Compute(w, h, state.Sizes{Left: 0.9, Tree: 0.9, Diff: 0.9}, Hint{TreeRows: 30, TreeFit: 70, HasFiles: has})
-				for _, r := range []Rect{p.Status, p.Keys, p.WD, p.Tree, p.Graph, p.Files, p.DiffB} {
-					if r.W < 0 || r.H < 0 || r.X+r.W > w || r.Y+r.H > h {
-						t.Fatalf("w=%d h=%d out of screen %+v", w, h, p)
-					}
-				}
+				checkPaneBounds(t, p, w, h)
 				if p.TooSmall != (w < TooSmallW || h < TooSmallH) {
 					t.Fatalf("w=%d h=%d TooSmall=%v", w, h, p.TooSmall)
 				}
@@ -106,7 +88,7 @@ func TestSplitAt(t *testing.T) {
 		{p.LW - 1, 30, SizeLeft, true},
 		{10, p.Tree.Y + p.TH - 1, SizeTree, true},
 		{10, p.Tree.Y + p.TH, SizeTree, true},
-		{10, p.WD.Y + 2, 0, false}, // the bottom border of the Folder pane is not draggable
+		{10, p.WD.Y + 2, 0, false}, // 폴더 창 하단 테두리는 드래그할 수 없다.
 		{100, p.DiffB.Y, SizeDiff, true},
 		{100, p.DiffB.Y - 1, SizeDiff, true},
 		{20, 5, 0, false},
@@ -116,6 +98,34 @@ func TestSplitAt(t *testing.T) {
 		k, ok := p.SplitAt(c.x, c.y)
 		if ok != c.ok || (ok && k != c.k) {
 			t.Errorf("(%d,%d) got %v %v want %v %v", c.x, c.y, k, ok, c.k, c.ok)
+		}
+	}
+}
+
+func checkLayoutVariants(t *testing.T) {
+	t.Helper()
+	// 파일이 없으면 변경 내용 창 없이 그래프가 전체 높이를 쓴다.
+	if q := Compute(160, 50, state.Sizes{}, Hint{TreeRows: 9, TreeFit: 50}); q.DH != 0 || q.DiffB != (Rect{}) || q.Graph.H != 48 {
+		t.Fatalf("%+v", q)
+	}
+	// 브랜치가 많아도 폴더 아래 높이의 절반, 화면 너비의 40%까지만 쓴다.
+	if q := Compute(160, 50, state.Sizes{}, Hint{TreeRows: 90, TreeFit: 120}); q.TH != 23 || q.LW != 64 {
+		t.Fatalf("%+v", q)
+	}
+	// 창이 낮으면 폴더 창을 빼고 목록 행을 확보한다.
+	if q := Compute(160, 15, state.Sizes{}, someFiles); q.WD.H != 0 || q.Tree.Y != 1 || q.LRows != q.Rows {
+		t.Fatalf("%+v", q)
+	}
+	if q := Compute(70, 40, state.Sizes{}, someFiles); q.WD != (Rect{0, 1, 70, 3}) || q.Tree.Y != 4 {
+		t.Fatalf("narrow %+v", q)
+	}
+}
+
+func checkPaneBounds(t *testing.T, p Panes, w, h int) {
+	t.Helper()
+	for _, r := range []Rect{p.Status, p.Keys, p.WD, p.Tree, p.Graph, p.Files, p.DiffB} {
+		if r.W < 0 || r.H < 0 || r.X+r.W > w || r.Y+r.H > h {
+			t.Fatalf("w=%d h=%d out of screen %+v", w, h, p)
 		}
 	}
 }

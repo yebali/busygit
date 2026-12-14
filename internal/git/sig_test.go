@@ -6,7 +6,7 @@ import (
 	"github.com/yebali/busygit/internal/gittest"
 )
 
-// A moved ref changes Refs; an edited file changes only Rest.
+// TestReadSigSplitsRefsFromRest 에서는 참조 이동은 Refs를, 파일 수정은 Rest만 바꾼다.
 func TestReadSigSplitsRefsFromRest(t *testing.T) {
 	t.Parallel()
 	r := gittest.New(t)

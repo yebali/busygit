@@ -2,8 +2,10 @@ package ui
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,23 +19,23 @@ import (
 	"github.com/yebali/busygit/internal/state"
 )
 
-// Multi-tab: one tab per project. t new tab, { } move, x close, drag a tab to reorder.
+// 프로젝트마다 탭 하나를 연다. t로 열고 중괄호로 이동하며 x로 닫고 드래그로 순서를 바꾼다.
 
-// tabMsg is the result of reading a folder opened as a new tab.
+// tabMsg 는 새 탭으로 열 폴더를 읽은 결과다.
 type tabMsg struct {
 	dir     string
 	d       *Data
 	logr    *git.LogReader
 	sig     git.Sig
 	err     error
-	restore bool // reopen a tab that was left open last time
+	restore bool // 지난번에 열어 둔 탭 복원
 }
 
 func (m *Model) curTab() int { return slices.Index(m.tabs, m.tabState) }
 
 func (m *Model) alive(t *tabState) bool { return slices.Contains(m.tabs, t) }
 
-// within runs f as if tab t were the current tab: reads for a background tab also go into that tab. If the tab is closed, it is dropped.
+// within 은 t를 현재 탭으로 삼아 f를 실행한다. 백그라운드 응답도 해당 탭에 반영하고 닫힌 탭의 응답은 버린다.
 func (m *Model) within(t *tabState, f func() tea.Cmd) tea.Cmd {
 	if t == m.tabState {
 		return f()
@@ -55,7 +57,7 @@ func (m *Model) switchTo(i int) {
 	m.search, m.ghost = nil, nil
 }
 
-// blocked: tabs are not switched during an operation (what runs after it finishes rereads the current tab's repo).
+// blocked 는 작업 후 현재 저장소를 다시 읽을 수 있도록 작업 중 탭 전환을 막는다.
 func (m *Model) blocked() (tea.Cmd, bool) {
 	if m.busyOp == "" {
 		return nil, false
@@ -74,7 +76,7 @@ func (m *Model) goTab(i int) tea.Cmd {
 	return nil
 }
 
-// stepTab goes to the previous ({) or next (}) tab. At the last tab it wraps around to the first.
+// stepTab 은 중괄호로 이전 또는 다음 탭으로 이동하며 끝에서 처음으로 순환한다.
 func (m *Model) stepTab(k string) tea.Cmd {
 	n := len(m.tabs)
 	if n == 1 {
@@ -104,12 +106,12 @@ func (m *Model) closeTab() tea.Cmd {
 	return m.toast(ToastOK, "Closed the "+name+" tab")
 }
 
-// tabAt is the tab viewing dir, or -1 if there is none.
+// tabAt 은 dir을 보고 있는 탭의 인덱스를 반환한다. 없으면 -1이다.
 func (m *Model) tabAt(dir string) int {
 	return slices.IndexFunc(m.tabs, func(t *tabState) bool { return sameDir(t.d.Snap.Dir, dir) || sameDir(t.dir, dir) })
 }
 
-// Windows paths may arrive from Git, the shell, or an older saved session.
+// sameDir 은 Git, 셸, 저장한 세션에서 받은 경로를 비교한다. Windows의 경로 표기 차이를 고려한다.
 func sameDir(a, b string) bool {
 	if a == b || filepath.Separator != '\\' || a == "" || b == "" {
 		return a == b
@@ -118,7 +120,7 @@ func sameDir(a, b string) bool {
 	if a == b || !strings.EqualFold(a, b) {
 		return a == b
 	}
-	// Some Windows directories are case-sensitive.
+	// 일부 Windows 디렉터리는 대소문자를 구분한다.
 	x, errA := os.Stat(a)
 	y, errB := os.Stat(b)
 	return errA == nil && errB == nil && os.SameFile(x, y)
@@ -131,7 +133,7 @@ func (m *Model) openPicker() tea.Cmd {
 	return m.open(&picker{base: m.pickerBase()})
 }
 
-// openTab reads dir and opens it as a new tab. While reading, the tab line shows that it is opening.
+// openTab 은 dir을 읽어 새 탭에 열고 읽는 동안 탭 표시줄에 진행 상태를 표시한다.
 func (m *Model) openTab(dir string) tea.Cmd {
 	if m.opening != "" {
 		return m.toast(ToastTip, "Still opening "+m.opening)
@@ -141,22 +143,21 @@ func (m *Model) openTab(dir string) tea.Cmd {
 	return tea.Batch(m.loadTab(dir, false), spin)
 }
 
-// loadTab reads dir and returns it as a tabMsg.
+// loadTab 은 dir을 읽어 tabMsg로 반환한다.
 func (m *Model) loadTab(dir string, restore bool) tea.Cmd {
-	ctx := m.ctx
-	return func() tea.Msg {
-		sig, _ := git.ReadSig(ctx, dir) // before reading: anything that changes afterwards is caught by the next check
+	return m.command(func(ctx context.Context) tea.Msg {
+		sig, _ := git.ReadSig(ctx, dir) // 읽기 직전에 기록해 이후 변경을 다음 확인에서 감지한다.
 		d, lr, err := loadData(ctx, dir, nil)
 		return tabMsg{dir: dir, d: d, logr: lr, sig: sig, err: err, restore: restore}
-	}
+	})
 }
 
-// spinning reports whether there is work for the spinner (operation, opening a new tab, reopening past tabs).
+// spinning 은 작업 실행이나 탭 열기 및 복원으로 진행 표시가 필요한지 확인한다.
 func (m *Model) spinning() bool {
 	return m.busyOp != "" || m.opening != "" || len(m.pending) > 0 || slices.ContainsFunc(m.tabs, func(t *tabState) bool { return t.bgFetch })
 }
 
-// startSpin starts the spinner tick. Call it before starting work: if it is already spinning, it does not start another chain.
+// startSpin 은 작업 시작 전에 진행 표시 타이머를 시작한다. 이미 실행 중이면 추가하지 않는다.
 func (m *Model) startSpin() tea.Cmd {
 	if m.spinning() {
 		return nil
@@ -176,7 +177,7 @@ func (m *Model) applyTab(msg tabMsg) tea.Cmd {
 	if msg.err != nil {
 		return m.toast(ToastErr, errLines(msg.err)...)
 	}
-	if i := m.tabAt(msg.d.Snap.Dir); i >= 0 { // the tab that was being reopened got opened first
+	if i := m.tabAt(msg.d.Snap.Dir); i >= 0 { // 복원 중이던 탭을 먼저 직접 열었다.
 		msg.logr.Close()
 		return m.goTab(i)
 	}
@@ -187,17 +188,17 @@ func (m *Model) applyTab(msg tabMsg) tea.Cmd {
 	hint := "Switch tabs with { }"
 	if m.busyOp == "" {
 		m.switchTo(len(m.tabs) - 1)
-	} else { // during an operation, do not switch; just leave it open
+	} else { // 작업 중이면 탭만 열고 전환하지 않는다.
 		hint = "Switch to it with { } when the current task is done"
 	}
 	m.within(t, func() tea.Cmd { m.initTab(); return nil })
 	return tea.Batch(readMoreIf(msg.logr), m.toast(ToastOK, "Opened "+name+" in a new tab", hint))
 }
 
-// applyRestore is the result of reopening one tab left open last time. It leaves the current tab as is and slots the reopened one into its saved position.
+// applyRestore 는 현재 탭을 유지하면서 복원한 탭을 저장된 위치에 끼워 넣는다.
 func (m *Model) applyRestore(msg tabMsg) tea.Cmd {
 	m.pending = without(m.pending, msg.dir)
-	defer m.saveTabs() // folders that could not be opened drop out of the list
+	defer m.saveTabs() // 열 수 없는 폴더는 목록에서 뺀다.
 	if msg.err != nil {
 		why := errLines(msg.err)
 		if _, err := os.Stat(msg.dir); err != nil {
@@ -207,7 +208,7 @@ func (m *Model) applyRestore(msg tabMsg) tea.Cmd {
 		}
 		return m.toast(ToastTip, append([]string{"Couldn't reopen the " + filepath.Base(msg.dir) + " tab"}, why...)...)
 	}
-	if m.tabAt(msg.d.Snap.Dir) >= 0 { // opened directly in the meantime
+	if m.tabAt(msg.d.Snap.Dir) >= 0 { // 복원 도중 직접 연 탭
 		msg.logr.Close()
 		return nil
 	}
@@ -216,7 +217,7 @@ func (m *Model) applyRestore(msg tabMsg) tea.Cmd {
 		if i := slices.IndexFunc(m.order, func(p string) bool { return sameDir(p, t.d.Snap.Dir) || sameDir(p, t.dir) }); i >= 0 {
 			return i
 		}
-		return len(m.order) // tabs that were not saved (the folder started this time) go last
+		return len(m.order) // 저장 목록에 없는 시작 폴더는 마지막에 놓는다.
 	}
 	at := slices.IndexFunc(m.tabs, func(x *tabState) bool { return rank(x) > rank(t) })
 	if at < 0 {
@@ -229,10 +230,10 @@ func (m *Model) applyRestore(msg tabMsg) tea.Cmd {
 
 func tabsPath(statePath string) string { return filepath.Join(filepath.Dir(statePath), "tabs.json") }
 
-// restoreTabs is called by New: it queues the tabs left open last time that are not yet open for reopening (Init reads the queue).
+// restoreTabs 는 New에서 복원할 탭 중 아직 열지 않은 탭을 대기열에 넣는다. Init에서 대기열을 읽는다.
 func (m *Model) restoreTabs() {
 	m.order = state.LoadDirs(tabsPath(m.statePath))
-	// Started in another worktree of a saved tab's repository: this tab takes that tab's place, so the repository does not open twice.
+	// 같은 저장소의 다른 작업 트리에서 시작하면 저장된 탭 자리를 이어받아 중복으로 열지 않는다.
 	if s := m.d.Snap; !slices.ContainsFunc(m.order, func(p string) bool { return sameDir(p, s.Dir) }) {
 		if i := slices.IndexFunc(m.order, func(p string) bool {
 			return slices.ContainsFunc(s.Worktrees, func(w *git.Worktree) bool { return sameDir(w.Path, p) })
@@ -248,8 +249,7 @@ func (m *Model) restoreTabs() {
 	m.saveTabs()
 }
 
-// saveTabs saves the folders of the open tabs in order. It is deferred while past tabs are being reopened (if the user exits before then, the previous list stays as is).
-// It does not report a failure to save (convenience feature).
+// saveTabs 는 열린 탭의 폴더를 순서대로 저장한다. 복원 도중 종료해도 이전 목록이 남도록 저장을 미루며 저장 실패는 알리지 않는다.
 func (m *Model) saveTabs() {
 	if m.statePath == "" || len(m.pending) > 0 {
 		return
@@ -267,7 +267,7 @@ func recentPath(statePath string) string {
 	return filepath.Join(filepath.Dir(statePath), "recent.json")
 }
 
-// setRecent changes the recent list and saves it. Even if saving fails, the list is used for this run (it is a convenience feature, so it does not report it).
+// setRecent 는 최근 목록을 바꾸고 저장한다. 저장에 실패해도 알림 없이 이번 실행에서 목록을 유지한다.
 func (m *Model) setRecent(dirs []string) {
 	dirs = dirs[:min(len(dirs), recentMax)]
 	if slices.Equal(dirs, m.recent) {
@@ -288,9 +288,9 @@ func without(dirs []string, dir string) []string {
 	return slices.DeleteFunc(slices.Clone(dirs), func(s string) bool { return sameDir(s, dir) })
 }
 
-// ───────── tab line (top) ─────────
+// 상단 탭 표시줄
 
-// shortName shortens a tab name: it drops leading words first (storefront-backend → …backend).
+// shortName 은 탭 이름의 앞 단어부터 줄인다.
 func shortName(nm string) string {
 	w := strings.Split(nm, "-")
 	for len(w) > 1 && len(strings.Join(w, "-")) > 12 {
@@ -306,8 +306,7 @@ func shortName(nm string) string {
 	return "…" + s
 }
 
-// renderTabs is the top line: one tab per project; the current tab is distinguished only by the focus-color background (no numbers).
-// If it does not all fit, it drops the fetch indicator on the right; if that is not enough, it shortens branch → name; finally only the area around the current tab is shown.
+// renderTabs 는 프로젝트별 탭을 그리고 현재 탭을 배경색으로 구분한다. 공간이 부족하면 가져오기 표시와 브랜치를 빼고 이름을 줄인 뒤 현재 탭 주변만 표시한다.
 func (m *Model) renderTabs(w int) string {
 	head := fg(cBg).bold().on(cKey).r(" busygit ") + " "
 	plus := fg(cKey).on(cBg2).r(" + New tab ") + fg(cKey).bold().r(" t")
@@ -327,69 +326,10 @@ func (m *Model) renderTabs(w int) string {
 		right += fg(cDim).r(" · fetch failed")
 	}
 	cur, n := m.curTab(), len(m.tabs)
-	lab := func(i, lv int) string { // lv 0 name and current branch · 1 name · 2 shortened name
-		s, on := m.tabs[i].d.Snap, i == cur
-		st := fg(cMut).on(cBg2)
-		if on {
-			st = fg(cInk).bold().on(cFocus)
-		}
-		name := filepath.Base(s.Dir)
-		if lv >= 2 {
-			name = shortName(name)
-		}
-		out := st.r(" " + name)
-		if lv == 0 && s.Here != "" {
-			bs := fg(mix(cWt, cBg, 0.6)).on(cBg2)
-			switch {
-			case on && m.hereFlash:
-				bs = fg(cInk).bold().on(cKey)
-			case on:
-				bs = fg(cInk).on(cFocus)
-			}
-			out += bs.r(" ✓" + s.Here)
-		}
-		out += st.r(" ")
-		if on {
-			out += fg(mix(cInk, cFocus, 0.6)).on(cFocus).r("× ")
-		}
-		return out
-	}
 	sw := ansi.StringWidth
-	labs := make([]string, n)
-	sum := func() int {
-		t := 0
-		for _, l := range labs {
-			t += sw(l) + 1
-		}
-		return t
-	}
-	room, showR, lv := w-sw(head)-sw(plus)-1, w >= 110, 0
-	for ; lv <= 2; lv++ {
-		for i := range labs {
-			labs[i] = lab(i, lv)
-		}
-		if showR && sum()+sw(right)+2 <= room {
-			break
-		}
-		if showR = false; sum() <= room {
-			break
-		}
-	}
-	from, to := 0, n
-	if lv > 2 { // only around the current tab, with the hidden count on each side
-		from, to = cur, cur
-		used := sw(labs[cur]) + 1 + 8
-		for {
-			if l, r := from-1, to+1; r < n && used+sw(labs[r])+1 <= room {
-				to, used = r, used+sw(labs[r])+1
-			} else if l >= 0 && used+sw(labs[l])+1 <= room {
-				from, used = l, used+sw(labs[l])+1
-			} else {
-				break
-			}
-		}
-		to++
-	}
+	room := w - sw(head) - sw(plus) - 1
+	labs, showR, lv := m.fitTabs(w, cur, room, right)
+	from, to := visibleTabs(labs, cur, room, lv)
 	m.tabSpans = make([]Rect, n)
 	var b strings.Builder
 	b.WriteString(head)
@@ -420,7 +360,7 @@ func (m *Model) renderTabs(w int) string {
 	return fit(b.String(), w)
 }
 
-// mouseTab reorders tabs by dragging one along the tab line. The press itself still goes on as a click (it switches to the tab).
+// mouseTab 은 탭 표시줄에서 드래그로 순서를 바꾼다. 처음 누르면 클릭처럼 탭을 전환한다.
 func (m *Model) mouseTab(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case tea.MouseClickMsg:
@@ -432,7 +372,7 @@ func (m *Model) mouseTab(msg tea.Msg) (tea.Cmd, bool) {
 		}
 	case tea.MouseMotionMsg:
 		t, mm := m.tabDrag, msg.Mouse()
-		if t == nil || mm.Button != tea.MouseLeft { // a button let go outside the window sends no release
+		if t == nil || mm.Button != tea.MouseLeft { // 창 밖에서 놓으면 해제 이벤트가 오지 않는다.
 			m.tabDrag = nil
 			return nil, false
 		}
@@ -440,7 +380,7 @@ func (m *Model) mouseTab(msg tea.Msg) (tea.Cmd, bool) {
 			if to := m.tabTarget(i, mm.X); to != i {
 				m.tabs = slices.Insert(slices.Delete(m.tabs, i, i+1), to, t)
 				m.tabSpans = nil
-				m.saveTabs() // saved at each move, so a drag never ends without its order kept
+				m.saveTabs() // 드래그 종료를 놓쳐도 순서가 남도록 이동할 때마다 저장한다.
 			}
 		}
 		return nil, true
@@ -453,8 +393,7 @@ func (m *Model) mouseTab(msg tea.Msg) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// tabTarget is where tab i goes when dragged to x: past the middle of a tab on either side, it takes that tab's place.
-// Going by the middle keeps a narrow tab dragged over a wide one from swapping back and forth.
+// tabTarget 은 i번 탭을 x로 끌었을 때의 위치를 반환한다. 이웃 탭 중앙을 넘어야 자리를 바꿔 너비가 달라도 왕복하지 않게 한다.
 func (m *Model) tabTarget(i, x int) int {
 	to := i
 	for j, r := range m.tabSpans {
@@ -468,9 +407,9 @@ func (m *Model) tabTarget(i, x int) int {
 	return to
 }
 
-// ───────── Folder pane (above the Branches pane) ─────────
+// 브랜치 창 위의 폴더 창
 
-// pathLine fits a path into w cells: shortens the front with …, and keeps the last folder name bright.
+// pathLine 은 앞부분을 말줄임표로 줄여 경로를 w칸에 맞추고 마지막 폴더명을 강조한다.
 func pathLine(p string, w int) string {
 	name := filepath.Base(p)
 	dir, room := strings.TrimSuffix(p, name), max(w-ansi.StringWidth(name), 0)
@@ -492,14 +431,14 @@ func (m *Model) renderWD(r Rect) []string {
 	}
 	in := r.W - 2
 	room := in - 3 - ansi.StringWidth(right)
-	if room < ansi.StringWidth(filepath.Base(s.Dir))+2 { // when narrow, the folder name takes priority over the right-hand indicator
+	if room < ansi.StringWidth(filepath.Base(s.Dir))+2 { // 좁으면 오른쪽 표시보다 폴더명을 우선한다.
 		right, room = "", in-3
 	}
 	path := lead + pathLine(home(s.Dir), max(room, 4))
 	line := fit(path, in-ansi.StringWidth(right)) + right
 	m.anchorAt(FocusWD, true, r.X+1+min(ansi.StringWidth(path), in-ansi.StringWidth(right)), r.Y+1)
 	if on {
-		line = paint(line, cSel) // so the background continues behind the painted pieces
+		line = paint(line, cSel) // 색을 입힌 부분 뒤에도 배경을 이어 준다.
 	}
 	m.hit(r, func(m *Model) tea.Cmd { m.focus = FocusWD; return m.openPicker() })
 	hint := fg(cKey).bold().r("enter") + fg(cMut).r(" open in a new tab")
@@ -519,30 +458,30 @@ func (m *Model) wdKey(k string) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// ───────── open in a new tab ─────────
+// 새 탭에서 열기
 
-// pkRow is one folder line in the picker list.
+// pkRow 는 폴더 선택 목록의 한 행이다.
 type pkRow struct {
-	path, sec, br string // br: current branch if it is a repo
+	path, sec, br string // 저장소이면 현재 브랜치
 	git, wt, gone bool
 }
 
-// picker shows recent · same-folder · worktree entries as one list. Starting with ~ or / searches by path, and tab fills it in.
+// picker 는 최근 폴더, 같은 폴더의 항목과 작업 트리를 한 목록에 표시한다. ~나 /로 경로 검색을 시작하고 Tab으로 완성한다.
 type picker struct {
 	q    string
 	i    int
-	base []pkRow  // list for searching by name (read on open)
-	memo struct { // lines for the current q (setQ clears it)
+	base []pkRow  // 창을 열 때 읽어 두는 이름 검색용 목록
+	memo struct { // 현재 검색어의 결과로 setQ에서 비운다.
 		rows []pkRow
 		ok   bool
 	}
-	ls struct { // all lines of the folder read for a path search (so it is not reread on every typed character)
+	ls struct { // 입력할 때마다 다시 읽지 않도록 보관한 경로 검색용 폴더 목록
 		dir  string
 		rows []pkRow
 	}
 }
 
-// rowOf reads whether the folder exists, whether it is a repo/worktree, and the current branch.
+// rowOf 는 폴더 존재 여부와 저장소 및 작업 트리 여부, 현재 브랜치를 읽는다.
 func rowOf(p, sec string) pkRow {
 	if _, err := os.Stat(p); err != nil {
 		return pkRow{path: p, sec: sec, gone: true}
@@ -550,7 +489,7 @@ func rowOf(p, sec string) pkRow {
 	return repoRow(p, sec)
 }
 
-// repoRow reads whether an existing folder is a repo/worktree, and its current branch.
+// repoRow 는 기존 폴더의 저장소와 작업 트리 여부 및 현재 브랜치를 읽는다.
 func repoRow(p, sec string) pkRow {
 	r := pkRow{path: p, sec: sec}
 	g, err := os.Stat(filepath.Join(p, ".git"))
@@ -562,11 +501,11 @@ func repoRow(p, sec string) pkRow {
 	return r
 }
 
-// headBranch reads the current branch from the HEAD file (it does not call git, so the list appears immediately). Returns "" for a detached HEAD or if it cannot be read.
+// headBranch 는 목록을 즉시 표시하도록 Git 실행 없이 HEAD 파일에서 브랜치를 읽는다. 분리된 HEAD이거나 읽지 못하면 빈 문자열이다.
 func headBranch(dir string, isDir bool) string {
 	gd := filepath.Join(dir, ".git")
-	if !isDir { // worktree: the .git file has "gitdir: <path>"
-		b, err := os.ReadFile(gd)
+	if !isDir { // 작업 트리의 .git 파일에는 gitdir 경로가 있다.
+		b, err := fs.ReadFile(os.DirFS(dir), ".git")
 		if err != nil {
 			return ""
 		}
@@ -579,7 +518,7 @@ func headBranch(dir string, isDir bool) string {
 		}
 		gd = v
 	}
-	b, err := os.ReadFile(filepath.Join(gd, "HEAD"))
+	b, err := fs.ReadFile(os.DirFS(gd), "HEAD")
 	if err != nil {
 		return ""
 	}
@@ -609,7 +548,7 @@ func (m *Model) pickerBase() []pkRow {
 			add(r)
 		}
 	}
-	for _, w := range s.Worktrees { // the branch is already in the loaded worktree list
+	for _, w := range s.Worktrees { // 이미 읽은 작업 트리 목록에 브랜치가 있다.
 		if !sameDir(w.Path, s.Dir) {
 			add(pkRow{path: w.Path, sec: "worktree · " + s.Name, br: w.Branch, git: true, wt: !w.Main})
 		}
@@ -617,7 +556,7 @@ func (m *Model) pickerBase() []pkRow {
 	return out
 }
 
-// listDirs reads the folders in dir (including hidden ones) as lines.
+// listDirs 는 숨김 폴더까지 포함해 dir의 폴더를 행으로 반환한다.
 func listDirs(dir, sec string) []pkRow {
 	es, err := os.ReadDir(dir)
 	if err != nil {
@@ -626,7 +565,7 @@ func listDirs(dir, sec string) []pkRow {
 	var out []pkRow
 	for _, e := range es {
 		p := filepath.Join(dir, e.Name())
-		if e.Type()&os.ModeSymlink != 0 { // a symlink only if what it points to is a folder
+		if e.Type()&os.ModeSymlink != 0 { // 심볼릭 링크는 대상이 폴더일 때만 포함한다.
 			if fi, err := os.Stat(p); err != nil || !fi.IsDir() {
 				continue
 			}
@@ -651,7 +590,7 @@ func expand(p string) string {
 	return p
 }
 
-// pathRows are the lines for a path search: folders inside the folder before the last / that start with the characters after it.
+// pathRows 는 마지막 / 앞의 폴더에서 뒤에 입력한 글자로 시작하는 폴더를 찾는다.
 func (pk *picker) pathRows(q string) []pkRow {
 	dir, pre := filepath.Split(filepath.FromSlash(q))
 	if dir == "" {
@@ -679,7 +618,7 @@ func (pk *picker) rows() []pkRow {
 	if pathMode(q) {
 		out = pk.pathRows(q)
 	} else {
-		// lines whose name starts with the typed text first (mon → monitor, cpp.common comes after). So that group headers are not repeated, the whole group containing such lines moves to the front
+		// 입력한 글자로 시작하는 이름을 우선한다. 그룹 제목이 반복되지 않게 해당 그룹 전체를 앞으로 옮긴다.
 		lq := strings.ToLower(q)
 		starts := func(r pkRow) int {
 			if strings.HasPrefix(strings.ToLower(filepath.Base(r.path)), lq) {
@@ -745,7 +684,7 @@ func (pk *picker) key(m *Model, k string) tea.Cmd {
 
 func (pk *picker) paste(_ *Model, s string) tea.Cmd { pk.setQ(pk.q + s); return nil }
 
-// enter: if it is an open project, go to that tab; if the folder does not exist, remove it from recent; if it is a non-repo folder, enter it; if it is a repo, open it in a new tab.
+// enter 는 열린 탭으로 이동하거나 저장소를 새 탭에서 연다. 일반 폴더는 들어가고 사라진 폴더는 최근 목록에서 뺀다.
 func (pk *picker) enter(m *Model, r pkRow) tea.Cmd {
 	if i := m.tabAt(r.path); i >= 0 {
 		m.closeModal()
@@ -801,7 +740,7 @@ func (pk *picker) view(m *Model) []string {
 	if pm {
 		_, nq = filepath.Split(filepath.FromSlash(q))
 	}
-	if len(rows) == 0 { // the path is shown on the input line, so it is not repeated
+	if len(rows) == 0 { // 입력 줄에 경로가 있으므로 반복 표시하지 않는다.
 		msg := fmt.Sprintf("No project matches ‘%s’ · press tab to search by path", q)
 		switch {
 		case pm && nq != "":
@@ -819,47 +758,7 @@ func (pk *picker) view(m *Model) []string {
 			continue
 		}
 		r, on := rows[it.i], it.i == pk.i
-		name := filepath.Base(r.path)
-		ic, st := fg(cConn).r(" ▸ "), fg(cMut)
-		switch {
-		case r.gone:
-			ic, st = fg(cDim).r(" ▸ "), fg(cDim)
-		case r.git:
-			ic, st = fg(cAhead).r(" ● "), fg(cFg)
-			if on {
-				st = st.bold()
-			}
-		}
-		nm := st.r(name)
-		if sc, idx := fuzzy(nq, name); sc >= 60 { // underline the typed characters
-			nm = markAt(name, idx, st)
-		}
-		mark := " "
-		if on {
-			mark = fg(cKey).r("▌")
-		}
-		left := mark + ic + nm
-		if !pm {
-			left += "  " + fg(cDim).r(home(r.path))
-		}
-		var tag string
-		switch {
-		case r.gone:
-			tag = fg(cErr).r(" gone ")
-		case m.tabAt(r.path) >= 0:
-			tag = fg(cInk).bold().on(cFocus).r(" open ")
-		case r.wt:
-			tag = fg(mix(cWt, cBg, 0.75)).r(" worktree ✓" + r.br + " ")
-		case r.git && r.br != "":
-			tag = fg(cDim).r(" ✓" + r.br + " ")
-		case !r.git:
-			tag = fg(cDim).r(" folder ")
-		}
-		line := fit(left, max(in-ansi.StringWidth(tag)-1, 0)) + " " + tag
-		line = fit(line, in)
-		if on {
-			line = paint(line, cSel)
-		}
+		line := m.pickerLine(r, nq, in, pm, on)
 		body = append(body, line)
 		m.hit(Rect{1, len(body), in, 1}, func(m *Model) tea.Cmd {
 			if pk.i == it.i {
@@ -879,9 +778,9 @@ func (pk *picker) view(m *Model) []string {
 	return boxc(Rect{0, 0, w, len(body) + 2}, cFocus, fg(cFg).bold().r("Open in a new tab"), hint, "", body)
 }
 
-// ───────── keys in Korean input mode ─────────
+// 한글 입력 모드의 단축키
 
-// jamoKeys maps Dubeolsik jamo → the Latin key at the same position.
+// jamoKeys 는 두벌식 자모와 같은 자리에 있는 영문 키를 연결한다.
 var jamoKeys = map[rune]string{
 	'ㅂ': "q", 'ㅈ': "w", 'ㄷ': "e", 'ㄱ': "r", 'ㅅ': "t", 'ㅛ': "y", 'ㅕ': "u", 'ㅑ': "i", 'ㅐ': "o", 'ㅔ': "p",
 	'ㅁ': "a", 'ㄴ': "s", 'ㅇ': "d", 'ㄹ': "f", 'ㅎ': "g", 'ㅗ': "h", 'ㅓ': "j", 'ㅏ': "k", 'ㅣ': "l",
@@ -889,7 +788,7 @@ var jamoKeys = map[rune]string{
 	'ㅃ': "Q", 'ㅉ': "W", 'ㄸ': "E", 'ㄲ': "R", 'ㅆ': "T", 'ㅒ': "O", 'ㅖ': "P",
 }
 
-// latinKey reads the key a single jamo came in as a Latin key. If the terminal reports the physical key (BaseCode), it uses that; otherwise it uses the Dubeolsik position.
+// latinKey 는 자모 하나를 영문 키로 읽는다. 터미널이 보낸 BaseCode를 우선하고 없으면 두벌식 위치를 쓴다.
 func latinKey(msg tea.KeyPressMsg, k string) string {
 	r := []rune(msg.Text)
 	if len(r) != 1 {
@@ -906,4 +805,131 @@ func latinKey(msg tea.KeyPressMsg, k string) string {
 		}
 	}
 	return l
+}
+
+func (m *Model) tabLabel(i, lv, cur int) string { // 0은 이름과 브랜치, 1은 이름, 2는 줄인 이름
+	s, on := m.tabs[i].d.Snap, i == cur
+	st := fg(cMut).on(cBg2)
+	if on {
+		st = fg(cInk).bold().on(cFocus)
+	}
+	name := filepath.Base(s.Dir)
+	if lv >= 2 {
+		name = shortName(name)
+	}
+	out := st.r(" " + name)
+	if lv == 0 && s.Here != "" {
+		bs := fg(mix(cWt, cBg, 0.6)).on(cBg2)
+		switch {
+		case on && m.hereFlash:
+			bs = fg(cInk).bold().on(cKey)
+		case on:
+			bs = fg(cInk).on(cFocus)
+		}
+		out += bs.r(" ✓" + s.Here)
+	}
+	out += st.r(" ")
+	if on {
+		out += fg(mix(cInk, cFocus, 0.6)).on(cFocus).r("× ")
+	}
+	return out
+}
+
+func visibleTabs(labs []string, cur, room, lv int) (int, int) {
+	n, sw := len(labs), ansi.StringWidth
+	from, to := 0, n
+	if lv > 2 { // 현재 탭 주변과 양쪽에 숨은 탭 수만 표시한다.
+		from, to = cur, cur
+		used := sw(labs[cur]) + 1 + 8
+		for {
+			if l, r := from-1, to+1; r < n && used+sw(labs[r])+1 <= room {
+				to, used = r, used+sw(labs[r])+1
+			} else if l >= 0 && used+sw(labs[l])+1 <= room {
+				from, used = l, used+sw(labs[l])+1
+			} else {
+				break
+			}
+		}
+		to++
+	}
+
+	return from, to
+}
+
+func (m *Model) fitTabs(w, cur, room int, right string) ([]string, bool, int) {
+	sw, n := ansi.StringWidth, len(m.tabs)
+	labs := make([]string, n)
+	sum := func() int {
+		t := 0
+		for _, l := range labs {
+			t += sw(l) + 1
+		}
+		return t
+	}
+	showR, lv := w >= 110, 0
+	for ; lv <= 2; lv++ {
+		for i := range labs {
+			labs[i] = m.tabLabel(i, lv, cur)
+		}
+		if showR && sum()+sw(right)+2 <= room {
+			break
+		}
+		if showR = false; sum() <= room {
+			break
+		}
+	}
+
+	return labs, showR, lv
+}
+
+func (m *Model) pickerTag(r pkRow) string {
+	var tag string
+	switch {
+	case r.gone:
+		tag = fg(cErr).r(" gone ")
+	case m.tabAt(r.path) >= 0:
+		tag = fg(cInk).bold().on(cFocus).r(" open ")
+	case r.wt:
+		tag = fg(mix(cWt, cBg, 0.75)).r(" worktree ✓" + r.br + " ")
+	case r.git && r.br != "":
+		tag = fg(cDim).r(" ✓" + r.br + " ")
+	case !r.git:
+		tag = fg(cDim).r(" folder ")
+	}
+
+	return tag
+}
+
+func (m *Model) pickerLine(r pkRow, nq string, in int, pm, on bool) string {
+	name := filepath.Base(r.path)
+	ic, st := fg(cConn).r(" ▸ "), fg(cMut)
+	switch {
+	case r.gone:
+		ic, st = fg(cDim).r(" ▸ "), fg(cDim)
+	case r.git:
+		ic, st = fg(cAhead).r(" ● "), fg(cFg)
+		if on {
+			st = st.bold()
+		}
+	}
+	nm := st.r(name)
+	if sc, idx := fuzzy(nq, name); sc >= 60 { // 입력한 글자에 밑줄을 긋는다.
+		nm = markAt(name, idx, st)
+	}
+	mark := " "
+	if on {
+		mark = fg(cKey).r("▌")
+	}
+	left := mark + ic + nm
+	if !pm {
+		left += "  " + fg(cDim).r(home(r.path))
+	}
+	tag := m.pickerTag(r)
+	line := fit(left, max(in-ansi.StringWidth(tag)-1, 0)) + " " + tag
+	line = fit(line, in)
+	if on {
+		line = paint(line, cSel)
+	}
+
+	return line
 }

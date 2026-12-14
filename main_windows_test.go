@@ -21,7 +21,7 @@ func TestPowerShellFollowsWorktree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Stand in for the executable so the test can switch worktrees without a TTY.
+	// 터미널 없이 작업 트리 전환을 검증하도록 실행 파일을 대신한다.
 	script := hook + `
 $ErrorActionPreference = 'Stop'
 function busygit.exe {

@@ -7,7 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// helpKeys is all keys and the legend (symbols of the Commits and Uncommitted panes).
+// helpKeys 는 모든 키와 커밋 및 미커밋 창의 기호 범례를 제공한다.
 var helpKeys = [][2]string{
 	{"↑↓", "Move"}, {"←→  tab", "Switch pane · → steps from Branches into Commits, then into the Diff pane's file tree and the diff; ← steps back out"},
 	{"1–5", "Jump to a pane · 1 Folder  2 Branches  3 Files (this folder's uncommitted changes)  4 Commits  5 Diff (the number in each pane title)"},
@@ -58,21 +58,7 @@ func (h *help) run(m *Model, i int) tea.Cmd {
 	}
 	k := rs[i][0]
 	m.closeModal()
-	switch {
-	case strings.HasPrefix(k, ":"):
-		return m.openPalette()
-	case k == "↑↓" || k == "←→  tab" || k == "1–5" || k == "esc" || k == "Legend" || k == "" || vimOnly(k):
-		return nil
-	case k == "dd" || k == "yy":
-		k = k[:1]
-	case k == "[  ]":
-		k = "]"
-	case k == "{  }":
-		k = "}"
-	case k == "Folder":
-		k = "t"
-	}
-	return m.press(k)
+	return m.helpKey(k)
 }
 
 func (h *help) key(m *Model, k string) tea.Cmd {
@@ -106,7 +92,7 @@ func (h *help) view(m *Model) []string {
 	rs := h.rows(m)
 	col := 10
 	if m.vimOn() {
-		col = 16 // room for "ctrl+d  ctrl+u"
+		col = 16 // ctrl+d와 ctrl+u가 들어갈 공간
 	}
 	rows := max(m.h-10, 3)
 	top := max(min(h.i-rows/2, len(rs)-rows), 0)
@@ -125,4 +111,22 @@ func (h *help) view(m *Model) []string {
 	body = append(body, "", " "+fg(cMut).r("Keys work with a Korean input source too. Can't remember a key? Press : to find it by name"))
 	title := fg(cFg).bold().r("All keys") + "  " + fg(cKey).bold().r("enter") + fg(cMut).r(" run")
 	return boxc(Rect{0, 0, w, len(body) + 2}, cFocus, title, fg(cKey).bold().r("esc")+fg(cMut).r(" close"), "", body)
+}
+
+func (m *Model) helpKey(k string) tea.Cmd {
+	switch {
+	case strings.HasPrefix(k, ":"):
+		return m.openPalette()
+	case k == "↑↓" || k == "←→  tab" || k == "1–5" || k == "esc" || k == "Legend" || k == "" || vimOnly(k):
+		return nil
+	case k == "dd" || k == "yy":
+		k = k[:1]
+	case k == "[  ]":
+		k = "]"
+	case k == "{  }":
+		k = "}"
+	case k == "Folder":
+		k = "t"
+	}
+	return m.press(k)
 }

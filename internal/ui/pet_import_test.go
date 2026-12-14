@@ -20,7 +20,7 @@ import (
 func renamePet(t *testing.T, dir, name string) {
 	t.Helper()
 	file := filepath.Join(dir, "pet.json")
-	b, err := os.ReadFile(file)
+	b, err := fs.ReadFile(os.DirFS(dir), "pet.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func renamePet(t *testing.T, dir, name string) {
 	if b, err = json.Marshal(fields); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(file, b, 0o644); err != nil {
+	if err := os.WriteFile(file, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -55,11 +55,11 @@ func TestPetImportCopiesPacksThatOutliveTheirSource(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "my pets")
 	installTestPack(t, filepath.Join(src, "fox"), "Fox")
 	installTestPack(t, filepath.Join(src, "owl"), "Owl")
-	if err := os.WriteFile(filepath.Join(src, "fox", "notes.txt"), []byte("draft"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(src, "fox", "notes.txt"), []byte("draft"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	writeTestPet(t, filepath.Join(src, "broken"), "{")
-	if err := os.MkdirAll(filepath.Join(src, "tools"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(src, "tools"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(t.TempDir(), "pets")
@@ -77,19 +77,7 @@ func TestPetImportCopiesPacksThatOutliveTheirSource(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "fox", "notes.txt")); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("copied a file the manifest does not name")
 	}
-	packs, issues := discoverPets(dir)
-	if len(issues) != 0 || len(packs) != 3 || packs[1].id != "fox" || packs[2].name != "Owl" {
-		t.Fatalf("after deleting the source: %+v, %v", packs, issues)
-	}
-	for _, p := range packs[1:] {
-		for c := range p.clips {
-			for side := range 2 {
-				if _, _, err := p.strip(2*c+side, 0); err != nil {
-					t.Fatalf("%s clip %d: %v", p.id, c, err)
-				}
-			}
-		}
-	}
+	checkImportedClips(t, dir)
 }
 
 func TestPetImportUsesManifestIDAndReplaces(t *testing.T) {
@@ -113,27 +101,7 @@ func TestPetImportUsesManifestIDAndReplaces(t *testing.T) {
 	if packs[1].name != "Fox Two" || !slices.Equal(folderNames(t, dir), []string{"fox"}) {
 		t.Fatalf("reimport: %+v in %v", packs[1], folderNames(t, dir))
 	}
-
-	// A broken update keeps the pack that is installed.
-	if err := os.Remove(filepath.Join(src, "walk.png")); err != nil {
-		t.Fatal(err)
-	}
-	if res := importPets(dir, []string{src}); res.err == nil || len(res.ids) != 0 {
-		t.Fatalf("imported a pack without walk.png: %+v", res)
-	}
-	if packs, issues := discoverPets(dir); len(issues) != 0 || len(packs) != 2 || packs[1].name != "Fox Two" || !slices.Equal(folderNames(t, dir), []string{"fox"}) {
-		t.Fatalf("after a failed update: %+v, %v", packs, issues)
-	}
-
-	// Importing the installed folder, or the pets folder itself, changes nothing.
-	for _, path := range []string{filepath.Join(dir, "fox"), dir} {
-		if res := importPets(dir, []string{path}); res.err != nil || !slices.Equal(res.ids, []string{"fox"}) {
-			t.Fatalf("import %s: %+v", path, res)
-		}
-	}
-	if packs, _ := discoverPets(dir); len(packs) != 2 || packs[1].name != "Fox Two" {
-		t.Fatal("importing the installed folder changed it")
-	}
+	checkFailedReplacement(t, dir, src)
 }
 
 func TestPetImportRejects(t *testing.T) {
@@ -141,7 +109,7 @@ func TestPetImportRejects(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "pets")
 	base := t.TempDir()
 	installTestPack(t, filepath.Join(base, "cat"), "Not a cat")
-	if err := os.MkdirAll(filepath.Join(base, "empty"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(base, "empty"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	writeTestPet(t, filepath.Join(base, "bad-id"), `{"id":"Bad ID"}`)
@@ -169,7 +137,7 @@ func TestDroppedPaths(t *testing.T) {
 	spaced := filepath.Join(base, "my pets")
 	plain := filepath.Join(base, "fox")
 	for _, d := range []string{spaced, plain} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
+		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -186,7 +154,7 @@ func TestDroppedPaths(t *testing.T) {
 		{"'" + spaced + "' \n", []string{spaced}},
 		{`"` + spaced + `" ` + plain, []string{spaced, plain}},
 		{(&url.URL{Scheme: "file", Path: urlPath}).String(), []string{spaced}},
-		{"fox", nil}, // a relative name is pasted text, not a dropped folder
+		{"fox", nil}, // 상대 경로는 붙여넣은 텍스트로 취급한다.
 		{filepath.Join(base, "missing"), nil},
 		{plain + " " + filepath.Join(base, "missing"), nil},
 		{"  ", nil},
@@ -213,7 +181,7 @@ func TestMyPetImportsADroppedFolder(t *testing.T) {
 	installTestPack(t, filepath.Join(src, "owl"), "Owl")
 	m.openPetSettings()
 
-	// A folder dropped on the terminal arrives as its pasted, quoted path, on any row.
+	// 어느 행에서든 끌어 놓은 폴더는 따옴표로 감싼 경로로 붙여넣어진다.
 	view := drive(t, m, key("down"), key("down"), tea.PasteMsg{Content: `"` + src + `"`})
 	s := m.mod.(*petSettings)
 	if s.prefs.Kind != "fox" || !s.prefs.Enabled || s.row != 1 || s.prefs.Name != "" || !strings.Contains(view, "Imported Fox, Owl. Enter saves Fox as your pet") {
@@ -231,22 +199,7 @@ func TestMyPetImportsADroppedFolder(t *testing.T) {
 	if p := m.pet.pack(); p.id != "fox" || len(m.pet.art.issues) != 0 || m.pet.art.packs.index("owl") == 0 {
 		t.Fatalf("after deleting the dropped folder: %s, %v", p.id, m.pet.art.issues)
 	}
-
-	// A terminal that types the dropped path instead of pasting it: the keys start a path
-	// on any row but Name, so the spaces in it do not change the settings.
-	owl := filepath.Join(t.TempDir(), "my owl")
-	installTestPack(t, filepath.Join(owl, "owl"), "Owl Two")
-	drive(t, m, append(keys(`"`+owl+`"`), key("enter"))...)
-	if s := m.mod.(*petSettings); s.prefs.Kind != "owl" || s.prefs.Paused || !s.prefs.Enabled || m.pet.art.packs[s.kind].name != "Owl Two" {
-		t.Fatalf("typed drop: %+v", s.prefs)
-	}
-	m.openPetSettings()
-
-	// Text that is not a path still goes into the name.
-	drive(t, m, key("down"), key("down"), tea.PasteMsg{Content: "Blue"})
-	if s := m.mod.(*petSettings); s.prefs.Name != "Blue" || s.busy {
-		t.Fatalf("pasted name: %+v", s.prefs)
-	}
+	checkTypedPetImport(t, m)
 }
 
 func TestMyPetImportsATypedFolderWithTab(t *testing.T) {
@@ -255,7 +208,7 @@ func TestMyPetImportsATypedFolderWithTab(t *testing.T) {
 	m.statePath = filepath.Join(t.TempDir(), "state.json")
 	parent := t.TempDir()
 	installTestPack(t, filepath.Join(parent, "busy-pets", "fox"), "Fox")
-	if err := os.MkdirAll(filepath.Join(parent, "busy-other"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(parent, "busy-other"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	sep := string(filepath.Separator)
@@ -280,10 +233,71 @@ func TestMyPetImportsATypedFolderWithTab(t *testing.T) {
 		t.Fatalf("typed import: %+v %q", s.prefs, s.path)
 	}
 
-	// A folder that does not exist is reported in the dialog.
+	// 존재하지 않는 폴더는 대화상자에 오류로 표시한다.
 	msgs = append([]tea.Msg{key("up"), key("up")}, keys(filepath.Join(parent, "nowhere"))...)
 	drive(t, m, append(msgs, key("enter"))...)
 	if s.row != petImportRow || !strings.HasPrefix(s.issue, "Couldn't import: no folder at ") || m.mod != s {
 		t.Fatalf("missing folder: row %d, %q", s.row, s.issue)
+	}
+}
+
+func checkImportedClips(t *testing.T, dir string) {
+	t.Helper()
+	packs, issues := discoverPets(dir)
+	if len(issues) != 0 || len(packs) != 3 || packs[1].id != "fox" || packs[2].name != "Owl" {
+		t.Fatalf("after deleting the source: %+v, %v", packs, issues)
+	}
+	for _, p := range packs[1:] {
+		for c := range p.clips {
+			for side := range 2 {
+				if _, _, err := p.strip(2*c+side, 0); err != nil {
+					t.Fatalf("%s clip %d: %v", p.id, c, err)
+				}
+			}
+		}
+	}
+}
+
+func checkFailedReplacement(t *testing.T, dir, src string) {
+	t.Helper()
+
+	// 손상된 업데이트는 기존 팩을 유지한다.
+	if err := os.Remove(filepath.Join(src, "walk.png")); err != nil {
+		t.Fatal(err)
+	}
+	if res := importPets(dir, []string{src}); res.err == nil || len(res.ids) != 0 {
+		t.Fatalf("imported a pack without walk.png: %+v", res)
+	}
+	if packs, issues := discoverPets(dir); len(issues) != 0 || len(packs) != 2 || packs[1].name != "Fox Two" || !slices.Equal(folderNames(t, dir), []string{"fox"}) {
+		t.Fatalf("after a failed update: %+v, %v", packs, issues)
+	}
+
+	// 설치한 폴더나 펫 폴더 자체를 가져와도 변경되지 않는다.
+	for _, path := range []string{filepath.Join(dir, "fox"), dir} {
+		if res := importPets(dir, []string{path}); res.err != nil || !slices.Equal(res.ids, []string{"fox"}) {
+			t.Fatalf("import %s: %+v", path, res)
+		}
+	}
+	if packs, _ := discoverPets(dir); len(packs) != 2 || packs[1].name != "Fox Two" {
+		t.Fatal("importing the installed folder changed it")
+	}
+}
+
+func checkTypedPetImport(t *testing.T, m *Model) {
+	t.Helper()
+
+	// 경로를 키 입력으로 전달하는 터미널에서는 이름 외의 행에서 경로 입력을 시작해 공백이 설정을 바꾸지 않도록 한다.
+	owl := filepath.Join(t.TempDir(), "my owl")
+	installTestPack(t, filepath.Join(owl, "owl"), "Owl Two")
+	drive(t, m, append(keys(`"`+owl+`"`), key("enter"))...)
+	if s := m.mod.(*petSettings); s.prefs.Kind != "owl" || s.prefs.Paused || !s.prefs.Enabled || m.pet.art.packs[s.kind].name != "Owl Two" {
+		t.Fatalf("typed drop: %+v", s.prefs)
+	}
+	m.openPetSettings()
+
+	// 경로가 아닌 텍스트는 이름에 입력한다.
+	drive(t, m, key("down"), key("down"), tea.PasteMsg{Content: "Blue"})
+	if s := m.mod.(*petSettings); s.prefs.Name != "Blue" || s.busy {
+		t.Fatalf("pasted name: %+v", s.prefs)
 	}
 }

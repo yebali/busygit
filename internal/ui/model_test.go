@@ -64,7 +64,7 @@ func TestOverlayKeepsWidth(t *testing.T) {
 	}
 }
 
-// An error stays until it is closed, also when a result arrives after it; a result goes away on its timer.
+// TestErrorStaysResultExpires 에서는 오류는 뒤에 결과가 도착해도 닫을 때까지 유지되고 결과는 시간이 지나면 사라진다.
 func TestErrorStaysResultExpires(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
@@ -82,13 +82,13 @@ func TestErrorStaysResultExpires(t *testing.T) {
 	}
 }
 
-// Even with the window resized back and forth, the screen is drawn at exactly the window size and what was being viewed stays inside the panes.
+// TestViewSurvivesWindowResize 에서는 창 크기를 반복해서 바꿔도 화면 크기가 맞고 보던 내용이 창 안에 남는다.
 func TestViewSurvivesWindowResize(t *testing.T) {
 	t.Parallel()
 	for _, img := range []bool{false, true} {
 		m := cartModel(t, false)
 		m.img = img
-		drive(t, m, key("enter"), key("left"), key("right"), key("down"), key("down"), key("down"), key("down")) // visit the Files pane and move the Commits cursor down
+		drive(t, m, key("enter"), key("left"), key("right"), key("down"), key("down"), key("down"), key("down")) // 파일 창을 거쳐 커밋 커서를 아래로 옮긴다.
 		for _, h := range []int{50, 12, 30, 13, 24, 60} {
 			for _, w := range []int{160, 40, 79, 80, 81, 100, 200, 120} {
 				out := drive(t, m, tea.WindowSizeMsg{Width: w, Height: h})
@@ -112,8 +112,7 @@ func TestViewSurvivesWindowResize(t *testing.T) {
 	}
 }
 
-// A note is a chip right after the name on the focused pane's selected row, in one line even when given several or styled ones;
-// it takes no keys, and with no row to attach to it sits at the bottom right above the key line.
+// TestNoteChipSitsOnSelectedRow 에서는 알림은 선택 이름 뒤에 한 줄로 표시하며 입력을 받지 않는다. 붙일 행이 없으면 키 안내 위 오른쪽에 표시한다.
 func TestNoteChipSitsOnSelectedRow(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)

@@ -14,10 +14,10 @@ type canvas struct{ im *image.NRGBA }
 
 func hexColor(s string) color.NRGBA {
 	v, _ := strconv.ParseUint(strings.TrimPrefix(s, "#"), 16, 32)
-	return color.NRGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 255}
+	return color.NRGBA{uint8(v >> 16 & 0xff), uint8(v >> 8 & 0xff), uint8(v & 0xff), 255}
 }
 
-// over composites c onto (x,y) with coverage a (0..1).
+// over 는 (x,y)에 색 c를 비율 a(0~1)로 합성한다.
 func (c canvas) over(x, y int, col color.NRGBA, a float64) {
 	if a <= 0 || !(image.Point{x, y}).In(c.im.Rect) {
 		return
@@ -42,7 +42,7 @@ func segDist(p, a, b pt) float64 {
 	return math.Hypot(p.x-a.x-t*dx, p.y-a.y-t*dy)
 }
 
-// stroke draws a polyline with width w. Coverage is taken from the distance to the nearest segment, so overlapping joints do not darken.
+// stroke 는 너비 w의 꺾은선을 그린다. 가장 가까운 선분까지의 거리로 덮임을 계산해 이음새가 진해지지 않게 한다.
 func (c canvas) stroke(ps []pt, w float64, col color.NRGBA) {
 	lo, hi := ps[0], ps[0]
 	for _, p := range ps {
@@ -60,7 +60,7 @@ func (c canvas) stroke(ps []pt, w float64, col color.NRGBA) {
 	}
 }
 
-// curve is a quadratic curve from a to b (control point q).
+// curve 는 제어점 q를 거쳐 a와 b를 잇는 이차 곡선을 구한다.
 func curve(a, q, b pt) []pt {
 	const n = 14
 	out := make([]pt, n+1)
@@ -72,7 +72,7 @@ func curve(a, q, b pt) []pt {
 	return out
 }
 
-// hole clears the area within radius r to transparent (so lines do not pass inside the ring).
+// hole 은 고리 안에 선이 보이지 않도록 반지름 r 안쪽을 투명하게 지운다.
 func (c canvas) hole(o pt, r float64) {
 	for y := int(o.y - r - 1); y <= int(o.y+r+1); y++ {
 		for x := int(o.x - r - 1); x <= int(o.x+r+1); x++ {
@@ -85,7 +85,7 @@ func (c canvas) hole(o pt, r float64) {
 	}
 }
 
-// ring is a ring of radius r and thickness w. If w is 0 it is a filled circle; if dash is set, it draws that length and skips 0.8 times as much.
+// ring 은 반지름 r, 두께 w인 고리를 그린다. 두께가 0이면 채우고 점선은 dash 길이마다 그 길이의 0.8배를 띄운다.
 func (c canvas) ring(o pt, r, w, dash float64, col color.NRGBA) {
 	for y := int(o.y - r - w - 1); y <= int(o.y+r+w+1); y++ {
 		for x := int(o.x - r - w - 1); x <= int(o.x+r+w+1); x++ {
@@ -103,11 +103,11 @@ func (c canvas) ring(o pt, r, w, dash float64, col color.NRGBA) {
 	}
 }
 
-// Draw draws the lanes for rows rows starting at row top, over cols cells from the left. One cell is cw×ch pixels (not always whole) and the background is transparent.
-// Lines pass through the center of a cell, and where they split or join they are connected by curves. The inside of merge and change dots is cleared so the row's background color shows through.
+// Draw 는 top부터 rows행, 왼쪽부터 cols칸의 줄기를 투명 배경에 그린다. 한 칸은 cw×ch 픽셀이며 소수도 허용한다.
+// 선은 칸 중앙을 지나고 분기와 병합은 곡선으로 잇는다. 병합과 변경 표시 안쪽은 행 배경이 비치게 지운다.
 func (l *Layout) Draw(top, rows, cols int, cw, ch float64) *image.NRGBA {
 	c := canvas{image.NewNRGBA(image.Rect(0, 0, int(math.Round(float64(cols)*cw)), int(math.Round(float64(rows)*ch))))}
-	k := cw / 7 // reference dimensions for a 7×16 cell
+	k := cw / 7 // 7×16칸의 기준 치수
 	X := func(slot int) float64 { return (float64(slot*LW) + .5) * cw }
 	Y := func(i float64) float64 { return (i - float64(top) + .5) * ch }
 	vis := func(a, b int) bool { return b >= top-1 && a <= top+rows }

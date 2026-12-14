@@ -16,7 +16,7 @@ import (
 
 const petPreviewHeight = 5
 
-// The rows of My pet. Import takes a folder typed into it or dropped onto the terminal.
+// 펫 설정의 각 행이다. 가져오기에는 직접 입력하거나 끌어 놓은 폴더를 사용한다.
 const (
 	petRows      = 6
 	petImportRow = 5
@@ -37,13 +37,13 @@ type petSettings struct {
 	row, kind, pose int
 	playback        petPlayback
 
-	path    string   // the folder typed into the Import row
-	matches []string // folders Tab cycles through
+	path    string   // 가져오기 행에 입력한 폴더
+	matches []string // Tab으로 순회할 폴더
 	match   int
-	hint    string // what Tab found
-	note    string // how the last import went
-	issue   string // what it could not import
-	busy    bool   // an import is running
+	hint    string // Tab으로 찾은 결과
+	note    string // 최근 가져오기 결과
+	issue   string // 가져오지 못한 항목
+	busy    bool   // 가져오기 진행 중
 }
 
 func (m *Model) refreshPetPacks() {
@@ -114,34 +114,7 @@ func (s *petSettings) key(m *Model, k string) tea.Cmd {
 			}
 		}
 	}
-	switch k {
-	case "esc":
-		m.closeModal()
-	case "enter":
-		return s.save(m)
-	case "up":
-		s.row = (s.row + petRows - 1) % petRows
-	case "down", "tab":
-		s.row = (s.row + 1) % petRows
-	case "left":
-		s.change(m, -1)
-	case "right":
-		s.change(m, 1)
-	default:
-		switch {
-		case s.row == 2:
-			if name, ok := editText(s.prefs.Name, k); ok {
-				s.prefs.Name = petName(name)
-			}
-		case k == "space":
-			s.change(m, 1)
-		case !s.busy && utf8.RuneCountInString(k) == 1:
-			// Typing on another row starts a path. Some terminals type a dropped folder's
-			// path instead of pasting it.
-			s.row, s.path, s.matches, s.hint = petImportRow, k, nil, ""
-		}
-	}
-	return nil
+	return s.navigate(m, k)
 }
 
 func petName(s string) string {
@@ -157,8 +130,7 @@ func petName(s string) string {
 	return string(out)
 }
 
-// paste imports a folder dropped onto the terminal, which arrives as its pasted path, on
-// any row. Other text goes into the Name or Import row.
+// paste 는 어느 행에서나 끌어 놓은 폴더를 가져온다. 나머지 텍스트는 이름이나 경로에 입력한다.
 func (s *petSettings) paste(m *Model, text string) tea.Cmd {
 	if s.busy {
 		return nil
@@ -207,8 +179,7 @@ func (s *petSettings) startImport(m *Model, paths []string) tea.Cmd {
 	return petImportCmd(dir, paths)
 }
 
-// complete is Tab in the Import row: it fills in the folder the typed path starts, or the
-// part the folders share, then cycles through them.
+// complete 는 Tab으로 폴더명이나 공통 접두어를 완성한 뒤 후보를 순회한다.
 func (s *petSettings) complete() {
 	if len(s.matches) > 1 && s.path == s.matches[s.match] {
 		s.match = (s.match + 1) % len(s.matches)
@@ -252,8 +223,7 @@ func (s *petSettings) complete() {
 	}
 }
 
-// applyPetImport shows the result in My pet and selects the first imported pack, so Enter
-// saves it as the pet.
+// applyPetImport 는 가져온 결과를 표시하고 Enter로 저장할 수 있게 첫 팩을 선택한다.
 func (m *Model) applyPetImport(msg petImported) tea.Cmd {
 	s, open := m.mod.(*petSettings)
 	if msg.err != nil {
@@ -266,7 +236,7 @@ func (m *Model) applyPetImport(msg petImported) tea.Cmd {
 	shown := m.pet.art.packs[s.kind].id
 	m.refreshPetPacks()
 	packs := m.pet.art.packs
-	s.kind = packs.index(shown) // new packs can move it in the list
+	s.kind = packs.index(shown) // 팩이 추가되면 목록 위치가 바뀔 수 있다.
 	var names []string
 	first := -1
 	for _, id := range msg.ids {
@@ -300,7 +270,7 @@ func (m *Model) applyPetImport(msg petImported) tea.Cmd {
 	return nil
 }
 
-// tailFit keeps the end of a long path, where the folder being typed is.
+// tailFit 은 긴 경로에서 입력 중인 폴더가 있는 뒷부분을 남긴다.
 func tailFit(s string, w int) string {
 	if ansi.StringWidth(s) <= w {
 		return s
@@ -343,10 +313,95 @@ func (s *petSettings) view(m *Model) []string {
 	}
 	previewLabel := fmt.Sprintf("%d/%d · %s", s.pose+1, len(pack.clips), pack.clips[s.pose].displayName())
 	values := []string{onOff(s.prefs.Enabled), pack.name, name, onOff(!s.prefs.Paused), previewLabel}
+	body := s.fields(m, w, values)
+	addNote := func(msg, color string) {
+		for _, line := range strings.Split(ansi.Wrap(msg, w-4, ""), "\n") {
+			body = append(body, " "+fg(color).r(line))
+		}
+	}
+	if s.row == petImportRow && s.hint != "" {
+		addNote(s.hint, cMut)
+	}
+	importing := s.row == petImportRow && strings.TrimSpace(s.path) != ""
+	act, keys := button("enter", "Save", true), "↑↓ select  ←→ change"
+	if s.row == petImportRow {
+		keys = "tab complete folder"
+		if importing {
+			act = button("enter", "Import", true)
+		}
+	}
+	body = append(body, "", " "+act+" "+fg(cMut).r(keys))
+	m.hit(Rect{2, len(body), 12, 1}, func(m *Model) tea.Cmd {
+		if importing {
+			return s.importTyped(m)
+		}
+		return s.save(m)
+	})
+	s.notes(m, pack, addNote)
+	rows := boxc(Rect{0, 0, w, len(body) + 2}, cFocus, fg(cFg).bold().r("My pet"), fg(cMut).r("esc cancel"), "", body)
+	r := Rect{w - 13, 1, petPreviewHeight * 2, petPreviewHeight}
+	return drawPetSpans(rows, r, preview.spans)
+}
+
+func (s *petSettings) navigate(m *Model, k string) tea.Cmd {
+	switch k {
+	case "esc":
+		m.closeModal()
+	case "enter":
+		return s.save(m)
+	case "up":
+		s.row = (s.row + petRows - 1) % petRows
+	case "down", "tab":
+		s.row = (s.row + 1) % petRows
+	case "left":
+		s.change(m, -1)
+	case "right":
+		s.change(m, 1)
+	default:
+		switch {
+		case s.row == 2:
+			if name, ok := editText(s.prefs.Name, k); ok {
+				s.prefs.Name = petName(name)
+			}
+		case k == "space":
+			s.change(m, 1)
+		case !s.busy && utf8.RuneCountInString(k) == 1:
+			// 일부 터미널은 끌어 놓은 경로를 키 입력으로 보내므로 다른 행에서도 경로 입력을 시작한다.
+			s.row, s.path, s.matches, s.hint = petImportRow, k, nil, ""
+		}
+	}
+	return nil
+}
+
+func (s *petSettings) notes(m *Model, pack petPack, addNote func(string, string)) {
+	if s.note != "" {
+		addNote(s.note, cWt)
+	}
+	if s.issue != "" {
+		addNote(s.issue, cErr)
+	}
+	if s.prefs.Kind != "" && s.prefs.Kind != pack.id {
+		addNote(fmt.Sprintf("Pack %q is missing. Showing Cat.", s.prefs.Kind), cMut)
+	} else if reason := m.pet.art.rejected[s.kind]; reason != "" {
+		addNote("Showing Cat. "+pack.name+": "+reason, cMut)
+	}
+	if issues := m.pet.art.issues; len(issues) > 0 {
+		msg := issues[0]
+		if len(issues) > 1 {
+			msg += fmt.Sprintf(" (+%d more)", len(issues)-1)
+		}
+		addNote(msg, cMut)
+	}
+	if dir := petPackDir(m.statePath); dir != "" {
+		addNote("Packs: "+dir, cMut)
+	}
+}
+
+func (s *petSettings) fields(m *Model, w int, values []string) []string {
 	labels := []string{"Enabled", "Companion", "Name", "Auto-roam", "Preview", "Import"}
 	var body []string
 	for i, label := range labels {
-		width := w - 16 // the preview is drawn to the right of the first five rows
+		width := w - 16 // 처음 다섯 행 오른쪽에 미리보기를 그린다.
 		if i == petImportRow {
 			width = w - 3
 		}
@@ -372,51 +427,5 @@ func (s *petSettings) view(m *Model) []string {
 		body = append(body, line)
 		m.hit(Rect{1, i + 1, width, 1}, func(m *Model) tea.Cmd { s.row = i; s.change(m, 1); return nil })
 	}
-	addNote := func(msg, color string) {
-		for _, line := range strings.Split(ansi.Wrap(msg, w-4, ""), "\n") {
-			body = append(body, " "+fg(color).r(line))
-		}
-	}
-	if s.row == petImportRow && s.hint != "" {
-		addNote(s.hint, cMut)
-	}
-	importing := s.row == petImportRow && strings.TrimSpace(s.path) != ""
-	act, keys := button("enter", "Save", true), "↑↓ select  ←→ change"
-	if s.row == petImportRow {
-		keys = "tab complete folder"
-		if importing {
-			act = button("enter", "Import", true)
-		}
-	}
-	body = append(body, "", " "+act+" "+fg(cMut).r(keys))
-	m.hit(Rect{2, len(body), 12, 1}, func(m *Model) tea.Cmd {
-		if importing {
-			return s.importTyped(m)
-		}
-		return s.save(m)
-	})
-	if s.note != "" {
-		addNote(s.note, cWt)
-	}
-	if s.issue != "" {
-		addNote(s.issue, cErr)
-	}
-	if s.prefs.Kind != "" && s.prefs.Kind != pack.id {
-		addNote(fmt.Sprintf("Pack %q is missing. Showing Cat.", s.prefs.Kind), cMut)
-	} else if reason := m.pet.art.rejected[s.kind]; reason != "" {
-		addNote("Showing Cat. "+pack.name+": "+reason, cMut)
-	}
-	if issues := m.pet.art.issues; len(issues) > 0 {
-		msg := issues[0]
-		if len(issues) > 1 {
-			msg += fmt.Sprintf(" (+%d more)", len(issues)-1)
-		}
-		addNote(msg, cMut)
-	}
-	if dir := petPackDir(m.statePath); dir != "" {
-		addNote("Packs: "+dir, cMut)
-	}
-	rows := boxc(Rect{0, 0, w, len(body) + 2}, cFocus, fg(cFg).bold().r("My pet"), fg(cMut).r("esc cancel"), "", body)
-	r := Rect{w - 13, 1, petPreviewHeight * 2, petPreviewHeight}
-	return drawPetSpans(rows, r, preview.spans)
+	return body
 }

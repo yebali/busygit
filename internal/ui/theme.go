@@ -9,7 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Colors are taken verbatim from final.html :root.
+// final.html의 :root 색상을 그대로 쓴다.
 const (
 	cBg      = "#15171C"
 	cBg2     = "#1E2128"
@@ -26,20 +26,20 @@ const (
 	cKey     = "#F5C451"
 	cOwn     = "#1D2330"
 	cInk     = "#111318"
-	cChip    = "#262A33" // dark chip background (merged branch, origin)
+	cChip    = "#262A33" // 병합 브랜치와 원격 이름표의 어두운 배경
 	cFocus   = "#8FA3C8"
 	cUnnamed = "#6E7480"
-	cMark    = "#D7A6FF" // names of marked files in the Files pane: a hue no status letter uses
+	cMark    = "#D7A6FF" // 파일 상태 문자와 겹치지 않는 선택 파일명 색상
 )
 
 var rootColors = map[string]string{"develop": "#6CA8FF", "main": "#FF8A80", "release": "#B79CFF"}
 
-// BPAL gives colors in order to non-root branches.
+// BPAL 은 루트가 아닌 브랜치에 순서대로 할당할 색상 목록이다.
 var BPAL = []string{"#FFA552", "#45D2E6", "#FF7DC0", "#C5E063", "#E07CF0", "#7BD88F", "#C9CED8", "#FF6F91", "#4FE0B6"}
 
 func rgb(hex string) (r, g, b uint8) {
 	v, _ := strconv.ParseUint(strings.TrimPrefix(hex, "#"), 16, 32)
-	return uint8(v >> 16), uint8(v >> 8), uint8(v)
+	return uint8(v >> 16 & 0xff), uint8(v >> 8 & 0xff), uint8(v & 0xff)
 }
 
 func toColor(hex string) color.Color {
@@ -47,7 +47,7 @@ func toColor(hex string) color.Color {
 	return color.RGBA{r, g, b, 255}
 }
 
-// mix is CSS color-mix(fg t%, bg).
+// mix 는 CSS의 color-mix(fg t%, bg)처럼 두 색을 섞는다.
 func mix(fg, bg string, t float64) string {
 	fr, fgg, fb := rgb(fg)
 	br, bgg, bb := rgb(bg)
@@ -55,7 +55,7 @@ func mix(fg, bg string, t float64) string {
 	return fmt.Sprintf("#%02X%02X%02X", m(fr, br), m(fgg, bgg), m(fb, bb))
 }
 
-// sty is the style of one run of text. It writes SGR directly instead of using lipgloss, so widths always match the text as is.
+// sty 는 연속 텍스트의 스타일이다. 원래 너비를 유지하도록 SGR을 직접 쓴다.
 type sty struct {
 	fg, bg string
 	b, u   bool
@@ -98,13 +98,13 @@ func (s sty) r(t string) string {
 
 const reset = "\x1b[0m"
 
-// paint lays the background over a whole line that contains already-painted segments (re-laying the background each segment cleared at its end).
+// paint 는 이미 색을 입힌 줄의 각 구간에서 초기화된 배경색을 다시 적용한다.
 func paint(line, bg string) string {
 	c := sty{bg: bg}.sgr()
 	return c + strings.ReplaceAll(line, reset, reset+c) + reset
 }
 
-// fit trims or pads a line to exactly w columns.
+// fit 은 줄을 자르거나 채워 정확히 w칸에 맞춘다.
 func fit(s string, w int) string {
 	if w <= 0 {
 		return ""
@@ -115,7 +115,7 @@ func fit(s string, w int) string {
 	return s + strings.Repeat(" ", max(0, w-ansi.StringWidth(s)))
 }
 
-// AssignColors gives root branches their fixed colors and the rest BPAL in order. Names already in prev keep their colors.
+// AssignColors 는 루트에 고정색을, 나머지에 BPAL을 순서대로 할당하며 기존 이름의 색은 유지한다.
 func AssignColors(names []string, prev map[string]string) map[string]string {
 	out := map[string]string{}
 	used := map[string]bool{}

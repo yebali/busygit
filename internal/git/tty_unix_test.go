@@ -11,11 +11,11 @@ import (
 	"testing"
 )
 
-// git (and what it starts, like ssh) runs without busygit's terminal, so nothing it runs can prompt on it.
+// TestGitRunsWithoutTerminal 에서는 Git과 하위 프로세스에 프로그램의 터미널이 연결되지 않는지 확인한다.
 func TestGitRunsWithoutTerminal(t *testing.T) {
 	t.Parallel()
 	ttyOf := func(pid string) string {
-		out, _ := exec.Command("ps", "-o", "tty=", "-p", pid).Output()
+		out, _ := exec.Command("ps", "-o", "tty=", "-p", pid).Output() //nolint:gosec // G204 현재 테스트 프로세스의 숫자 PID만 넘긴다.
 		return strings.TrimSpace(string(out))
 	}
 	if own := ttyOf(strconv.Itoa(os.Getpid())); own == "" || strings.Contains(own, "?") {

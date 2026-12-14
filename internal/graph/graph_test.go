@@ -27,8 +27,9 @@ func render(rows []Row, heads []Head) (*Layout, []string) {
 
 func r(h string, ps ...string) Row { return Row{Hash: h, Parents: ps} }
 
-// A diverging line bends at its own row of the parent commit and enters the dot.
+// TestLayForkBendsOnParentRow 에서는 분기선은 부모 커밋 행에서 꺾여 점에 닿는다.
 func TestLayForkBendsOnParentRow(t *testing.T) {
+	t.Parallel()
 	rows := []Row{r("F", "D1"), r("D2", "D1"), r("D1")}
 	_, got := render(rows, []Head{{"D2", "#6CA8FF", "develop"}, {"F", "#FFA552", "feature"}})
 	if want := []string{"●", "│ ●", "╰─●"}; !slices.Equal(got, want) {
@@ -36,8 +37,9 @@ func TestLayForkBendsOnParentRow(t *testing.T) {
 	}
 }
 
-// A line coming in by a merge is born at the merge commit's own row and ends at the diverging commit's own row.
+// TestLayMerge 에서는 병합선은 병합 커밋 행에서 시작하고 갈라진 커밋 행에서 끝난다.
 func TestLayMerge(t *testing.T) {
+	t.Parallel()
 	rows := []Row{r("M", "D1", "F1"), r("F1", "D0"), r("D1", "D0"), r("D0")}
 	l, got := render(rows, []Head{{"M", "#6CA8FF", "develop"}, {"F1", "#FFA552", "feature"}})
 	if want := []string{"◉─╮", "│ ●", "● │", "●─╯"}; !slices.Equal(got, want) {
@@ -49,6 +51,7 @@ func TestLayMerge(t *testing.T) {
 }
 
 func TestLayOpenParentRunsToBottom(t *testing.T) {
+	t.Parallel()
 	rows := []Row{r("A", "B"), r("B", "X")}
 	l := Lay(rows, []Head{{"A", "#6CA8FF", "develop"}}, "#6E7480")
 	if s := l.Segs[0]; !s.Open || s.E != 1 {
@@ -56,8 +59,9 @@ func TestLayOpenParentRunsToBottom(t *testing.T) {
 	}
 }
 
-// A line keeps its own cell: when the line to its left ends, nothing is pulled over, and a line starting at that dot inherits the cell of the line that ended.
+// TestLayKeepsSlot 에서는 왼쪽 줄기가 끝나도 위치를 유지하며 그 점에서 새로 시작하는 줄기가 빈 칸을 물려받는다.
 func TestLayKeepsSlot(t *testing.T) {
+	t.Parallel()
 	rows := []Row{r("A", "D2"), r("B", "D1"), r("D2", "D1"), r("D1")}
 	l, got := render(rows, []Head{{"D2", "#6CA8FF", "develop"}, {"A", "#FFA552", "a"}, {"B", "#45D2E6", "b"}})
 	if want := []int{0, 1, 0, 0}; !slices.Equal(l.DotSlot, want) {
@@ -69,6 +73,7 @@ func TestLayKeepsSlot(t *testing.T) {
 }
 
 func TestLayWIPDot(t *testing.T) {
+	t.Parallel()
 	rows := []Row{{Hash: "~a", Parents: []string{"A"}, WIP: true}, r("A")}
 	l := Lay(rows, []Head{{"~a", "#FFA552", "a"}}, "#6E7480")
 	if g := l.Cells[0][0].Glyph(); g != "◌" {
@@ -76,26 +81,28 @@ func TestLayWIPDot(t *testing.T) {
 	}
 }
 
-// The image puts a dot at the center of a cell and leaves the background empty. Rows outside the window are not drawn.
+// TestDraw 에서는 칸 중앙에 점을 놓고 배경을 비우며 화면 밖의 행은 그리지 않는다.
 func TestDraw(t *testing.T) {
+	t.Parallel()
 	rows := []Row{r("M", "D1", "F1"), r("F1", "D0"), r("D1", "D0"), r("D0")}
 	l := Lay(rows, []Head{{"M", "#6CA8FF", "develop"}, {"F1", "#FFA552", "feature"}}, "#6E7480")
 	im := l.Draw(1, 2, 3, 16, 36)
 	if b := im.Bounds(); b.Dx() != 48 || b.Dy() != 72 {
 		t.Fatalf("size %v", b)
 	}
-	if c := im.NRGBAAt(40, 18); c != hexColor("#FFA552") { // dot of the second row (F1): center of cell 1
+	if c := im.NRGBAAt(40, 18); c != hexColor("#FFA552") { // 두 번째 행 F1의 점은 1번 칸 중앙에 있다.
 		t.Fatalf("dot %v", c)
 	}
-	if c := im.NRGBAAt(8, 18); c != hexColor("#6CA8FF") { // the develop lane passes through cell 0
+	if c := im.NRGBAAt(8, 18); c != hexColor("#6CA8FF") { // develop 줄기가 0번 칸을 지난다.
 		t.Fatalf("lane %v", c)
 	}
-	if c := im.NRGBAAt(24, 18); c.A != 0 { // between lanes is transparent
+	if c := im.NRGBAAt(24, 18); c.A != 0 { // 줄기 사이는 투명하다.
 		t.Fatalf("gap %v", c)
 	}
 }
 
 func TestScrolledImageMatchesFullGraph(t *testing.T) {
+	t.Parallel()
 	rows := []Row{{Hash: "~w", Parents: []string{"M"}, WIP: true}, r("M", "A", "B"), r("B", "C"), r("A", "C"), r("C")}
 	l, _ := render(rows, []Head{{"~w", "#FFA552", "feature"}, {"B", "#6CA8FF", "other"}})
 	const cw, ch = 8, 16
@@ -115,7 +122,7 @@ func TestScrolledImageMatchesFullGraph(t *testing.T) {
 	}
 }
 
-// synth builds a history, in date order (most recent first), of n commits on the main lane where, every 100 commits, a 20-commit branch splits off and is merged back after 25 commits.
+// synth 는 주 줄기에서 100커밋마다 20커밋짜리 브랜치를 나누고 25커밋 뒤 합치는 이력을 최신순으로 만든다.
 func synth(n int) ([]Row, []Head) {
 	var chrono []Row
 	var heads []Head
@@ -163,6 +170,7 @@ func synth(n int) ([]Row, []Head) {
 }
 
 func TestLayLargeIsFast(t *testing.T) {
+	t.Parallel()
 	if raceOn {
 		t.Skip("the race detector makes wall-clock limits measure itself; Windows CI runs this without -race")
 	}

@@ -22,18 +22,17 @@ func accountsPath(statePath string) string {
 }
 
 const (
-	fetchEvery   = 5 * time.Minute // the focused tab fetches by itself once its last fetch is older than this
+	fetchEvery   = 5 * time.Minute // 초점을 가진 탭에서 자동으로 가져오기까지의 간격
 	fetchTimeout = 2 * time.Minute
 )
 
 type bgFetchDone struct {
 	tab          *tabState
-	used, origin string // as in remoteOp
+	used, origin string // remoteOp와 같은 의미
 	err          error
 }
 
-// autoFetch fetches in the background once the last fetch is older than fetchEvery. The origin state
-// stays on screen until the poll sees the moved refs and rereads. It is not tied to m.ctx, so quitting lets git finish rather than killing it mid-write.
+// autoFetch 는 fetchEvery가 지나면 백그라운드에서 가져온다. 폴링이 변경을 감지할 때까지 기존 표시를 유지한다. 쓰기 도중 종료하지 않도록 별도 컨텍스트를 쓴다.
 func (m *Model) autoFetch() tea.Cmd {
 	now := m.now()
 	if m.bgFetch || !m.hasOrigin() || now.Sub(m.d.Snap.FetchedAt) < fetchEvery || now.Sub(m.bgFetchAt) < fetchEvery {
@@ -62,14 +61,13 @@ func (m *Model) applyBgFetch(msg bgFetchDone) {
 	}
 }
 
-// fetchBusy is the answer to an op that reaches origin while the background fetch runs: the two would fight over the same ref locks.
+// fetchBusy 는 자동 가져오기와 원격 작업이 같은 참조 잠금을 두고 경쟁할 때 표시할 안내다.
 const fetchBusy = "Fetching in the background · try again in a moment"
 
-// accountOp runs op, which reaches origin through git.WithAccount, with the gh accounts remembered per origin (known).
-// The account that worked is remembered for that origin and named after done's message in the success toast.
+// accountOp 는 원격별로 기억한 gh 계정을 WithAccount에 전달한다. 성공한 계정은 저장하고 완료 알림에 표시한다.
 func (m *Model) accountOp(row, label, result string, op func(ctx context.Context, known map[string]string) (used, origin string, err error), done func(*Model) string) tea.Cmd {
 	known := maps.Clone(m.accounts)
-	var used, origin string // written by the op before it reports back, read in done
+	var used, origin string // 작업이 결과를 보내기 전에 기록하고 done에서 읽는다.
 	return m.runBranch(row, label, result, func(ctx context.Context) (err error) {
 		used, origin, err = op(ctx, known)
 		return err
@@ -83,7 +81,7 @@ func (m *Model) accountOp(row, label, result string, op func(ctx context.Context
 	})
 }
 
-// remoteOp runs a command that reaches origin. If origin refuses access, git.WithAccount tries the other gh accounts (see accountOp).
+// remoteOp 는 원격 작업을 실행하고 접근이 거부되면 WithAccount로 다른 gh 계정을 시도한다.
 func (m *Model) remoteOp(row, label, result string, run func(context.Context, git.Runner) error, done func(*Model) string) tea.Cmd {
 	if m.bgFetch {
 		return m.toast(ToastTip, fetchBusy)
@@ -94,7 +92,7 @@ func (m *Model) remoteOp(row, label, result string, run func(context.Context, gi
 	}, done)
 }
 
-// rememberAccount keeps the gh account that reached origin, or forgets it once the configured credentials do.
+// rememberAccount 는 성공한 gh 계정을 기억하고 기본 인증이 성공하면 잊는다.
 func (m *Model) rememberAccount(origin, used string) {
 	if origin == "" || m.accounts[origin] == used {
 		return
@@ -112,7 +110,7 @@ func (m *Model) rememberAccount(origin, used string) {
 	}
 }
 
-// fetch refreshes only the origin position and reports how many new commits appeared.
+// fetch 는 원격 위치만 갱신하고 새 커밋 수를 알린다.
 func (m *Model) fetch() tea.Cmd {
 	switch {
 	case m.busyOp != "":
@@ -142,14 +140,14 @@ func (m *Model) fetch() tea.Cmd {
 }
 
 func (m *Model) pull(b *git.Branch) tea.Cmd {
-	if m.d.Ori[b.Name].Ahead > 0 { // local commits origin lacks: a fast-forward can't take origin, so ask how
+	if m.d.Ori[b.Name].Ahead > 0 { // 원격에 없는 로컬 커밋이 있어 빨리 감을 수 없으므로 방식을 묻는다.
 		return m.openPull(b)
 	}
 	return m.remoteOp(b.Name, "Pulling "+b.Name, "Pulled "+b.Name, func(ctx context.Context, r git.Runner) error {
 		if b.WT == nil {
 			return git.Pull(ctx, r, b)
 		}
-		if err := git.Fetch(ctx, r); err != nil { // like git pull: fetch, then fast-forward in its worktree
+		if err := git.Fetch(ctx, r); err != nil { // git pull처럼 원격을 갱신한 뒤 작업 트리에서 빨리 감는다.
 			return err
 		}
 		return git.FastForward(ctx, b)

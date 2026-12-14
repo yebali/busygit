@@ -1,4 +1,4 @@
-// Package state reads and writes the state file that stores pane sizes, recently opened folders, open tabs, and the gh account each origin was reached with (there is no settings file).
+// Package state 는 창 크기, 최근 폴더, 열린 탭, 원격별 gh 계정을 상태 파일에 저장하고 읽는다.
 package state
 
 import (
@@ -7,15 +7,15 @@ import (
 	"path/filepath"
 )
 
-// Sizes holds pane size ratios. 0 means the default.
+// Sizes 는 창 크기 비율을 담으며 0은 기본값이다.
 type Sizes struct {
-	Left float64 `json:"left,omitempty"`     // left column (Branches / Uncommitted) width / screen width
-	Tree float64 `json:"branches,omitempty"` // Branches pane height / pane area height
-	Diff float64 `json:"diff,omitempty"`     // diff pane height / pane area height
-	Vim  bool    `json:"vim,omitempty"`      // Vim keys switch (saved here with the rest of the window state)
+	Left float64 `json:"left,omitempty"`     // 화면 너비에 대한 왼쪽 열 너비 비율
+	Tree float64 `json:"branches,omitempty"` // 창 영역에서 브랜치 창이 차지하는 높이 비율
+	Diff float64 `json:"diff,omitempty"`     // 창 영역에서 변경 내용 창이 차지하는 높이 비율
+	Vim  bool    `json:"vim,omitempty"`      // 창 상태와 함께 저장하는 Vim 키 사용 여부
 }
 
-// Path is os.UserConfigDir()/busygit/state.json.
+// Path 는 사용자 설정 디렉터리 아래 busygit/state.json 경로를 반환한다.
 func Path() (string, error) {
 	d, err := os.UserConfigDir()
 	if err != nil {
@@ -24,7 +24,7 @@ func Path() (string, error) {
 	return filepath.Join(d, "busygit", "state.json"), nil
 }
 
-// Load returns defaults (zero) if the file is missing or corrupt.
+// Load 는 파일이 없거나 손상되면 기본값인 영값을 반환한다.
 func Load(path string) Sizes {
 	var s Sizes
 	if !read(path, &s) {
@@ -33,10 +33,10 @@ func Load(path string) Sizes {
 	return s
 }
 
-// Save writes to a temp file and then renames it, so the file isn't corrupted even if writing is interrupted.
+// Save 는 쓰기 도중 중단돼도 기존 파일을 보호하도록 임시 파일을 쓴 뒤 이름을 바꾼다.
 func Save(path string, s Sizes) error { return write(path, s) }
 
-// LoadDirs is the folder list (recently opened folders, open tabs). It is nil if the file is missing or corrupt.
+// LoadDirs 는 최근 폴더나 열린 탭 목록을 읽고 파일이 없거나 손상되면 nil을 반환한다.
 func LoadDirs(path string) []string {
 	var dirs []string
 	if !read(path, &dirs) {
@@ -50,10 +50,10 @@ func read(path string, v any) bool {
 	return err == nil && json.Unmarshal(b, v) == nil
 }
 
-// SaveDirs saves the folder list the same way as Save.
+// SaveDirs 는 Save와 같은 방식으로 폴더 목록을 저장한다.
 func SaveDirs(path string, dirs []string) error { return write(path, dirs) }
 
-// LoadMap is a string map (the gh account that reached each origin). It is nil if the file is missing or corrupt.
+// LoadMap 은 원격별 gh 계정 등 문자열 맵을 읽고 파일이 없거나 손상되면 nil을 반환한다.
 func LoadMap(path string) map[string]string {
 	var m map[string]string
 	if !read(path, &m) {
@@ -62,7 +62,7 @@ func LoadMap(path string) map[string]string {
 	return m
 }
 
-// SaveMap saves a string map the same way as Save.
+// SaveMap 은 Save와 같은 방식으로 문자열 맵을 저장한다.
 func SaveMap(path string, m map[string]string) error { return write(path, m) }
 
 func write(path string, v any) error {
@@ -88,7 +88,7 @@ func write(path string, v any) error {
 	return os.Rename(f.Name(), path)
 }
 
-// Pet holds the application-wide companion preferences. Existing installations start with it off.
+// Pet 은 앱 전체의 펫 설정을 담는다. 기존 설치에서는 꺼진 상태로 시작한다.
 type Pet struct {
 	Enabled bool   `json:"enabled"`
 	Kind    string `json:"kind"`
@@ -96,6 +96,7 @@ type Pet struct {
 	Paused  bool   `json:"paused,omitempty"`
 }
 
+// LoadPet 은 저장된 펫 설정을 읽으며 읽을 수 없으면 영값을 반환한다.
 func LoadPet(statePath string) Pet {
 	var p Pet
 	if !read(filepath.Join(filepath.Dir(statePath), "pet.json"), &p) {
@@ -104,6 +105,7 @@ func LoadPet(statePath string) Pet {
 	return p
 }
 
+// SavePet 은 상태 파일과 같은 디렉터리에 펫 설정을 저장한다.
 func SavePet(statePath string, p Pet) error {
 	return write(filepath.Join(filepath.Dir(statePath), "pet.json"), p)
 }

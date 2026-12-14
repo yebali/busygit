@@ -91,7 +91,7 @@ func TestReplacingStateAndFailedRename(t *testing.T) {
 			t.Fatalf("saving %+v: loaded %+v, err %v", sizes, Load(path), err)
 		}
 	}
-	// A directory in place of the destination causes rename to fail after the temp file is written.
+	// 저장 대상에 디렉터리를 두면 임시 파일을 쓴 뒤 이름 변경이 실패한다.
 	child := filepath.Join(dir, "recent.json")
 	if err := os.Mkdir(child, 0o755); err != nil {
 		t.Fatal(err)

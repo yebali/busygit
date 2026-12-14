@@ -10,7 +10,7 @@ import (
 
 func (m *Model) vimOn() bool { return m.sizes.Vim }
 
-// toggleVim flips the Vim keys switch and saves it with the pane sizes.
+// toggleVim 은 Vim 키 사용 여부를 전환하고 창 크기와 함께 저장한다.
 func (m *Model) toggleVim() tea.Cmd {
 	m.sizes.Vim = !m.sizes.Vim
 	msg := "Vim keys off"
@@ -20,28 +20,28 @@ func (m *Model) toggleVim() tea.Cmd {
 	return tea.Batch(m.saveSizes(), m.toast(ToastOK, msg))
 }
 
-// vimState is a Vim keys sequence in progress.
+// vimState 는 입력 중인 Vim 키 조합을 담는다.
 type vimState struct {
-	pend  string          // first key of a sequence waiting for the next one: g d y z ctrl+w
-	count int             // count typed before a move (0: none)
-	list  *fileList       // V: the file list the range runs on (nil: no range); it ends if the list leaves the focus or is reread from elsewhere
-	key   string          // V: the source the list held when the range started
-	adir  string          // V: the row the range started on: a folder by path, or else file afi
-	afi   int             // V: (see adir)
-	added map[string]bool // V: files the range marked (paths), so shrinking it un-marks only those
+	pend  string          // 다음 입력을 기다리는 첫 키 g, d, y, z, Ctrl+W
+	count int             // 이동 전에 입력한 횟수로 0은 생략
+	list  *fileList       // V 범위의 파일 목록으로 초점을 잃거나 다른 출처를 읽으면 선택을 끝낸다.
+	key   string          // V 범위를 시작한 목록의 출처
+	adir  string          // V 범위의 시작 행으로 폴더는 경로, 파일은 afi로 식별한다.
+	afi   int             // V 범위의 시작 파일 인덱스
+	added map[string]bool // 범위를 줄일 때 해당 표시만 지우도록 V로 선택한 경로를 기록한다.
 }
 
 var vimArrows = map[string]string{"h": "left", "j": "down", "k": "up", "l": "right"}
 
-// vimKey is the key handling while Vim keys is on. It turns vim keys into the keys press already knows.
+// vimKey 는 Vim 키를 press가 처리하는 입력으로 변환한다.
 func (m *Model) vimKey(msg tea.KeyPressMsg, k string) tea.Cmd {
-	if m.mod != nil || m.typing() { // a sequence doesn't wait behind a dialog or the search line
+	if m.mod != nil || m.typing() { // 대화상자나 검색창 뒤에 대기 중인 조합을 남기지 않는다.
 		m.vim.pend, m.vim.count = "", 0
 	}
 	switch {
 	case k == "ctrl+c":
 		return m.press(k)
-	case m.typing(): // letters are text here
+	case m.typing(): // 여기서는 글자를 텍스트로 취급한다.
 		switch k {
 		case "ctrl+n":
 			k = "down"
@@ -60,19 +60,19 @@ func (m *Model) vimKey(msg tea.KeyPressMsg, k string) tea.Cmd {
 	return m.normal(k)
 }
 
-// typing reports whether the keys go to a text field: the search line, or a dialog that takes typed text.
+// typing 은 키가 검색창이나 대화상자의 텍스트 필드에 입력되는지 확인한다.
 func (m *Model) typing() bool {
 	_, ok := m.mod.(paster)
 	return m.search != nil || m.searchingFiles() != nil || ok
 }
 
-// far is a move past either end of any pane; moveBy clamps it.
+// far 는 창의 양 끝을 넘을 만큼 큰 이동량이며 moveBy가 범위를 제한한다.
 const far = 1 << 30
 
-// normal reads a key on the main screen (no dialog open), keeping a V range in step with the cursor.
+// normal 은 대화상자가 없는 화면에서 키를 처리하고 V 범위를 커서에 맞춘다.
 func (m *Model) normal(k string) tea.Cmd {
 	acts := m.vim.pend == "" && (k == "s" || k == "u" || k == "space" || k == "a") || m.vim.pend == "d" && k == "d"
-	if acts { // the marks stay; the range is done, so space and a change them as usual
+	if acts { // 표시를 유지한 채 범위를 끝내면 공백과 a로 다시 변경할 수 있다.
 		m.endRange()
 	}
 	cmd := m.normalKey(k)
@@ -84,21 +84,21 @@ func (m *Model) normal(k string) tea.Cmd {
 	return cmd
 }
 
-// normalKey reads one key: counts, sequences, and the keys press already knows.
+// normalKey 는 횟수와 키 조합, 기존 단축키를 한 번에 하나씩 처리한다.
 func (m *Model) normalKey(k string) tea.Cmd {
-	if len(k) == 1 && (k >= "1" && k <= "9" || k == "0" && m.vim.count > 0) && m.vim.pend == "" {
+	if m.isVimCount(k) {
 		m.vim.count = m.vim.count*10 + int(k[0]-'0')
 		return nil
 	}
 	pend, count := m.vim.pend, m.vim.count
 	n := max(count, 1)
 	m.vim.pend, m.vim.count = "", 0
-	if pend != "" { // a key that doesn't complete the sequence cancels it and is dropped
+	if pend != "" { // 조합을 완성하지 못하는 키는 조합과 함께 버린다.
 		return m.sequence(pend, k)
 	}
 	switch k {
 	case "j":
-		if n == 1 { // through press, so k on the top branch still steps up to the Folder pane
+		if n == 1 { // 첫 브랜치에서 k로 폴더 창에 갈 수 있도록 press를 거친다.
 			return m.press("down")
 		}
 		m.moveBy(n)
@@ -112,34 +112,19 @@ func (m *Model) normalKey(k string) tea.Cmd {
 	case "G":
 		m.moveBy(far)
 	case "g", "d", "y", "z", "ctrl+w":
-		m.vim.pend, m.vim.count = k, count // the count stays on show; it doesn't repeat the sequence
+		m.vim.pend, m.vim.count = k, count // 횟수는 표시만 유지하고 조합을 반복하지 않는다.
 	case "V":
 		return m.startRange()
 	case "esc":
 		m.endRange()
 		return m.press(k)
-	case "n", "N":
-		step := 1
-		if k == "N" {
-			step = -1
-		}
-		m.repeatSearch(step)
-	case "ctrl+d":
-		m.moveBy(n * m.halfPage())
-	case "ctrl+u":
-		m.moveBy(-n * m.halfPage())
-	case "ctrl+f":
-		m.moveBy(n * m.page())
-	case "ctrl+b":
-		m.moveBy(-n * m.page())
 	default:
-		return m.press(k)
+		return m.vimScroll(k, n)
 	}
 	return nil
 }
 
-// paneDirs is where ctrl+w h j k l goes from each pane, as goPane keys. The left column is 1 Folder, 2 Branches, 3 Files; the right is 4 Commits over 5 Diff,
-// whose file tree (FocusDTree, "tree") sits left of the diff itself (FocusDiff, "diff").
+// paneDirs 는 각 창에서 Ctrl+W와 hjkl로 갈 위치를 goPane 키에 연결한다. 변경 내용 창에서는 트리와 본문을 구분한다.
 var paneDirs = map[Focus]map[string]string{
 	FocusWD:    {"j": "2", "l": "4"},
 	FocusTree:  {"j": "3", "k": "1", "l": "4"},
@@ -149,7 +134,7 @@ var paneDirs = map[Focus]map[string]string{
 	FocusDiff:  {"h": "tree", "k": "4"},
 }
 
-// sequence completes a two-key sequence started by pend.
+// sequence 는 pend로 시작한 두 키 조합을 완성한다.
 func (m *Model) sequence(pend, k string) tea.Cmd {
 	switch pend + " " + k {
 	case "g g":
@@ -177,7 +162,7 @@ func (m *Model) sequence(pend, k string) tea.Cmd {
 	return nil
 }
 
-// moveBy moves the focused pane's cursor d rows, stopping at the first or last row. The selection changes once, however far it goes.
+// moveBy 는 초점 창 안에서 양 끝을 넘지 않게 d행 이동한다. 거리와 무관하게 선택은 한 번만 바꾼다.
 func (m *Model) moveBy(d int) {
 	switch m.focus {
 	case FocusWD:
@@ -197,11 +182,11 @@ func (m *Model) moveBy(d int) {
 	case FocusFiles, FocusDTree:
 		m.listOf(m.focus).l.move(d)
 	case FocusDiff:
-		m.dTop = max(m.dTop+d, 0) // drawing clamps the bottom
+		m.dTop = max(m.dTop+d, 0) // 그릴 때 아래쪽 범위를 제한한다.
 	}
 }
 
-// selIDs is the selectable rows (branches, tags, group titles) in order.
+// selIDs 는 선택할 수 있는 브랜치, 태그, 그룹 제목을 순서대로 반환한다.
 func selIDs(rows []TreeRow) []string {
 	var out []string
 	for _, r := range rows {
@@ -212,7 +197,7 @@ func selIDs(rows []TreeRow) []string {
 	return out
 }
 
-// page is the focused pane's inner height (at least 1).
+// page 는 초점 창의 내부 높이를 최소 1로 반환한다.
 func (m *Model) page() int {
 	var r Rect
 	switch m.focus {
@@ -230,7 +215,7 @@ func (m *Model) page() int {
 
 func (m *Model) halfPage() int { return max(m.page()/2, 1) }
 
-// startRange starts (or, when one is going, ends) a V range at the cursor of the focused file list.
+// startRange 는 파일 목록의 커서에서 V 범위를 시작하거나 진행 중인 범위를 끝낸다.
 func (m *Model) startRange() tea.Cmd {
 	if m.vim.list != nil {
 		m.endRange()
@@ -256,8 +241,7 @@ func (m *Model) startRange() tea.Cmd {
 
 func (m *Model) endRange() { m.vim.list, m.vim.added = nil, nil }
 
-// rangeLive reports whether a V range is going on the focused list as it started: same list (so same tab), same source, marks not cleared
-// (staging or discarding clears them, also from the hint line or palette).
+// rangeLive 는 같은 탭과 출처의 목록에 초점이 있고 스테이징이나 버리기로 표시가 지워지지 않았는지 확인한다.
 func (m *Model) rangeLive() bool {
 	if m.vim.list == nil || m.focus != FocusFiles && m.focus != FocusDTree {
 		return false
@@ -266,8 +250,7 @@ func (m *Model) rangeLive() bool {
 	return l == m.vim.list && l.key == m.vim.key && l.marks != nil
 }
 
-// syncRange marks the files on the rows between the anchor and the cursor (a folder row stands for its files), and un-marks the ones the range marked that it no longer covers.
-// Marks made with space or a stay.
+// syncRange 는 시작점과 커서 사이의 파일과 폴더 내용을 표시한다. 범위를 벗어나도 공백이나 a로 만든 표시는 유지한다.
 func (m *Model) syncRange() {
 	l := m.vim.list
 	rows := l.shownRows()
@@ -278,7 +261,7 @@ func (m *Model) syncRange() {
 		return r.F == m.vim.afi
 	})
 	c := l.curRow(rows)
-	if a < 0 || c < 0 { // the anchor row is folded away or gone
+	if a < 0 || c < 0 { // 시작 행이 접혔거나 사라졌다.
 		m.endRange()
 		return
 	}
@@ -303,12 +286,12 @@ func (m *Model) syncRange() {
 	}
 }
 
-// vimIndicator is what the right end of the key-hint line shows while Vim keys is on: the keys of a sequence in progress, the V range, or VIM.
+// vimIndicator 는 키 안내 오른쪽에 입력 중인 조합, V 범위 또는 VIM을 표시한다.
 func (m *Model) vimIndicator() string {
 	switch {
 	case !m.vimOn():
 		return ""
-	case m.mod != nil: // keys typed before the dialog opened are dropped on its first key
+	case m.mod != nil: // 대화상자의 첫 키 입력에서 열기 전의 키를 버린다.
 		return "VIM"
 	case m.vim.count > 0 || m.vim.pend != "":
 		s := m.vim.pend
@@ -322,9 +305,9 @@ func (m *Model) vimIndicator() string {
 	return "VIM"
 }
 
-// vimHints rewrites a pane's key hints for Vim keys: hjkl for the arrows, dd and yy, and V in Files on uncommitted changes.
 var vimArrowText = strings.NewReplacer("↑↓→", "jkl", "↑↓", "jk", "↓", "j", "←", "h", "→", "l")
 
+// vimHints 는 방향키를 hjkl로 바꾸고 dd, yy와 미커밋 파일의 V를 안내한다.
 func vimHints(hs []keyHint, files bool) []keyHint {
 	out := make([]keyHint, 0, len(hs)+1)
 	for _, h := range hs {
@@ -342,7 +325,7 @@ func vimHints(hs []keyHint, files bool) []keyHint {
 	return out
 }
 
-// vimHelp is the help rows that exist only for Vim keys (the first replaces 1–5); choosing one just closes help.
+// vimHelp 는 Vim 전용 도움말 행이다. 첫 항목은 숫자 이동을 대체하고 선택하면 도움말만 닫는다.
 var vimHelp = [][2]string{
 	{"ctrl+w hjkl  w", "Jump to the pane in that direction · w next pane"},
 	{"gg  G", "Top · bottom"},
@@ -358,7 +341,7 @@ func vimOnly(k string) bool {
 	return slices.ContainsFunc(vimHelp, func(r [2]string) bool { return r[0] == k })
 }
 
-// vimHelpKeys is helpKeys rewritten for Vim keys, built once.
+// vimHelpKeys 는 Vim용으로 한 번 변환해 둔 도움말 목록이다.
 var vimHelpKeys = func() [][2]string {
 	keys := map[string]string{"d": "dd", "y": "yy", "↑↓": "jk  ↑↓", "←→  tab": "hl  ←→  tab"}
 	var out [][2]string
@@ -375,10 +358,36 @@ var vimHelpKeys = func() [][2]string {
 	return out
 }()
 
-// helpRows is every key for the help dialog, rewritten for Vim keys when it is on.
+// helpRows 는 현재 Vim 설정에 맞는 전체 도움말 키를 반환한다.
 func (m *Model) helpRows() [][2]string {
 	if m.vimOn() {
 		return vimHelpKeys
 	}
 	return helpKeys
+}
+
+func (m *Model) vimScroll(k string, n int) tea.Cmd {
+	switch k {
+	case "n", "N":
+		step := 1
+		if k == "N" {
+			step = -1
+		}
+		m.repeatSearch(step)
+	case "ctrl+d":
+		m.moveBy(n * m.halfPage())
+	case "ctrl+u":
+		m.moveBy(-n * m.halfPage())
+	case "ctrl+f":
+		m.moveBy(n * m.page())
+	case "ctrl+b":
+		m.moveBy(-n * m.page())
+	default:
+		return m.press(k)
+	}
+	return nil
+}
+
+func (m *Model) isVimCount(k string) bool {
+	return len(k) == 1 && (k >= "1" && k <= "9" || k == "0" && m.vim.count > 0) && m.vim.pend == ""
 }

@@ -3,6 +3,8 @@ package git
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/yebali/busygit/internal/gittest"
 )
 
 func TestWorktreePath(t *testing.T) {
@@ -18,7 +20,7 @@ func TestWorktreePath(t *testing.T) {
 	}
 }
 
-func cfg(r interface{ Git(...string) string }, key string) string {
+func cfg(r *gittest.Repo, key string) string {
 	return r.Git("config", "--get", key)
 }
 
@@ -80,7 +82,7 @@ func TestSetBaseKeepsAfterMerge(t *testing.T) {
 	if g, d := cfg(r, "branch.feature/s.gh-merge-base"), cfg(r, "branch.feature/s.description"); g != "release" || d != "PR: release · 머지 뒤: release" {
 		t.Fatalf("records %q %q", g, d)
 	}
-	// without a description, write only the PR line
+	// 설명이 없으면 PR 줄만 기록한다.
 	r.Git("branch", "feature/t", "develop")
 	if err := SetBase(ctx, Runner{Dir: r.Dir}, "feature/t", "main"); err != nil {
 		t.Fatal(err)

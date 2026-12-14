@@ -12,7 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi/kitty"
 )
 
-// sent is the stem images Update emitted to be written straight to the terminal.
+// sent 는 Update가 터미널로 직접 보낸 줄기 이미지를 반환한다.
 func sent(m *Model, msg tea.Msg) []string {
 	var out []string
 	_, cmd := m.Update(msg)
@@ -42,7 +42,7 @@ func TestImageStemsFollowScrollAndResize(t *testing.T) {
 	if got := sent(m, tea.WindowSizeMsg{Width: 160, Height: 20}); len(got) != 0 || strings.ContainsRune(m.View().Content, kitty.Placeholder) {
 		t.Fatal("image stems used before the terminal answered")
 	}
-	// turns on when the terminal answers that it accepts images, and sends the first image
+	// 이미지를 지원한다는 응답을 받으면 활성화하고 첫 이미지를 보낸다.
 	first := sent(m, uv.KittyGraphicsEvent{Options: kitty.Options{ID: stemProbe}, Payload: []byte("OK")})
 	want := fmt.Sprintf("c=%d,r=%d", m.stemW(), m.graphH())
 	if len(first) != 1 || !strings.Contains(first[0], "i=77") || !strings.Contains(first[0], "U=1") || !strings.Contains(first[0], want) {
@@ -57,43 +57,26 @@ func TestImageStemsFollowScrollAndResize(t *testing.T) {
 			t.Fatalf("line %d width %d", i, w)
 		}
 	}
-	// does not resend if nothing changed
+	// 변경이 없으면 다시 보내지 않는다.
 	if got := sent(m, tea.WindowSizeMsg{Width: 160, Height: 20}); len(got) != 0 {
 		t.Fatalf("resent an unchanged image")
 	}
-	// scrolling resends the stems at that position
+	// 스크롤하면 새 위치의 줄기를 보낸다.
 	g := m.p.Graph
 	if got := sent(m, tea.MouseWheelMsg{X: g.X + 5, Y: g.Y + 3, Button: tea.MouseWheelDown}); len(got) != 1 {
 		t.Fatalf("scroll: %d images", len(got))
 	}
-	// scrolling back shows the image the terminal still holds, under its own ID, without resending
+	// 이전 위치로 돌아가면 남아 있는 이미지의 ID를 재사용한다.
 	if got := sent(m, tea.MouseWheelMsg{X: g.X + 5, Y: g.Y + 3, Button: tea.MouseWheelUp}); len(got) != 0 {
 		t.Fatalf("scroll back: %d images resent", len(got))
 	}
 	if !strings.Contains(m.View().Content, "\x1b[38;5;77m") || len(m.stems) != 2 {
 		t.Fatalf("scroll back: placeholders don't point at image 77 (%d cached)", len(m.stems))
 	}
-	// a window resize resends at the new height
-	got := sent(m, tea.WindowSizeMsg{Width: 120, Height: 16})
-	if want := fmt.Sprintf("c=%d,r=%d", m.stemW(), m.graphH()); len(got) != 1 || !strings.Contains(got[0], want) || m.graphH() != 12 {
-		t.Fatalf("resize: %d sent, want %s (graph %d rows)", len(got), want, m.graphH())
-	}
-	// a font size change also resends
-	if got := sent(m, uv.CellSizeEvent{Width: 10, Height: 22}); len(got) != 1 {
-		t.Fatalf("cell size: %d images", len(got))
-	}
-	// while a dialog is open the screen is dimmed, so draw with box characters
-	sent(m, key("?"))
-	if strings.ContainsRune(m.View().Content, kitty.Placeholder) {
-		t.Fatal("placeholders under a dimmed screen")
-	}
-	sent(m, key("esc"))
-	if !strings.ContainsRune(m.View().Content, kitty.Placeholder) {
-		t.Fatal("placeholders not back after closing the dialog")
-	}
+	checkResizedStems(t, m)
 }
 
-// Past stemCache positions the least recently shown image gives up its ID, so the terminal never holds more than stemCache stem images.
+// TestStemCacheReusesIDs 에서는 stemCache를 넘으면 가장 오래전에 표시한 ID를 재사용해 이미지 수를 제한한다.
 func TestStemCacheReusesIDs(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 160, 14)
@@ -104,7 +87,13 @@ func TestStemCacheReusesIDs(t *testing.T) {
 		m.gTop = top
 		for _, s := range sent(m, tea.WindowSizeMsg{Width: 160, Height: 14}) {
 			var id int
-			fmt.Sscanf(s[strings.Index(s, "i=")+2:], "%d", &id)
+			_, value, ok := strings.Cut(s, "i=")
+			if !ok {
+				t.Fatalf("missing image ID in %q", s)
+			}
+			if _, err := fmt.Sscanf(value, "%d", &id); err != nil {
+				t.Fatalf("invalid image ID in %q: %v", s, err)
+			}
 			ids[id] = true
 		}
 	}
@@ -118,6 +107,7 @@ func TestStemCacheReusesIDs(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // t.Setenv로 터미널 환경 변수를 바꾼다.
 func TestStemEnv(t *testing.T) {
 	for _, c := range []struct {
 		env       map[string]string
@@ -138,10 +128,10 @@ func TestStemEnv(t *testing.T) {
 	}
 }
 
-// Over the graph the pet's cells hold no stem placeholders, so no terminal can draw the stems over the pet; its own image draws the stems behind it.
+// TestPetDrawsStemsUnderIt 에서는 펫이 가린 칸의 줄기 자리 문자를 비우고 펫 이미지 안에서 줄기를 배경으로 그린다.
 func TestPetDrawsStemsUnderIt(t *testing.T) {
 	t.Parallel()
-	m := fakeWith(fakeData(), 160, 24) // short enough for commits down to the graph's last row
+	m := fakeWith(fakeData(), 160, 24) // 그래프 마지막 행까지 커밋이 보이도록 낮게 설정한다.
 	m.imgAsk = true
 	sent(m, tea.WindowSizeMsg{Width: 160, Height: 24})
 	sent(m, uv.KittyGraphicsEvent{Options: kitty.Options{ID: stemProbe}, Payload: []byte("OK")})
@@ -166,7 +156,7 @@ func TestPetDrawsStemsUnderIt(t *testing.T) {
 		t.Fatal("cleared stems outside the pet")
 	}
 	mix := m.mixStems(tile, spot{r.X, r.Y})
-	if mix == tile || mix.img.Bounds() != tile.img.Bounds() || bytes.Equal(mix.img.Pix, tile.img.Pix) { // the pet is drawn over the stems, so any change is a stem
+	if mix == tile || mix.img.Bounds() != tile.img.Bounds() || bytes.Equal(mix.img.Pix, tile.img.Pix) { // 펫은 줄기 위에 그려지므로 차이는 줄기에서만 생긴다.
 		t.Fatal("no image with the stems behind the pet")
 	}
 	if m.mixStems(tile, spot{r.X, r.Y}) != mix {
@@ -190,5 +180,27 @@ func TestPetLagForOldITerm(t *testing.T) {
 		if got := petLagEnv(c.program, c.version); got != c.lag {
 			t.Errorf("%s %s: lag %v, want %v", c.program, c.version, got, c.lag)
 		}
+	}
+}
+
+func checkResizedStems(t *testing.T, m *Model) {
+	t.Helper()
+	// 창 크기가 바뀌면 새 높이로 다시 보낸다.
+	got := sent(m, tea.WindowSizeMsg{Width: 120, Height: 16})
+	if want := fmt.Sprintf("c=%d,r=%d", m.stemW(), m.graphH()); len(got) != 1 || !strings.Contains(got[0], want) || m.graphH() != 12 {
+		t.Fatalf("resize: %d sent, want %s (graph %d rows)", len(got), want, m.graphH())
+	}
+	// 글꼴 크기가 바뀌어도 다시 보낸다.
+	if got := sent(m, uv.CellSizeEvent{Width: 10, Height: 22}); len(got) != 1 {
+		t.Fatalf("cell size: %d images", len(got))
+	}
+	// 대화상자 뒤는 어두워지므로 선 문자로 그린다.
+	sent(m, key("?"))
+	if strings.ContainsRune(m.View().Content, kitty.Placeholder) {
+		t.Fatal("placeholders under a dimmed screen")
+	}
+	sent(m, key("esc"))
+	if !strings.ContainsRune(m.View().Content, kitty.Placeholder) {
+		t.Fatal("placeholders not back after closing the dialog")
 	}
 }

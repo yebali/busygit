@@ -26,7 +26,7 @@ func copyToClipboard(text string) error {
 			continue
 		}
 		if err == nil {
-			cmd := exec.Command(path, args[1:]...)
+			cmd := exec.Command(path, args[1:]...) //nolint:gosec // G204 고정 목록의 도구만 실행하며 복사할 내용은 표준 입력으로 전달한다.
 			cmd.Stdin = strings.NewReader(text)
 			err = cmd.Run()
 		}

@@ -7,12 +7,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// branchActivity belongs to the repository tab. The row identity is captured at
-// dispatch so navigating the tree cannot move an operation's indicator.
+// branchActivity 는 저장소 탭에 속한다. 트리를 이동해도 작업 표시가 따라가지 않도록 시작 시 행을 기억한다.
 type branchActivity struct {
 	row, label, result string
 	running            bool
-	autoFetch          bool // a later foreground action replaces the background status
+	autoFetch          bool // 이후 전경 작업이 배경 상태를 대체한다.
 	failure            string
 }
 
@@ -38,13 +37,12 @@ func (m *Model) runBranch(row, label, result string, op func(context.Context) er
 		return m.toast(ToastTip, "Already working on it")
 	}
 	spin := m.beginBranch(row, label, result)
-	ctx := m.ctx
-	return tea.Batch(spin, func() tea.Msg { return opDone{err: op(ctx), done: done} })
+	return tea.Batch(spin, m.command(func(ctx context.Context) tea.Msg { return opDone{err: op(ctx), done: done} }))
 }
 
 var okMark = fg(cWt).r("✓")
 
-// A foreground action takes precedence when an automatic fetch overlaps it.
+// branchStatus 는 전경 작업의 결과를 자동 가져오기보다 우선해 표시한다.
 func (m *Model) branchStatus() (row, mark, text string) {
 	a := m.activity
 	switch {
@@ -58,8 +56,7 @@ func (m *Model) branchStatus() (row, mark, text string) {
 	return "", "", ""
 }
 
-// rowMark is branchStatus for a list row. Success leaves no mark there: the footer already says it,
-// and a ✓ in the row would read as the current-branch ✓.
+// rowMark 는 목록 행의 상태 표시를 반환한다. 성공은 하단에 표시하므로 현재 브랜치와 혼동되는 체크 표시는 생략한다.
 func (m *Model) rowMark() (row, mark string) {
 	row, mark, _ = m.branchStatus()
 	if mark == okMark {

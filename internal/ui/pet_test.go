@@ -51,7 +51,7 @@ func TestPetPaletteSettingsAndPersistence(t *testing.T) {
 func TestPetRoamsVisiblePaneFloors(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 120, 40)
-	// Exercise uninterrupted crossings with a pack that has no optional actions.
+	// 선택 동작이 없는 팩으로 창 사이를 끊김 없이 이동하는지 확인한다.
 	pack := builtInPets[0]
 	pack.behaviors = nil
 	m.pet.art.packs = petCatalog{pack}
@@ -140,7 +140,8 @@ func TestPetFramesFitBothRenderers(t *testing.T) {
 		for pose := range builtInPets[k].clips {
 			for _, graphics := range []bool{false, true} {
 				for _, left := range []bool{false, true} {
-					s := art.tile(petKey(k, pose, 3, left, placePet(0, 0, 5), graphics)).spans
+					cfg := petFrameConfig{kind: k, left: left, position: placePet(0, 0, 5), graphics: graphics}
+					s := art.tile(cfg.key(pose, 3)).spans
 					if len(s) == 0 {
 						t.Fatal("empty frame", k, pose)
 					}
@@ -164,7 +165,7 @@ func TestPetFrameEdgesStayInTheirVirtualCells(t *testing.T) {
 	t.Parallel()
 	const size = 24
 	src := image.NewNRGBA(image.Rect(0, 0, petFrames*size, 6*size))
-	// A single opaque pixel at each corner would be lost by the text renderer's threshold.
+	// 모서리에 한 픽셀씩만 있으면 텍스트 렌더링 임계값에 미달한다.
 	for row := range 6 {
 		for frame := range petFrames {
 			for _, x := range []int{0, size - 1} {
@@ -190,7 +191,7 @@ func TestPetFrameEdgesStayInTheirVirtualCells(t *testing.T) {
 				spans := art.tile(petFrameKey{row: row, frame: frame, height: 5, graphics: true}).spans
 				for _, x := range []int{(tw - size) / 2, (tw-size)/2 + size - 1} {
 					for _, y := range []int{th - size, th - 1} {
-						// Integer sampling partitions a frame at floor(i*tile/cells).
+						// 정수 표본은 floor(i*tile/cells) 위치에서 프레임을 나눈다.
 						cx, cy := ((x+1)*10-1)/tw, ((y+1)*5-1)/th
 						if !slices.ContainsFunc(spans, func(s petSpan) bool { return s.y == cy && cx >= s.x && cx < s.x+s.width }) {
 							t.Fatalf("missing corner at (%d,%d) in row %d frame %d, cell size %v", cx, cy, row, frame, cell)
@@ -310,7 +311,7 @@ func checkPreviewUpload(t *testing.T, art *petRenderer, key petFrameKey) {
 	if cmd == nil || !strings.Contains(string(cmd().(tea.RawMsg).Msg.(petGraphicsPacket)), "U=1") {
 		t.Fatal("missing preview image upload")
 	}
-	art.writing = false // the terminal received the upload
+	art.writing = false // 터미널이 이미지를 수신했다.
 	if art.syncImage(tile, nil) != nil {
 		t.Fatal("retransmitted a cached preview image")
 	}
@@ -328,14 +329,7 @@ func TestPetGraphicsPreserveTextWhileMovingAndHiding(t *testing.T) {
 		screen[i] = before
 	}
 	cmd := m.syncPet()
-	for _, line := range m.renderPet(screen) {
-		if line != before {
-			t.Fatal("native pet modified the underlying styled text")
-		}
-	}
-	if len(m.hits) == 0 {
-		t.Fatal("missing pet hit areas")
-	}
+	checkPetOverlay(t, m, screen, before)
 	packet := func(cmd tea.Cmd) (tea.Msg, string) {
 		t.Helper()
 		if cmd == nil {
@@ -355,7 +349,7 @@ func TestPetGraphicsPreserveTextWhileMovingAndHiding(t *testing.T) {
 		t.Fatal("image was not placed above the text with the cursor restored")
 	}
 
-	// Several moves can arrive before the terminal receives the first packet.
+	// 첫 패킷을 받기 전에 여러 이동이 들어올 수 있다.
 	m.pet.pane = FocusGraph
 	if m.syncPet() != nil {
 		t.Fatal("queued a concurrent placement")
@@ -385,8 +379,7 @@ func TestPetGraphicsPreserveTextWhileMovingAndHiding(t *testing.T) {
 
 func TestPetTextFallbackProtectsPartialGraphemes(t *testing.T) {
 	t.Parallel()
-	// The first cell is just shy of opaque, the second is opaque, and the
-	// third is transparent. Even one transparent pixel must protect the text.
+	// 첫 칸은 거의 불투명하고 두 번째는 불투명하며 세 번째는 투명하다. 한 픽셀이라도 투명하면 글자를 보존한다.
 	im := image.NewNRGBA(image.Rect(0, 0, 6, 2))
 	for y := range 2 {
 		for x := range 4 {
@@ -427,6 +420,7 @@ func TestPetReleasedAboveFloorAcceleratesAndLands(t *testing.T) {
 	for _, pack := range builtInPets {
 		kind := pack.id
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			m := fakeWith(fakeData(), 120, 48)
 			now := time.Unix(100, 0)
 			m.now = func() time.Time { return now }
@@ -444,32 +438,17 @@ func TestPetReleasedAboveFloorAcceleratesAndLands(t *testing.T) {
 			if start != held || !m.pet.pending || m.pet.pane != FocusGraph {
 				t.Fatalf("release from %+v jumped to %+v; timer %v", held, start, m.pet.pending)
 			}
-			y := func(r petPosition) int { return r.Y*petSubsteps + r.dy }
+
 			tick := func(dt time.Duration) petPosition {
 				now = now.Add(dt)
 				m.Update(petTick{})
 				return m.petBounds()
 			}
 			a, b := tick(150*time.Millisecond), tick(150*time.Millisecond)
-			if y(a) <= y(start) || y(b)-y(a) <= y(a)-y(start) {
+			if petTestY(a) <= petTestY(start) || petTestY(b)-petTestY(a) <= petTestY(a)-petTestY(start) {
 				t.Fatalf("did not accelerate: %v -> %v -> %v", start, a, b)
 			}
-			floor := m.petGround(FocusGraph, m.pet.offset)
-			prev := b
-			sawLanding := false
-			for i := 0; i < 90 && m.pet.pending; i++ {
-				r := tick(petInterval)
-				if r == floor && m.pet.landing != nil && m.pet.landing.frame > 0 && m.roamingFrame(r).row/2 == pack.clipIndex("land") {
-					sawLanding = true
-				}
-				if r.X != start.X || r.dx != start.dx || y(r) < y(prev) || y(r) > y(floor) {
-					t.Fatalf("left vertical fall path: %+v -> %+v, floor %+v", prev, r, floor)
-				}
-				prev = r
-			}
-			if !sawLanding || prev != floor || m.pet.pending || m.pet.stay != 0 || tick(time.Second) != floor {
-				t.Fatal("paused pet did not stop at the pane floor")
-			}
+			checkPetLanding(t, m, pack, start, b, tick)
 		})
 	}
 }
@@ -508,6 +487,46 @@ func TestPetCatchDuringFallAndResumeRoaming(t *testing.T) {
 	if m.pet.pane != FocusFiles || m.pet.fall == nil || m.pet.fall.elapsed != 0 {
 		t.Fatal("second release did not restart at the new location")
 	}
+	checkResumedRoaming(t, m, tick)
+	catch()
+	drop(pane.X+pane.W/2, pane.Y+pane.H-2)
+	if m.pet.fall != nil || m.pet.landing == nil || m.petBounds() != m.petGround(FocusFiles, m.pet.offset) {
+		t.Fatal("expected immediate landing at floor level")
+	}
+}
+
+func checkPetOverlay(t *testing.T, m *Model, screen []string, before string) {
+	t.Helper()
+	for _, line := range m.renderPet(screen) {
+		if line != before {
+			t.Fatal("native pet modified the underlying styled text")
+		}
+	}
+	if len(m.hits) == 0 {
+		t.Fatal("missing pet hit areas")
+	}
+}
+
+func checkPetLanding(t *testing.T, m *Model, pack petPack, start, b petPosition, tick func(time.Duration) petPosition) {
+	t.Helper()
+	floor := m.petGround(FocusGraph, m.pet.offset)
+	prev := b
+	sawLanding := false
+	for i := 0; i < 90 && m.pet.pending; i++ {
+		r := tick(petInterval)
+		if r == floor && m.pet.landing != nil && m.pet.landing.frame > 0 && m.roamingFrame(r).row/2 == pack.clipIndex("land") {
+			sawLanding = true
+		}
+		if r.X != start.X || r.dx != start.dx || petTestY(r) < petTestY(prev) || petTestY(r) > petTestY(floor) {
+			t.Fatalf("left vertical fall path: %+v -> %+v, floor %+v", prev, r, floor)
+		}
+		prev = r
+	}
+	checkPetAtRest(t, m, sawLanding, prev, floor, tick)
+}
+
+func checkResumedRoaming(t *testing.T, m *Model, tick func(time.Duration)) {
+	t.Helper()
 	for i := 0; i < 60 && m.pet.fall != nil; i++ {
 		tick(petInterval)
 	}
@@ -525,9 +544,13 @@ func TestPetCatchDuringFallAndResumeRoaming(t *testing.T) {
 	if m.pet.offset == before {
 		t.Fatal("roaming didn't resume after landing")
 	}
-	catch()
-	drop(pane.X+pane.W/2, pane.Y+pane.H-2)
-	if m.pet.fall != nil || m.pet.landing == nil || m.petBounds() != m.petGround(FocusFiles, m.pet.offset) {
-		t.Fatal("expected immediate landing at floor level")
+}
+
+func checkPetAtRest(t *testing.T, m *Model, sawLanding bool, prev, floor petPosition, tick func(time.Duration) petPosition) {
+	t.Helper()
+	if !sawLanding || prev != floor || m.pet.pending || m.pet.stay != 0 || tick(time.Second) != floor {
+		t.Fatal("paused pet did not stop at the pane floor")
 	}
 }
+
+func petTestY(r petPosition) int { return r.Y*petSubsteps + r.dy }

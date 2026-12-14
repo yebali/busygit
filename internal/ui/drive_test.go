@@ -13,7 +13,7 @@ import (
 	"github.com/yebali/busygit/internal/git"
 )
 
-// key is a key press for tests: "r", "P", "enter", "esc", "space", "up", "ctrl+p", "[".
+// key 는 테스트용 키 입력을 만든다.
 func key(s string) tea.KeyPressMsg {
 	codes := map[string]rune{"enter": tea.KeyEnter, "esc": tea.KeyEscape, "up": tea.KeyUp, "down": tea.KeyDown,
 		"left": tea.KeyLeft, "right": tea.KeyRight, "backspace": tea.KeyBackspace, "tab": tea.KeyTab}
@@ -30,7 +30,7 @@ func key(s string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: r, Text: s}
 }
 
-// keys makes a key per character.
+// keys 는 문자마다 키 입력을 만든다.
 func keys(s string) []tea.Msg {
 	var out []tea.Msg
 	for _, r := range s {
@@ -39,11 +39,11 @@ func keys(s string) []tea.Msg {
 	return out
 }
 
-// drive sends messages in order, runs the resulting commands to completion, and returns the screen text. Timers are discarded.
+// drive 는 메시지와 후속 명령을 순서대로 처리한 뒤 화면 텍스트를 반환한다. 타이머는 무시한다.
 func drive(t *testing.T, m *Model, msgs ...tea.Msg) string {
 	t.Helper()
 	m.after = func(time.Duration, tea.Msg) tea.Cmd { return nil }
-	if len(msgs) == 0 { // like the real program, Update runs once before drawing (pane layout is decided here)
+	if len(msgs) == 0 { // 실제 프로그램처럼 그리기 전에 Update를 한 번 호출해 창 배치를 정한다.
 		msgs = []tea.Msg{tea.WindowSizeMsg{Width: m.w, Height: m.h}}
 	}
 	for _, msg := range msgs {
@@ -76,7 +76,7 @@ func pump(m *Model, first tea.Msg) {
 
 func hx(name string) string { return name + strings.Repeat("0", 40-len(name)) }
 
-// fakeData is a reduced repository of the final.html example. The current worktree is develop.
+// fakeData 는 final.html 예시를 축소한 저장소다. 현재 작업 트리는 develop이다.
 func fakeData() *Data {
 	type c struct{ h, p1, p2, msg string }
 	chrono := []c{
@@ -107,7 +107,7 @@ func fakeData() *Data {
 		{"m2", "m1", "", "보안 패치"},
 	}
 	now := time.Now()
-	// commit times count back from noon today, so they stay on today's date (and read "today") whenever the tests run, even just after midnight
+	// 자정 직후에도 오늘로 표시되도록 오늘 정오부터 거꾸로 커밋 시각을 정한다.
 	y, mo, d := now.Date()
 	noon := time.Date(y, mo, d, 12, 0, 0, 0, now.Location())
 	var log []git.Commit
@@ -157,15 +157,15 @@ func fakeData() *Data {
 	return &Data{Snap: snap, Rels: rels, Ori: ori, Log: git.WithWIP(log, snap), LogDone: true, Colors: AssignColors(names, nil)}
 }
 
-// fakeWith is a fake-data Model. Change reading is also faked, so git is not called.
+// fakeWith 는 변경 읽기까지 모의 처리해 Git을 호출하지 않는 모델을 만든다.
 func fakeWith(d *Data, w, h int) *Model {
 	m := newWith(d, w, h)
-	m.after = func(time.Duration, tea.Msg) tea.Cmd { return nil } // a test that runs a cmd would otherwise wait out real timers
+	m.after = func(time.Duration, tea.Msg) tea.Cmd { return nil } // 명령 실행 시 실제 타이머를 기다리지 않게 한다.
 	fakeChanges(m, false)
 	return m
 }
 
-// TestMain keeps tests from changing the developer's input method.
+// TestMain 은 테스트가 개발자의 입력기를 바꾸지 않도록 한다.
 func TestMain(m *testing.M) {
 	imeIn, imeOut = func() {}, func() {}
 	os.Exit(m.Run())

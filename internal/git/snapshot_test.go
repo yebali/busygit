@@ -9,7 +9,7 @@ import (
 	"github.com/yebali/busygit/internal/gittest"
 )
 
-// mainDevelop creates main c1 and develop and pushes both.
+// mainDevelop 은 c1이 있는 main과 develop을 만들고 둘 다 푸시한다.
 func mainDevelop(t *testing.T) *gittest.Repo {
 	r := gittest.New(t)
 	r.Commit("c1")
@@ -44,13 +44,7 @@ func TestLoadReadsBranchesWorktreesRecords(t *testing.T) {
 	if d == nil || !d.Root || d.Origin == "" || d.Origin != d.Tip {
 		t.Fatalf("develop=%+v", d)
 	}
-	a := s.Get("feature/a")
-	if a == nil || a.WT == nil || a.WT.Path != wt || a.WT.Dirty != 1 || a.WT.Main {
-		t.Fatalf("feature/a=%+v wt=%+v", a, a.WT)
-	}
-	if a.Base != "develop" || !a.Recorded || a.Desc != "PR: develop" || a.Origin != "" || a.Root {
-		t.Fatalf("feature/a=%+v", a)
-	}
+	checkLinkedBranch(t, s, wt)
 	if s.HereBranch() != s.Get("main") || !s.Get("main").WT.Main {
 		t.Fatalf("here branch=%+v", s.HereBranch())
 	}
@@ -82,7 +76,7 @@ func TestLoadDetachedHead(t *testing.T) {
 
 func TestLoadNotRepo(t *testing.T) {
 	t.Parallel()
-	gittest.New(t) // only pin the environment
+	gittest.New(t) // 환경만 고정한다.
 	if _, err := Load(ctx, t.TempDir()); !errors.Is(err, ErrNotRepo) {
 		t.Fatalf("err=%v", err)
 	}
@@ -138,5 +132,16 @@ func TestLoadEmptyRepo(t *testing.T) {
 	s := mustLoad(t, r.Dir)
 	if len(s.Branches) != 0 || s.HereBranch() != nil {
 		t.Fatalf("s=%+v", s)
+	}
+}
+
+func checkLinkedBranch(t *testing.T, s *Snapshot, wt string) {
+	t.Helper()
+	a := s.Get("feature/a")
+	if a == nil || a.WT == nil || a.WT.Path != wt || a.WT.Dirty != 1 || a.WT.Main {
+		t.Fatalf("feature/a=%+v wt=%+v", a, a.WT)
+	}
+	if a.Base != "develop" || !a.Recorded || a.Desc != "PR: develop" || a.Origin != "" || a.Root {
+		t.Fatalf("feature/a=%+v", a)
 	}
 }

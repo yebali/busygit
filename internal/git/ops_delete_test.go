@@ -97,7 +97,7 @@ func TestDeleteUnmergedForces(t *testing.T) {
 	}
 }
 
-// A merged branch is deleted even if it is not in HEAD (main here), as long as it is contained in base.
+// TestDeleteMergedIntoBaseNotHead 에서는 HEAD에 없어도 기준에 병합됐다면 삭제할 수 있다.
 func TestDeleteMergedIntoBaseNotHead(t *testing.T) {
 	t.Parallel()
 	r := mainDevelop(t)

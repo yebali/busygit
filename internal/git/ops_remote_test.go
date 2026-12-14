@@ -1,6 +1,7 @@
 package git
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -92,7 +93,8 @@ func TestPushForceWithLease(t *testing.T) {
 	if err == nil {
 		t.Fatal("plain push of amended commit should fail")
 	}
-	if _, ok := err.(*Error); !ok {
+	var e *Error
+	if !errors.As(err, &e) {
 		t.Fatalf("want *Error, got %T", err)
 	}
 	if err := Push(ctx, Runner{Dir: s.Top}, s.Get("feature/f"), true); err != nil {
@@ -108,7 +110,8 @@ func TestFetchError(t *testing.T) {
 	r := mainDevelop(t)
 	r.Git("remote", "set-url", "origin", r.Root+"/nope.git")
 	err := Fetch(ctx, Runner{Dir: r.Dir})
-	if e, ok := err.(*Error); !ok || e.Stderr == "" {
+	var e *Error
+	if !errors.As(err, &e) || e.Stderr == "" {
 		t.Fatalf("want *Error with stderr, got %v", err)
 	}
 }

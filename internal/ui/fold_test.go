@@ -11,7 +11,7 @@ import (
 	"github.com/yebali/busygit/internal/git"
 )
 
-// nestedFiles plugs in uncommitted files in nested folders (rows: docs/ a.md · src/ cart/ Cart.kt CartApi.kt · main.go), and docs/b.md and z.txt for any commit.
+// nestedFiles 는 중첩 폴더에 미커밋 파일을 두고 모든 커밋에 docs/b.md와 z.txt를 제공한다.
 func nestedFiles(m *Model) {
 	m.readFiles = func(_ context.Context, src chgSource) ([]git.FileChange, error) {
 		if src.Hash == "" {
@@ -29,7 +29,7 @@ func nestedFiles(m *Model) {
 	}
 }
 
-// ↑↓ stop on folder rows too; enter there folds or opens the folder, → only opens it, and a folded folder counts the files it hides.
+// TestFilesFoldFolder 에서는 폴더 행에서도 커서가 멈춘다. Enter는 접힘을 전환하고 오른쪽 키는 펼치기만 한다. 접으면 숨긴 파일 수를 표시한다.
 func TestFilesFoldFolder(t *testing.T) {
 	t.Parallel()
 	m := hereModel(t)
@@ -46,26 +46,17 @@ func TestFilesFoldFolder(t *testing.T) {
 	if m.wt.dir != "src/" || !strings.Contains(lineWith(out, "▸ src/"), "3 files") || strings.Contains(out, "Cart.kt") || len(m.wt.shownRows()) != 2 {
 		t.Fatalf("src/ not folded (cursor on %q):\n%s", m.wt.dir, out)
 	}
-	if out = drive(t, m, key("right")); !strings.Contains(out, "▾ src/") || !strings.Contains(out, "Cart.kt") {
-		t.Fatalf("→ did not open src/:\n%s", out)
-	}
-	if drive(t, m, key("right")); !m.wt.fold["docs/"] || m.wt.fold["src/"] || m.wt.dir != "src/" || m.focus != FocusFiles { // → on an open folder does nothing
-		t.Fatalf("→ on an open folder: folds %v cursor %q focus %v", m.wt.fold, m.wt.dir, m.focus)
-	}
-	out = drive(t, m, key("down"), key("enter"), key("down"))
-	if m.wt.dir != "" || m.wt.files[m.wt.fi].Path != "src/main.go" || !strings.Contains(lineWith(out, "▸ cart/"), "2 files") || !strings.Contains(out, "new") {
-		t.Fatalf("cursor %q file %s\n%s", m.wt.dir, m.wt.files[m.wt.fi].Path, out)
-	}
+	checkReopenedFolder(t, m)
 }
 
-// In the Diff pane's tree, folds stay from one commit's files to the next; a cursor that would land in a folded folder lands on its row instead, and a folder row has no diff.
+// TestDiffTreeFoldsStayAcrossCommits 에서는 커밋을 이동해도 접힘은 유지된다. 접힌 폴더 안으로 갈 커서는 폴더에 머물며 변경 내용은 없다.
 func TestDiffTreeFoldsStayAcrossCommits(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	nestedFiles(m)
 	m.focus = FocusGraph
 	m.gCursor = hx("d7")
-	out := drive(t, m, key("down"), key("up"), key("enter"), key("up"), key("enter")) // fold docs/ in d7's files
+	out := drive(t, m, key("down"), key("up"), key("enter"), key("up"), key("enter")) // d7의 docs/ 폴더를 접는다.
 	if m.focus != FocusDTree || !m.pick.fold["docs/"] || !strings.Contains(out, "▸ docs/") {
 		t.Fatalf("focus %v folds %v\n%s", m.focus, m.pick.fold, out)
 	}
@@ -79,7 +70,7 @@ func TestDiffTreeFoldsStayAcrossCommits(t *testing.T) {
 	}
 }
 
-// A click on a folder row folds it, and a second click opens it.
+// TestClickFoldsFolder 에서는 폴더 행을 클릭하면 접히고 다시 클릭하면 펼쳐진다.
 func TestClickFoldsFolder(t *testing.T) {
 	t.Parallel()
 	m := hereModel(t)
@@ -98,7 +89,7 @@ func TestClickFoldsFolder(t *testing.T) {
 	}
 }
 
-// On a folder row, space marks its files and s stages them all.
+// TestStageFolder 에서는 폴더에서 공백은 내부 파일을 표시하고 s는 모두 스테이징한다.
 func TestStageFolder(t *testing.T) {
 	t.Parallel()
 	r := mainDevelopRepo(t)
@@ -116,5 +107,20 @@ func TestStageFolder(t *testing.T) {
 	drive(t, m, key("s"))
 	if st := r.Git("status", "--porcelain"); st != " M f1.txt\nA  pkg/a.txt\nA  pkg/b.txt" {
 		t.Fatalf("status %q", st)
+	}
+}
+
+func checkReopenedFolder(t *testing.T, m *Model) {
+	t.Helper()
+	var out string
+	if out = drive(t, m, key("right")); !strings.Contains(out, "▾ src/") || !strings.Contains(out, "Cart.kt") {
+		t.Fatalf("→ did not open src/:\n%s", out)
+	}
+	if drive(t, m, key("right")); !m.wt.fold["docs/"] || m.wt.fold["src/"] || m.wt.dir != "src/" || m.focus != FocusFiles { // 열린 폴더에서 오른쪽 키는 무시한다.
+		t.Fatalf("→ on an open folder: folds %v cursor %q focus %v", m.wt.fold, m.wt.dir, m.focus)
+	}
+	out = drive(t, m, key("down"), key("enter"), key("down"))
+	if m.wt.dir != "" || m.wt.files[m.wt.fi].Path != "src/main.go" || !strings.Contains(lineWith(out, "▸ cart/"), "2 files") || !strings.Contains(out, "new") {
+		t.Fatalf("cursor %q file %s\n%s", m.wt.dir, m.wt.files[m.wt.fi].Path, out)
 	}
 }

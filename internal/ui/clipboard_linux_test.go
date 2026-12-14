@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -31,7 +32,7 @@ func TestLinuxClipboard(t *testing.T) {
 printf '%s:%s\n' "${0##*/}" "$*" > "$COPY_RESULT"
 /bin/cat >> "$COPY_RESULT"
 `
-				if err := os.WriteFile(filepath.Join(dir, name), []byte(tool), 0o755); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(tool), 0o700); err != nil { //nolint:gosec // G306 테스트에서 직접 실행할 스크립트라 소유자에게만 실행 권한을 준다.
 					t.Fatal(err)
 				}
 			}
@@ -46,7 +47,7 @@ printf '%s:%s\n' "${0##*/}" "$*" > "$COPY_RESULT"
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := os.ReadFile(os.Getenv("COPY_RESULT"))
+			got, err := fs.ReadFile(os.DirFS(dir), "result")
 			if err != nil || string(got) != tc.want+"\n"+path {
 				t.Fatalf("clipboard command and text: %q, %v", got, err)
 			}
@@ -65,7 +66,7 @@ func TestClipboardRetriesWhenInstalledHelperFails(t *testing.T) {
 		"wl-copy": "exit 7",
 		"xclip":   "/bin/cat > \"$COPY_RESULT\"",
 	} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil { //nolint:gosec // G306 테스트에서 직접 실행할 스크립트라 소유자에게만 실행 권한을 준다.
 			t.Fatal(err)
 		}
 	}
@@ -73,7 +74,7 @@ func TestClipboardRetriesWhenInstalledHelperFails(t *testing.T) {
 	if err := copyToClipboard(path); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := os.ReadFile(out); err != nil || string(got) != path {
+	if got, err := fs.ReadFile(os.DirFS(dir), "copied"); err != nil || string(got) != path {
 		t.Fatalf("fallback clipboard: %q, %v", got, err)
 	}
 }

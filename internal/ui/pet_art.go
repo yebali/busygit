@@ -27,7 +27,7 @@ type petFrameKey struct {
 type petSpan struct {
 	x, y, width int
 	text        string
-	opaque      bool // the entire cell footprint is covered, including both halves
+	opaque      bool // 위아래 절반을 포함해 칸 전체를 덮음
 }
 
 const petSlots = 128
@@ -40,21 +40,19 @@ type petRenderer struct {
 	source                         image.Image
 	mirror                         bool
 	frames                         map[petFrameKey]*petTile
-	slots                          [petSlots]*petTile // reuse terminal image IDs as old poses leave the cache
+	slots                          [petSlots]*petTile // 오래된 자세가 캐시에서 빠지면 터미널 이미지 ID를 재사용한다.
 	next                           int
-	uploaded                       [petSlots + 2]bool // and the two IDs after them, which mixStems takes turns on
-	mix                            *petTile           // the last tile mixStems made, and what it was made from
+	uploaded                       [petSlots + 2]bool // mixStems가 교대로 사용하는 두 ID도 포함한다.
+	mix                            *petTile           // 마지막으로 합성한 타일과 그 입력
 	mixKey                         petMix
-	stems                          *image.NRGBA // the stems mixStems crops from
+	stems                          *image.NRGBA // 합성할 때 잘라 쓰는 줄기 이미지
 	stemsKey                       stemsAt
 	cell                           image.Point
 	placed                         petPlacement
-	writing                        bool // only one graphics packet may be waiting in Bubble Tea
+	writing                        bool // Bubble Tea에 전송 대기 중인 그래픽 패킷은 하나만 허용한다.
 }
 
-// iTerm fits the entire image into the virtual placement while preserving its aspect
-// ratio. Give every tile the aspect of its terminal cells so the first and last
-// animation frames line up with the same grid that we use for transparency and hits.
+// fitCells 는 비율을 유지하는 iTerm에서도 프레임과 클릭 좌표가 맞도록 타일의 비율을 칸에 맞춘다.
 func (a *petRenderer) fitCells(w, h int) {
 	cell := image.Pt(w, h)
 	if w <= 0 || h <= 0 || a.cell == cell {
@@ -71,8 +69,7 @@ func (a *petRenderer) clearFrames() {
 	a.mix, a.stems = nil, nil
 }
 
-// Fit just the requested frame. Cached tiles own their pixels, so they never
-// pin the decoded strips of a long animation after it advances to the next PNG.
+// fitFrame 은 요청한 프레임만 복사해 캐시가 다음 PNG로 넘어간 뒤에도 이전 이미지 전체를 붙들지 않게 한다.
 func (a *petRenderer) fitFrame(src image.Image, frame int, flip bool) *image.NRGBA {
 	size := src.Bounds().Dy()
 	tw, th := size, size
@@ -113,8 +110,7 @@ func (a *petRenderer) frameImage(k petFrameKey) (*image.NRGBA, error) {
 	return a.fitFrame(a.source, k.frame-clip.parts[part].start, a.mirror), nil
 }
 
-// Tile offsets are fractions of a cell. A transparent extra row or column lets
-// the picture travel within the terminal grid without covering an adjacent pane.
+// petTile 은 한 칸보다 작은 변위로 움직인다. 인접한 창을 덮지 않도록 투명한 행이나 열을 더 둔다.
 type petTile struct {
 	key           petFrameKey
 	slot          int
@@ -124,12 +120,20 @@ type petTile struct {
 	sent          bool
 }
 
-func petKey(kind, pose, frame int, left bool, r petPosition, graphics bool) petFrameKey {
+type petFrameConfig struct {
+	kind     int
+	left     bool
+	position petPosition
+	graphics bool
+}
+
+func (c petFrameConfig) key(pose, frame int) petFrameKey {
 	row := pose * 2
-	if left {
+	if c.left {
 		row++
 	}
-	return petFrameKey{kind: kind, row: row, frame: frame, height: r.H, dx: r.dx, dy: r.dy, graphics: graphics}
+	r := c.position
+	return petFrameKey{kind: c.kind, row: row, frame: frame, height: r.H, dx: r.dx, dy: r.dy, graphics: c.graphics}
 }
 
 func (a *petRenderer) tile(k petFrameKey) *petTile {
@@ -180,8 +184,7 @@ func (a *petRenderer) tile(k petFrameKey) *petTile {
 
 const firstPetImageID = 100
 
-// The preview uses placeholders inside its dedicated empty area. A roaming pet
-// gets a real RGBA placement over the text plane, so alpha never replaces glyphs.
+// petPlacement 는 배회 중인 펫의 이미지를 글자 위에 놓는다. 미리보기는 별도 영역에 자리 문자를 쓴다.
 type petPlacement struct {
 	tile *petTile
 	at   spot
@@ -209,12 +212,11 @@ func (a *petRenderer) syncImage(tile *petTile, at *spot) tea.Cmd {
 	}
 	if a.placed != next {
 		if old := a.placed.tile; old != nil {
-			// Lowercase i removes only this placement and keeps the cached PNG.
+			// 소문자 i는 배치만 지우고 캐시의 PNG는 유지한다.
 			fmt.Fprintf(&b, "\x1b_Ga=d,d=i,i=%d,p=1,q=2\x1b\\", firstPetImageID+old.slot)
 		}
 		if at != nil {
-			// Restore Bubble Tea's cursor after positioning the picture. C=1
-			// prevents the placement from moving it or scrolling the last row.
+			// 이미지를 놓은 뒤 커서를 복원한다. C=1은 커서 이동과 마지막 행 스크롤을 막는다.
 			fmt.Fprintf(&b, "\x1b7\x1b[%d;%dH\x1b_Ga=p,i=%d,p=1,c=%d,r=%d,z=1,C=1,q=2\x1b\\\x1b8",
 				at.y+1, at.x+1, firstPetImageID+tile.slot, tile.columns, tile.rows)
 		}
@@ -286,7 +288,7 @@ func (t *petTile) cells() []petSpan {
 	return spans
 }
 
-// Average the visible pixels of a half-cell, leaving transparent areas of the pane clickable.
+// petPixel 은 반 칸의 보이는 픽셀만 평균을 내어 투명 영역은 클릭할 수 있게 한다.
 func petPixel(im *image.NRGBA, x0, y0, x1, y1 int, graphics bool) (string, bool) {
 	var r, g, b, alpha int
 	for y := y0; y < y1; y++ {
@@ -299,8 +301,7 @@ func petPixel(im *image.NRGBA, x0, y0, x1, y1 int, graphics bool) (string, bool)
 			alpha += a
 		}
 	}
-	// The image renderer supplies the actual pixels, including thin outlines.
-	// Only the text fallback needs a coverage threshold for its solid half-blocks.
+	// 이미지에는 가는 윤곽선까지 실제 픽셀을 쓴다. 텍스트의 반 칸 블록에만 덮임 기준이 필요하다.
 	if alpha == 0 || (!graphics && alpha < 25*(x1-x0)*(y1-y0)) {
 		return "", false
 	}
@@ -317,8 +318,7 @@ func drawPetSpans(screen []string, r Rect, spans []petSpan) []string {
 	return screen
 }
 
-// Text-only terminals cannot composite two glyphs in one cell. Paint over a
-// non-space grapheme only if all of its columns are fully opaque pet pixels.
+// drawPetOverText 는 텍스트 터미널에서 글자를 차지하는 모든 열이 완전히 불투명할 때만 기존 글자를 덮는다.
 func drawPetOverText(screen []string, r Rect, spans []petSpan) []string {
 	for _, s := range spans {
 		y := r.Y + s.y

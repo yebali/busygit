@@ -10,7 +10,7 @@ import (
 	"github.com/yebali/busygit/internal/gittest"
 )
 
-// I-1: if a PR branch is merged after someone else's fix commits were added to it, the local tip is not the merge commit's second parent. It still counts as merged.
+// TestClassifyIndirectMerge 에서는 I-1 다른 사람이 PR에 커밋을 추가해 로컬 끝 커밋이 병합의 두 번째 부모와 달라도 병합으로 판단한다.
 func TestClassifyIndirectMerge(t *testing.T) {
 	t.Parallel()
 	r := mainDevelop(t)
@@ -31,7 +31,7 @@ func TestClassifyIndirectMerge(t *testing.T) {
 	}
 }
 
-// I-4: if another worktree is mid-rebase (detached HEAD), that branch gets the worktree and 'rebase in progress' attached.
+// TestLoadBusyRebaseOtherWorktree 에서는 I-4 다른 작업 트리가 리베이스 중이면 HEAD가 분리돼도 해당 브랜치에 작업 트리와 진행 상태를 연결한다.
 func TestLoadBusyRebaseOtherWorktree(t *testing.T) {
 	t.Parallel()
 	r := mainDevelop(t)
@@ -51,7 +51,7 @@ func TestLoadBusyRebaseOtherWorktree(t *testing.T) {
 	}
 }
 
-// I-5: if the range to restack contains a merge commit and stops midway, even what was stacked earlier is rolled back.
+// TestMergePickSequencerRollsBack 에서는 I-5 병합 커밋에서 재배치가 멈추면 앞서 쌓은 커밋도 되돌린다.
 func TestMergePickSequencerRollsBack(t *testing.T) {
 	t.Parallel()
 	r := mergeRepo(t, true)
@@ -73,7 +73,7 @@ func TestMergePickSequencerRollsBack(t *testing.T) {
 	clean(t, r)
 }
 
-// I-6: if deletion fails, the children's records are not changed.
+// TestDeleteFailureKeepsChildren 에서는 I-6 삭제에 실패하면 자식의 기록을 바꾸지 않는다.
 func TestDeleteFailureKeepsChildren(t *testing.T) {
 	t.Parallel()
 	r := mainDevelop(t)
@@ -92,8 +92,7 @@ func TestDeleteFailureKeepsChildren(t *testing.T) {
 	}
 }
 
-// I-9: git does not ask for a password on the terminal (it fails instead of covering the screen).
-// Its messages stay English whatever the user's locale, so authErr recognizes a refused login.
+// TestRunnerEnv 에서는 I-9 Git은 터미널에서 비밀번호를 묻지 않는다. authErr가 접근 거부를 알아보도록 로케일과 무관하게 영어 메시지를 쓴다.
 func TestRunnerEnv(t *testing.T) {
 	t.Parallel()
 	env := Runner{}.cmd(ctx, "version").Env
@@ -104,7 +103,7 @@ func TestRunnerEnv(t *testing.T) {
 	}
 }
 
-// M1: changes are still read even with user settings (diff.external, color.ui=always).
+// TestDiffIgnoresUserDiffConfig 에서는 M1 diff.external과 color.ui=always 설정에서도 변경 내용을 읽는다.
 func TestDiffIgnoresUserDiffConfig(t *testing.T) {
 	t.Parallel()
 	r := gittest.New(t)

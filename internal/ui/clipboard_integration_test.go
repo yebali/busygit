@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Opt in only on a disposable desktop: this exercises the real clipboard.
+// TestDesktopClipboardRoundTrip 에서는 실제 클립보드를 사용하므로 일회용 데스크톱에서만 활성화한다.
 func TestDesktopClipboardRoundTrip(t *testing.T) {
 	t.Parallel()
 	if os.Getenv("BUSYGIT_TEST_DESKTOP_CLIPBOARD") != "1" {

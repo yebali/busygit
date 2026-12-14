@@ -17,14 +17,14 @@ import (
 	"github.com/yebali/busygit/internal/state"
 )
 
-// twoRepos puts an other repo and a plain non-repo folder next to the work repo.
+// twoRepos 는 작업 저장소 옆에 다른 저장소와 일반 폴더를 만든다.
 func twoRepos(t *testing.T) (*gittest.Repo, string, *Model) {
 	r := gittest.New(t)
 	r.Commit("a")
 	other := filepath.Join(r.Root, "other")
 	r.GitIn(r.Root, "init", "-q", "-b", "main", other)
 	r.CommitIn(other, "b")
-	if err := os.Mkdir(filepath.Join(r.Root, "plain"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(r.Root, "plain"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	m, err := New(r.Dir, filepath.Join(t.TempDir(), "state.json"))
@@ -62,28 +62,14 @@ func TestTabsOpenSwitchClose(t *testing.T) {
 	if m.d.Snap.Dir != r.Dir {
 		t.Fatalf("[ → %s", m.d.Snap.Dir)
 	}
-	drive(t, m, key("}"), key("}")) // wraps around to the first tab from the last
+	drive(t, m, key("}"), key("}")) // 마지막 탭에서 첫 탭으로 순환한다.
 	if m.d.Snap.Dir != r.Dir {
 		t.Fatalf("] ] → %s", m.d.Snap.Dir)
 	}
-	// picking an already-open project moves to its tab
-	out = drive(t, m, append(append([]tea.Msg{key("t")}, keys("oth")...), key("enter"))...)
-	if len(m.tabs) != 2 || m.d.Snap.Dir != other || !strings.Contains(out, "Already open, so switched to the other tab") {
-		t.Fatalf("reopen: tabs %d dir %s", len(m.tabs), m.d.Snap.Dir)
-	}
-	out = drive(t, m, key("x"))
-	if len(m.tabs) != 1 || m.d.Snap.Dir != r.Dir || !strings.Contains(out, "Closed the other tab") {
-		t.Fatalf("close: tabs %d dir %s", len(m.tabs), m.d.Snap.Dir)
-	}
-	if out = drive(t, m, key("x")); len(m.tabs) != 1 || !strings.Contains(out, "Didn't close the only tab") {
-		t.Fatal("last tab closed")
-	}
-	if out = drive(t, m, key("esc"), key("}")); !strings.Contains(out, "There's only one tab") {
-		t.Fatal("] with one tab should explain")
-	}
+	checkTabReuseAndClose(t, m, r.Dir, other)
 }
 
-// A reload for a background tab goes into that tab and does not overwrite the current tab.
+// TestBackgroundLoadGoesToItsTab 에서는 백그라운드 갱신은 해당 탭에만 적용하고 현재 탭을 덮지 않는다.
 func TestBackgroundLoadGoesToItsTab(t *testing.T) {
 	t.Parallel()
 	r, other, m := twoRepos(t)
@@ -110,7 +96,7 @@ func TestPickerPathMode(t *testing.T) {
 			t.Errorf("path rows missing %q", s)
 		}
 	}
-	drive(t, m, tea.PasteMsg{Content: "pl"}, key("enter")) // a non-repo folder is entered
+	drive(t, m, tea.PasteMsg{Content: "pl"}, key("enter")) // 일반 폴더 안으로 들어간다.
 	pk := m.mod.(*picker)
 	if pk.q != filepath.ToSlash(home(filepath.Join(r.Root, "plain")))+"/" || len(m.tabs) != 1 {
 		t.Fatalf("q %q tabs %d", pk.q, len(m.tabs))
@@ -122,7 +108,7 @@ func TestPickerPathMode(t *testing.T) {
 	if pk.q != "" || m.mod == nil {
 		t.Fatal("esc should clear the query first")
 	}
-	drive(t, m, key("tab")) // while searching by name, tab switches to a path search next to the current folder
+	drive(t, m, key("tab")) // 이름 검색 중 Tab으로 현재 폴더 옆의 경로 검색으로 전환한다.
 	if pk.q != filepath.ToSlash(home(r.Root))+"/" {
 		t.Fatalf("tab q %q", pk.q)
 	}
@@ -132,7 +118,7 @@ func TestPickerPrefersNameStart(t *testing.T) {
 	t.Parallel()
 	r, _, m := twoRepos(t)
 	r.GitIn(r.Root, "init", "-q", "-b", "main", filepath.Join(r.Root, "a-other-x"))
-	m.remember(filepath.Join(r.Root, "a-other-x")) // even when the recent group is ahead, the group with a line whose name starts with the typed text comes first
+	m.remember(filepath.Join(r.Root, "a-other-x")) // 최근 그룹보다 입력 글자로 시작하는 행을 가진 그룹이 먼저 온다.
 	drive(t, m, key("t"), tea.PasteMsg{Content: "oth"})
 	rows := m.mod.(*picker).rows()
 	if len(rows) != 2 || filepath.Base(rows[0].path) != "other" || rows[0].sec == "Recent" {
@@ -161,7 +147,7 @@ func TestPickerMissingFolder(t *testing.T) {
 func TestWorkFolderFocus(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
-	m.choose("bugfix/stock-count") // top of the list
+	m.choose("bugfix/stock-count") // 목록 맨 위
 	out := drive(t, m, key("up"))
 	if m.focus != FocusWD || !strings.Contains(out, "● 1 Folder") || !strings.Contains(out, "/Users/me/code/shop-api") {
 		t.Fatalf("focus %v\n%s", m.focus, out)
@@ -177,7 +163,7 @@ func TestWorkFolderFocus(t *testing.T) {
 		t.Fatal("enter should open the picker")
 	}
 	drive(t, m, key("esc"))
-	drive(t, m, key("up"), key("space")) // space in the Folder pane opens rather than checks out
+	drive(t, m, key("up"), key("space")) // 폴더 창에서 공백은 폴더를 연다.
 	if _, ok := m.mod.(*picker); !ok || m.busyOp != "" {
 		t.Fatalf("space: %T busy %q", m.mod, m.busyOp)
 	}
@@ -186,7 +172,7 @@ func TestWorkFolderFocus(t *testing.T) {
 	if _, ok := m.mod.(*picker); !ok {
 		t.Fatal("click on work folder should open the picker")
 	}
-	// in a short window the Folder pane is dropped and focus returns to the list
+	// 창이 낮으면 폴더 창이 사라지고 목록으로 초점이 돌아간다.
 	drive(t, m, key("esc"), tea.WindowSizeMsg{Width: 160, Height: 14})
 	if m.p.WD.H != 0 || m.focus != FocusTree {
 		t.Fatalf("short: WD %+v focus %v", m.p.WD, m.focus)
@@ -203,7 +189,7 @@ func TestTabKeysWaitForRunningOp(t *testing.T) {
 	}
 }
 
-// Pressed in Korean input mode, it is still read as a command key; where text is typed, the jamo is kept as is.
+// TestKoreanInputKeys 에서는 한글 모드에서도 명령 키를 인식하고 텍스트 입력에서는 자모를 유지한다.
 func TestKoreanInputKeys(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -256,7 +242,7 @@ func TestTabBarShrinks(t *testing.T) {
 		}
 		return ansi.Strip(first)
 	}
-	// if it does not all fit, shorten names and keep only the area around the current tab, hidden count as ‹N N›
+	// 공간이 부족하면 이름을 줄이고 현재 탭 주변만 남겨 숨은 개수를 양쪽에 표시한다.
 	if b := bar(5); !strings.Contains(b, "‹4 ") || !strings.Contains(b, "…service-4 ×") || !strings.Contains(b, "+ New tab") {
 		t.Fatalf("tab bar %q", b)
 	}
@@ -265,7 +251,7 @@ func TestTabBarShrinks(t *testing.T) {
 	}
 }
 
-// when the tab line is short, drop the fetch indicator before the branch name.
+// TestTabBarDropsFetchFirst 에서는 탭 표시줄이 좁으면 브랜치명보다 가져오기 표시를 먼저 뺀다.
 func TestTabBarDropsFetchFirst(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 200, 30)
@@ -288,7 +274,7 @@ func TestTabBarDropsFetchFirst(t *testing.T) {
 	}
 }
 
-// openOther opens other in a new tab from the work tab (the current tab becomes other).
+// openOther 는 work에서 other를 새 탭으로 열어 현재 탭으로 만든다.
 func openOther(t *testing.T, m *Model) {
 	t.Helper()
 	drive(t, m, append(append([]tea.Msg{key("t")}, keys("oth")...), key("enter"))...)
@@ -297,7 +283,7 @@ func openOther(t *testing.T, m *Model) {
 	}
 }
 
-// A closed tab stops reading history, and a late read arriving for it does not overwrite the current tab and is closed.
+// TestCloseTabStopsItsReads 에서는 탭을 닫으면 이력 읽기를 멈추고 늦게 온 응답도 현재 탭에 반영하지 않고 닫는다.
 func TestCloseTabStopsItsReads(t *testing.T) {
 	t.Parallel()
 	r, other, m := twoRepos(t)
@@ -323,7 +309,7 @@ func TestCloseTabStopsItsReads(t *testing.T) {
 	}
 }
 
-// A background tab's changed-files and history reads also go into that tab.
+// TestBackgroundChangesAndLog 에서는 백그라운드 탭의 변경 파일과 이력도 해당 탭에 반영한다.
 func TestBackgroundChangesAndLog(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
@@ -333,7 +319,7 @@ func TestBackgroundChangesAndLog(t *testing.T) {
 	m.tabs = append(m.tabs, b)
 	m.switchTo(1)
 	a.wt.want, a.wt.wantGen = "k", 0
-	b.wt.want, b.wt.wantGen = "k", 0 // a slot that would be accepted if it wrongly went into the current tab
+	b.wt.want, b.wt.wantGen = "k", 0 // 현재 탭으로 잘못 전달돼도 수락될 수 있는 위치
 	fs := []git.FileChange{{Path: "a.txt", Status: 'M'}}
 	lr := &git.LogReader{}
 	a.logr = lr
@@ -351,7 +337,7 @@ func TestBackgroundChangesAndLog(t *testing.T) {
 
 func TestPickerHiddenFoldersAndCompletion(t *testing.T) {
 	r, _, m := twoRepos(t)
-	if err := os.Mkdir(filepath.Join(r.Root, ".hidden"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(r.Root, ".hidden"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", r.Root)
@@ -365,18 +351,18 @@ func TestPickerHiddenFoldersAndCompletion(t *testing.T) {
 	}
 	pk := m.mod.(*picker)
 	pk.setQ("~/oth")
-	drive(t, m, key("tab")) // a repo is filled in without /
+	drive(t, m, key("tab")) // 저장소는 끝에 / 없이 완성한다.
 	if pk.q != "~/other" {
 		t.Fatalf("q %q", pk.q)
 	}
 	pk.setQ("~/pl")
-	drive(t, m, key("tab")) // a non-repo is filled in up to / so it can be entered
+	drive(t, m, key("tab")) // 일반 폴더는 안으로 들어갈 수 있게 /까지 완성한다.
 	if pk.q != "~/plain/" {
 		t.Fatalf("q %q", pk.q)
 	}
 }
 
-// The recent list holds up to 8 entries, most recent first; the same folder moves to the front; and the file is not rewritten if nothing changed.
+// TestRecentList 에서는 최근 목록은 최신순 최대 8개다. 같은 폴더는 맨 앞으로 옮기고 바뀌지 않으면 다시 쓰지 않는다.
 func TestRecentList(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
@@ -389,7 +375,9 @@ func TestRecentList(t *testing.T) {
 	if !slices.Equal(m.recent, want) || !slices.Equal(state.LoadDirs(recentPath(m.statePath)), want) {
 		t.Fatalf("recent %v", m.recent)
 	}
-	os.Remove(recentPath(m.statePath))
+	if err := os.Remove(recentPath(m.statePath)); err != nil {
+		t.Fatal(err)
+	}
 	m.remember("/p/5")
 	if _, err := os.Stat(recentPath(m.statePath)); err == nil {
 		t.Fatal("unchanged list was written again")
@@ -400,7 +388,7 @@ func TestNewTabWhileBusyStaysPut(t *testing.T) {
 	t.Parallel()
 	r, other, m := twoRepos(t)
 	drive(t, m, append([]tea.Msg{key("t")}, keys("oth")...)...)
-	m.busyOp = "Fetching" // an operation started while picking
+	m.busyOp = "Fetching" // 고르는 동안 작업이 시작됐다.
 	out := drive(t, m, key("enter"))
 	if len(m.tabs) != 2 || m.d.Snap.Dir != r.Dir || !strings.Contains(out, "Switch to it with { } when the current task is done") {
 		t.Fatalf("tabs %d dir %s\n%s", len(m.tabs), m.d.Snap.Dir, out)
@@ -416,7 +404,7 @@ func TestNewTabWhileBusyStaysPut(t *testing.T) {
 	}
 }
 
-// at is the cell where s starts in a screen line.
+// at 은 화면 한 줄에서 s가 시작하는 칸을 반환한다.
 func at(t *testing.T, line, s string) int {
 	t.Helper()
 	i := strings.Index(line, s)
@@ -435,7 +423,7 @@ func TestTabBarMouse(t *testing.T) {
 	if m.d.Snap.Dir != r.Dir {
 		t.Fatalf("click on tab: %s", m.d.Snap.Dir)
 	}
-	m.focus = FocusWD // the Folder pane lists the tab keys
+	m.focus = FocusWD // 폴더 창에 탭 단축키를 표시한다.
 	keysLine := strings.Split(drive(t, m), "\n")[m.h-1]
 	drive(t, m, tea.MouseClickMsg{X: at(t, keysLine, "{ }"), Y: m.h - 1, Button: tea.MouseLeft})
 	if m.d.Snap.Dir != other {
@@ -451,7 +439,7 @@ func TestTabBarMouse(t *testing.T) {
 	}
 }
 
-// The folder the shell follows on exit and the window title follow the current tab.
+// TestCdTargetFollowsTab 에서는 종료 시 셸이 이동할 폴더와 창 제목은 현재 탭을 따른다.
 func TestCdTargetFollowsTab(t *testing.T) {
 	t.Parallel()
 	_, other, m := twoRepos(t)
@@ -495,7 +483,7 @@ func TestHeadBranch(t *testing.T) {
 
 func isPicker(m *Model) bool { _, ok := m.mod.(*picker); return ok }
 
-// If opened from a worktree, the right side of the Folder pane shows "worktree" instead of the branch count.
+// TestWorkFolderShowsWorktree 에서는 작업 트리에서 열면 폴더 창 오른쪽에 브랜치 수 대신 worktree를 표시한다.
 func TestWorkFolderShowsWorktree(t *testing.T) {
 	t.Parallel()
 	d := fakeData()
@@ -509,11 +497,11 @@ func TestWorkFolderShowsWorktree(t *testing.T) {
 	}
 }
 
-// Number keys move to a pane directly: 1 working folder · 2 branches · 3 changed files · 4 commit graph · 5 diff. The number appears before the pane title.
+// TestNumberKeysJumpToPanes 에서는 숫자 1~5로 폴더, 브랜치, 변경 파일, 커밋 그래프, 변경 내용 창으로 이동한다. 각 제목 앞에 숫자를 표시한다.
 func TestNumberKeysJumpToPanes(t *testing.T) {
 	t.Parallel()
-	m := cartModel(t, false) // 3 files with uncommitted changes on feature/cart
-	hereDirty(m)             // and on develop, checked out here
+	m := cartModel(t, false) // feature/cart에 미커밋 파일 3개
+	hereDirty(m)             // 여기서 체크아웃한 develop에도 적용
 	out := drive(t, m)
 	for _, s := range []string{"─ 1 Folder", "2 Branches", "─ 3 Uncommitted", "─ 4 Commits", "─ 5 "} {
 		if !strings.Contains(out, s) {
@@ -531,28 +519,10 @@ func TestNumberKeysJumpToPanes(t *testing.T) {
 	if out = drive(t, m, key("2")); !strings.Contains(out, "● 2 Branches") {
 		t.Fatal("focused title should show ● 2")
 	}
-	// with no changes, 3 and 5 do not move the pane but show a notice: 3 for this folder, 5 for the selected branch
-	m.choose("main")
-	m.d.Snap.Get("develop").WT.Dirty = 0
-	if out = drive(t, m, key("3")); m.focus != FocusTree || m.t == nil || m.t.kind != ToastTip || !strings.Contains(lineWith(out, "› "), "No uncommitted changes") {
-		t.Fatalf("3 without changes: focus %v\n%s", m.focus, out)
-	}
-	drive(t, m, key("esc"))
-	if drive(t, m, key("5")); m.focus != FocusTree {
-		t.Fatalf("5 without changes: focus %v", m.focus)
-	}
-	// in a short window, it shows a notice that there is no Folder pane
-	if out = drive(t, m, key("esc"), tea.WindowSizeMsg{Width: 160, Height: 14}, key("1")); m.focus == FocusWD || !strings.Contains(out, "too short for the Folder pane") {
-		t.Fatalf("1 in a short window: focus %v", m.focus)
-	}
-	// in the search line, digits are taken as text
-	drive(t, m, key("esc"), key("/"), key("4"))
-	if m.search == nil || m.search.q != "4" || m.focus == FocusGraph {
-		t.Fatal("digits should go into the search")
-	}
+	checkUnavailablePanes(t, m)
 }
 
-// Tabs left open are reopened in the background the next time it starts. The tab of the starting folder is the current tab (so the shell does not move on exit), and the saved order is kept.
+// TestTabsComeBack 에서는 다음 실행에서 탭을 백그라운드로 복원한다. 시작 폴더가 현재 탭이고 저장 순서를 유지하므로 종료 시 셸이 이동하지 않는다.
 func TestTabsComeBack(t *testing.T) {
 	t.Parallel()
 	r, other, m := twoRepos(t)
@@ -588,7 +558,7 @@ func TestTabsComeBack(t *testing.T) {
 	if m2.d.Snap.Dir != r.Dir || m2.d.Log == nil {
 		t.Fatalf("reopened tab not usable: %s", m2.d.Snap.Dir)
 	}
-	drive(t, m, key("x")) // closing saves immediately
+	drive(t, m, key("x")) // 닫으면 즉시 저장한다.
 	if got := state.LoadDirs(tp); !slices.Equal(got, []string{r.Dir}) {
 		t.Fatalf("after close %v", got)
 	}
@@ -602,7 +572,7 @@ func tabDirs(m *Model) []string {
 	return out
 }
 
-// A folder that is gone or is no longer a repo is announced and removed from the list. If the user exits while reopening, the previous list is left as is.
+// TestTabsComeBackDropsGone 에서는 사라졌거나 저장소가 아닌 폴더는 알리고 제외한다. 복원 중 종료하면 이전 목록을 유지한다.
 func TestTabsComeBackDropsGone(t *testing.T) {
 	t.Parallel()
 	r, other, m := twoRepos(t)
@@ -637,37 +607,44 @@ func TestTabsComeBackDropsGone(t *testing.T) {
 	}
 }
 
-// Started in another worktree of a saved tab's repository (the tab had moved into a worktree last time, or the other way round),
-// busygit keeps one tab for that repository, in the saved tab's place.
+// TestTabsComeBackFromAnotherWorktree 에서는 저장된 탭과 다른 작업 트리에서 시작해도 같은 저장소는 저장된 위치에 탭 하나만 둔다.
 func TestTabsComeBackFromAnotherWorktree(t *testing.T) {
 	t.Parallel()
-	r, other, m := twoRepos(t)
-	wt := filepath.Join(r.Root, "wt")
-	r.Git("worktree", "add", "-q", "-b", "side", wt)
-	tp := tabsPath(m.statePath)
-	for _, tc := range []struct{ name, saved, start string }{{"from main", wt, r.Dir}, {"from worktree", r.Dir, wt}} {
+	for _, tc := range []struct {
+		name         string
+		fromWorktree bool
+	}{{"from main", false}, {"from worktree", true}} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := state.SaveDirs(tp, []string{tc.saved, other}); err != nil {
+			t.Parallel()
+			r, other, m := twoRepos(t)
+			wt := filepath.Join(r.Root, "wt")
+			r.Git("worktree", "add", "-q", "-b", "side", wt)
+			saved, start := wt, r.Dir
+			if tc.fromWorktree {
+				saved, start = r.Dir, wt
+			}
+			tp := tabsPath(m.statePath)
+			if err := state.SaveDirs(tp, []string{saved, other}); err != nil {
 				t.Fatal(err)
 			}
-			m2, err := New(tc.start, m.statePath)
+			m2, err := New(start, m.statePath)
 			if err != nil {
 				t.Fatal(err)
 			}
 			m2.w, m2.h = 160, 50
 			drive(t, m2)
 			pump(m2, m2.Init()())
-			if dirs := tabDirs(m2); !slices.Equal(dirs, []string{tc.start, other}) || m2.d.Snap.Dir != tc.start {
+			if dirs := tabDirs(m2); !slices.Equal(dirs, []string{start, other}) || m2.d.Snap.Dir != start {
 				t.Fatalf("tabs %v now %s", dirs, m2.d.Snap.Dir)
 			}
-			if got := state.LoadDirs(tp); !slices.Equal(got, []string{tc.start, other}) {
+			if got := state.LoadDirs(tp); !slices.Equal(got, []string{start, other}) {
 				t.Fatalf("saved %v", got)
 			}
 		})
 	}
 }
 
-// If a reopened tab and a directly opened tab overlap, only one remains (whichever comes first).
+// TestReopenAndOpenSameFolder 에서는 복원과 직접 열기가 겹치면 먼저 열린 탭만 남긴다.
 func TestReopenAndOpenSameFolder(t *testing.T) {
 	t.Parallel()
 	for _, restoreFirst := range []bool{true, false} {
@@ -685,7 +662,7 @@ func TestReopenAndOpenSameFolder(t *testing.T) {
 	}
 }
 
-// Dragging a tab along the tab line moves it; the order is saved when the button is let go.
+// TestTabDragReorders 에서는 표시줄을 따라 탭을 옮기고 놓았을 때 순서가 저장돼 있는지 확인한다.
 func TestTabDragReorders(t *testing.T) {
 	t.Parallel()
 	r, other, m := twoRepos(t)
@@ -695,7 +672,7 @@ func TestTabDragReorders(t *testing.T) {
 	moveTo := func(x int) { drive(t, m, tea.MouseMotionMsg{X: x, Y: 0, Button: tea.MouseLeft}) }
 	let := func(x int) { drive(t, m, tea.MouseReleaseMsg{X: x, Y: 0, Button: tea.MouseLeft}) }
 
-	// The current tab (other) over the left half of work goes in front of it.
+	// 현재 탭 other를 work 왼쪽 절반으로 끌면 앞으로 이동한다.
 	press(at(t, line(), "other") + 1)
 	moveTo(at(t, line(), "work") + 1)
 	if want := []string{other, r.Dir}; !slices.Equal(tabDirs(m), want) || m.d.Snap.Dir != other {
@@ -706,10 +683,10 @@ func TestTabDragReorders(t *testing.T) {
 		t.Fatalf("saved %v", got)
 	}
 
-	// Pressing work, not the current tab, switches to it; it moves only once dragged past the middle of other.
+	// work를 누르면 해당 탭으로 전환하고 other 중앙을 넘겨야 이동한다.
 	press(at(t, line(), "work") + 1)
 	l := line()
-	moveTo(at(t, l, "other") + 7) // the right half of other
+	moveTo(at(t, l, "other") + 7) // other의 오른쪽 절반
 	if !slices.Equal(tabDirs(m), []string{other, r.Dir}) || m.d.Snap.Dir != r.Dir {
 		t.Fatalf("before the middle: %v, current %s", tabDirs(m), m.d.Snap.Dir)
 	}
@@ -717,5 +694,48 @@ func TestTabDragReorders(t *testing.T) {
 	let(0)
 	if !slices.Equal(tabDirs(m), []string{r.Dir, other}) || !slices.Equal(state.LoadDirs(tabsPath(m.statePath)), []string{r.Dir, other}) {
 		t.Fatalf("drag work back: %v", tabDirs(m))
+	}
+}
+
+func checkTabReuseAndClose(t *testing.T, m *Model, firstDir, other string) {
+	t.Helper()
+	// 이미 열린 프로젝트를 고르면 해당 탭으로 이동한다.
+	out := drive(t, m, append(append([]tea.Msg{key("t")}, keys("oth")...), key("enter"))...)
+	if len(m.tabs) != 2 || m.d.Snap.Dir != other || !strings.Contains(out, "Already open, so switched to the other tab") {
+		t.Fatalf("reopen: tabs %d dir %s", len(m.tabs), m.d.Snap.Dir)
+	}
+	out = drive(t, m, key("x"))
+	if len(m.tabs) != 1 || m.d.Snap.Dir != firstDir || !strings.Contains(out, "Closed the other tab") {
+		t.Fatalf("close: tabs %d dir %s", len(m.tabs), m.d.Snap.Dir)
+	}
+	if out = drive(t, m, key("x")); len(m.tabs) != 1 || !strings.Contains(out, "Didn't close the only tab") {
+		t.Fatal("last tab closed")
+	}
+	if out = drive(t, m, key("esc"), key("}")); !strings.Contains(out, "There's only one tab") {
+		t.Fatal("] with one tab should explain")
+	}
+}
+
+func checkUnavailablePanes(t *testing.T, m *Model) {
+	t.Helper()
+	var out string
+	// 변경이 없으면 3은 현재 폴더, 5는 선택 브랜치에 대한 안내만 표시한다.
+	m.choose("main")
+	m.d.Snap.Get("develop").WT.Dirty = 0
+	if out = drive(t, m, key("3")); m.focus != FocusTree || m.t == nil || m.t.kind != ToastTip || !strings.Contains(lineWith(out, "› "), "No uncommitted changes") {
+		t.Fatalf("3 without changes: focus %v\n%s", m.focus, out)
+	}
+	drive(t, m, key("esc"))
+	if drive(t, m, key("5")); m.focus != FocusTree {
+		t.Fatalf("5 without changes: focus %v", m.focus)
+	}
+	// 창이 낮으면 폴더 창이 없다고 알린다.
+	if out = drive(t, m, key("esc"), tea.WindowSizeMsg{Width: 160, Height: 14}, key("1")); m.focus == FocusWD || !strings.Contains(out, "too short for the Folder pane") {
+		t.Fatalf("1 in a short window: focus %v", m.focus)
+	}
+	// 검색창에서는 숫자를 텍스트로 입력한다.
+	drive(t, m, key("esc"), key("/"), key("4"))
+	if m.search == nil || m.search.q != "4" || m.focus == FocusGraph {
+		t.Fatal("digits should go into the search")
 	}
 }
