@@ -143,6 +143,8 @@ func main() {
 		}
 	}()
 	p := tea.NewProgram(m)
+	stopWatching := m.WatchChanges(p.Send)
+	defer stopWatching()
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {

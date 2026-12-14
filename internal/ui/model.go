@@ -163,7 +163,9 @@ type Model struct {
 	cancel                  context.CancelFunc
 	startDir                string // 종료할 때 폴더 이동 여부를 판단할 시작 폴더
 	hereFlash               bool
-	focused                 bool                                 // 터미널에 초점이 있을 때만 외부 변경을 확인한다.
+	focused                 bool // 자동 가져오기에 사용할 터미널 초점 상태
+	checking, recheck       bool // 로컬 상태 검사 진행 여부와 대기 중인 알림
+	watch                   func(*git.Snapshot)
 	quitting                bool                                 // 작업 완료 후 종료
 	after                   func(time.Duration, tea.Msg) tea.Cmd // 테스트에서 타이머를 끄는 데 사용
 	now                     func() time.Time
@@ -396,7 +398,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.syncPet()
 	}
 	m.pet.background = nil
+	before := m.d.Snap
 	cmd := m.update(msg)
+	if m.watch != nil && before.Dir != m.d.Snap.Dir {
+		m.watch(m.d.Snap)
+	}
 	if m.selChanged {
 		m.selChanged = false
 		m.centerTip = m.focus == FocusTree
@@ -404,7 +410,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, m.after(fadeFrame, fadeTick{m.flashAt}))
 	}
 	m.relayout()
-	return m, tea.Batch(cmd, m.syncChanges(), m.syncStems(), m.syncPet())
+	return m, tea.Batch(cmd, m.checkLocal(), m.syncChanges(), m.syncStems(), m.syncPet())
 }
 
 func (m *Model) update(msg tea.Msg) tea.Cmd {
@@ -428,7 +434,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.handleRead(msg)
 	case toastExpire, fadeTick, hereFlashOff, opDone, petImported, bgFetchDone, stageDone:
 		return m.handleStatus(msg)
-	case tea.FocusMsg, tea.BlurMsg, pollTick, pollMsg, spinTick:
+	case tea.FocusMsg, tea.BlurMsg, pollTick, repoChanged, pollMsg, spinTick:
 		return m.handleFocusAndPoll(msg)
 	}
 	return nil
@@ -508,6 +514,8 @@ func (m *Model) handleFocusAndPoll(msg tea.Msg) tea.Cmd {
 		imeOut()
 	case pollTick:
 		return m.poll()
+	case repoChanged:
+		m.recheck = true
 	case pollMsg:
 		return m.applyPoll(msg)
 	case spinTick:
@@ -647,7 +655,9 @@ func (m *Model) load(msg dataMsg) tea.Cmd {
 		if _, err := os.Stat(dir); err != nil && top != "" {
 			dir, msg.dir, msg.vanished, msg.light = top, top, true, false
 		}
-		msg.sig, _ = git.ReadSig(ctx, dir)
+		if msg.vanished || msg.sig == (git.Sig{}) {
+			msg.sig, _ = git.ReadSig(ctx, dir)
+		}
 		if msg.light {
 			msg.d, msg.err = loadSnap(ctx, dir, prev)
 		} else {
@@ -738,15 +748,25 @@ func (m *Model) View() tea.View {
 func (m *Model) renderPanes() []string {
 	p := m.p
 	m.anchor = nil
-	screen := blank(m.w, m.h)
+	screen := make([]string, m.h)
 	screen[0] = m.renderTabs(m.w)
-	place := func(r Rect, lines []string) { screen = overlay(screen, lines, r.X, r.Y) }
+	// 기본 창은 겹치지 않고 각 줄의 너비가 정해져 있어 왼쪽부터 이어 붙일 수 있다.
+	place := func(r Rect, lines []string) {
+		for i, line := range lines {
+			y := r.Y + i
+			if r.X == 0 {
+				screen[y] = line
+			} else {
+				screen[y] += reset + line
+			}
+		}
+	}
 	if p.WD.H > 0 {
 		place(p.WD, m.renderWD(p.WD))
 	}
 	place(p.Tree, m.renderTree(p.Tree))
-	place(p.Graph, m.renderGraph(p.Graph))
 	place(p.Files, m.renderFiles(p.Files))
+	place(p.Graph, m.renderGraph(p.Graph))
 	if p.DiffB.W > 0 {
 		place(p.DiffB, m.renderDiff(p.DiffB))
 	}

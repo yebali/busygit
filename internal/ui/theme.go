@@ -109,10 +109,12 @@ func fit(s string, w int) string {
 	if w <= 0 {
 		return ""
 	}
-	if ansi.StringWidth(s) > w {
+	width := ansi.StringWidth(s)
+	if width > w {
 		s = ansi.Truncate(s, w, "…")
+		width = ansi.StringWidth(s)
 	}
-	return s + strings.Repeat(" ", max(0, w-ansi.StringWidth(s)))
+	return s + strings.Repeat(" ", max(0, w-width))
 }
 
 // AssignColors 는 루트에 고정색을, 나머지에 BPAL을 순서대로 할당하며 기존 이름의 색은 유지한다.

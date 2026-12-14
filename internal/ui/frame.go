@@ -13,8 +13,9 @@ import (
 
 func blank(w, h int) []string {
 	out := make([]string, max(h, 0))
+	line := strings.Repeat(" ", max(w, 0))
 	for i := range out {
-		out[i] = strings.Repeat(" ", max(w, 0))
+		out[i] = line
 	}
 	return out
 }
@@ -56,12 +57,13 @@ func boxc(r Rect, bc, title, hint, foot string, body []string) []string {
 	}
 	out := make([]string, 0, r.H)
 	out = append(out, edge("╭", "╮", title, hint))
+	side := b.r("│")
 	for i := 0; i < r.H-2; i++ {
 		s := ""
 		if i < len(body) {
 			s = body[i]
 		}
-		out = append(out, b.r("│")+fit(s, r.W-2)+b.r("│"))
+		out = append(out, side+fit(s, r.W-2)+side)
 	}
 	return append(out, edge("╰", "╯", foot, ""))
 }

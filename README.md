@@ -25,6 +25,7 @@ And the half-finished change in your other worktree is invisible until you `cd` 
 busygit puts those answers side by side:
 
 - **Branches against their base.** Each branch shows how far it is ahead of / behind the branch it came from (`develop +3`), and merged branches show the PR that merged them (`#41`).
+- **Local changes in another terminal.** The active tab watches the Git metadata and worktree root, even while another pane has focus. A check every 3 seconds catches missed events and edits in nested folders.
 - **Local vs. origin at a glance.** `↑2` to push, `↓1` to pull, `↑1 ↓2` when diverged, `∅` never pushed, `✗` deleted on the remote. The commit graph marks the very same commits with `↑`/`↓` next to their hashes. busygit fetches by itself every 5 minutes while its window is focused and idle, without a dialog, so these stay current; the top bar shows when origin was last fetched.
 - **Uncommitted work in every worktree.** A `±5` column tells you which branches have changes lying around. Select one to browse them as a folder tree with a diff.
 

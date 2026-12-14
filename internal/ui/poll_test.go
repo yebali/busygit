@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -87,10 +88,53 @@ func TestPollSkipsWhenUnchanged(t *testing.T) {
 	if m.gen != gen+2 || !strings.Contains(out, h[:7]) {
 		t.Fatalf("ref change not picked up: gen %d\n%s", m.gen, out)
 	}
-	// 초점이 없으면 검사하지 않는다.
-	r.Write(r.Dir, "new2.txt", "n\n")
-	drive(t, m, tea.BlurMsg{}, pollTick{})
-	if m.gen != gen+2 {
-		t.Fatal("polled while blurred")
+}
+
+func TestPollWhileBlurredOnlyChecksLocalChanges(t *testing.T) {
+	t.Parallel()
+	r := mainDevelopRepo(t)
+	m := repoModel(t, r, r.Dir)
+	m.focused = false
+	m.d.Snap.FetchedAt = time.Time{}
+	r.Write(r.Dir, "new.txt", "n\n")
+	drive(t, m, pollTick{})
+	if m.d.Snap.HereBranch().WT.Dirty != 1 || !m.bgFetchAt.IsZero() {
+		t.Fatalf("blurred poll: dirty %d, last fetch %v", m.d.Snap.HereBranch().WT.Dirty, m.bgFetchAt)
+	}
+}
+
+func TestPollRefreshesRepeatedEdits(t *testing.T) {
+	t.Parallel()
+	r := mainDevelopRepo(t)
+	r.Write(r.Dir, "f1.txt", "firstEdit\n")
+	m := repoModel(t, r, r.Dir)
+	if out := drive(t, m, key("3")); !strings.Contains(out, "firstEdit") {
+		t.Fatal("initial diff missing")
+	}
+	snap := m.d.Snap
+	m.bgFetchAt = m.now()
+	r.Write(r.Dir, "f1.txt", "secondEdit\n")
+	out := drive(t, m, pollTick{})
+	if m.d.Snap != snap || !strings.Contains(out, "secondEdit") || strings.Contains(out, "firstEdit") {
+		t.Fatalf("expected the new diff without reloading the snapshot (reloaded %v)", snap != m.d.Snap)
+	}
+}
+
+func TestChangeDuringCheckIsRetriedAfterBusyOperation(t *testing.T) {
+	t.Parallel()
+	r := mainDevelopRepo(t)
+	m := repoModel(t, r, r.Dir)
+	_, cmd := m.Update(repoChanged{})
+	first := cmd()
+	r.Git("branch", "feature/second")
+	m.busyOp = "checkout"
+	drive(t, m, repoChanged{}, first, repoChanged{})
+	if !m.recheck || m.checking || m.d.Snap.Get("feature/second") != nil {
+		t.Fatal("should wait for the busy operation to finish")
+	}
+	m.busyOp = ""
+	drive(t, m)
+	if m.recheck || m.checking || m.d.Snap.Get("feature/second") == nil {
+		t.Fatal("pending change was lost")
 	}
 }

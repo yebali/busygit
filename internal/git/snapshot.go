@@ -62,6 +62,8 @@ type Branch struct {
 type Snapshot struct {
 	Top        string // 저장소의 기본 작업 트리
 	Dir        string // 현재 실행 중인 작업 트리
+	GitDir     string // 현재 작업 트리의 Git 관리 폴더
+	CommonDir  string // 작업 트리들이 공유하는 Git 관리 폴더
 	Here       string // Dir의 브랜치명이며 HEAD가 분리되면 빈 문자열
 	Name       string // 저장소 이름
 	Branches   []*Branch
@@ -109,12 +111,13 @@ func Load(ctx context.Context, dir string) (*Snapshot, error) {
 	if out, err := r.Out(ctx, "rev-parse", "--is-inside-work-tree"); err != nil || out != "true" {
 		return nil, ErrNotRepo
 	}
-	loc, err := r.Out(ctx, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
+	loc, err := r.Out(ctx, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--absolute-git-dir")
 	if err != nil {
 		return nil, err
 	}
-	top, common, _ := strings.Cut(loc, "\n")
-	s := &Snapshot{Dir: filepath.FromSlash(top)}
+	top, rest, _ := strings.Cut(loc, "\n")
+	common, gd, _ := strings.Cut(rest, "\n")
+	s := &Snapshot{Dir: filepath.FromSlash(top), CommonDir: filepath.FromSlash(common), GitDir: filepath.FromSlash(gd)}
 	if here, err := r.Out(ctx, "symbolic-ref", "-q", "--short", "HEAD"); err == nil {
 		s.Here = here
 	}

@@ -137,3 +137,21 @@ func TestNoteChipSitsOnSelectedRow(t *testing.T) {
 		t.Fatalf("no fallback chip above the key line: %q", l)
 	}
 }
+
+func BenchmarkView(b *testing.B) {
+	for _, tc := range []struct {
+		name string
+		w, h int
+	}{{"wide", 160, 50}, {"narrow", 70, 35}} {
+		b.Run(tc.name, func(b *testing.B) {
+			m := fakeWith(fakeData(), tc.w, tc.h)
+			b.Cleanup(m.cancel)
+			pump(m, tea.WindowSizeMsg{Width: tc.w, Height: tc.h})
+			_ = m.View()
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = m.View()
+			}
+		})
+	}
+}
