@@ -8,7 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The key-hint line lists the keys of the focused pane, between : ? and q.
+// TestKeyHintsFollowPane 에서는 키 안내는 초점 창의 키를 시작 기호와 q 사이에 표시한다.
 func TestKeyHintsFollowPane(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(withTags(fakeData()), 160, 50)
@@ -26,7 +26,7 @@ func TestKeyHintsFollowPane(t *testing.T) {
 		if m.focus = c.focus; m.tagView != c.tags {
 			m.switchView()
 		}
-		line := ansi.Strip(m.renderKeys(0, 1<<10)) // the line as drawn, wide enough for every entry
+		line := ansi.Strip(m.renderKeys(0, 1<<10)) // 모든 항목을 표시할 수 있는 너비의 실제 출력
 		for _, s := range append([]string{": commands", "? all keys", "q quit"}, c.has...) {
 			if !strings.Contains(line, s) {
 				t.Errorf("focus %v tags %v: missing %q in %q", c.focus, c.tags, s, line)
@@ -60,7 +60,7 @@ func TestKeyHintsVim(t *testing.T) {
 			t.Errorf("Files: missing %q in %q", s, line)
 		}
 	}
-	c.focus = FocusDTree // the same list in the Diff pane's tree
+	c.focus = FocusDTree // 변경 내용 창의 트리에서도 같은 목록을 쓴다.
 	if line := ansi.Strip(c.renderKeys(0, 1<<10)); !strings.Contains(line, "V range") {
 		t.Errorf("diff tree: missing \"V range\" in %q", line)
 	}
@@ -83,7 +83,7 @@ func TestKeyHintsPending(t *testing.T) {
 	if line := strings.TrimSpace(ansi.Strip(c.renderKeys(0, 1<<10))); !strings.HasSuffix(line, "-- RANGE --") {
 		t.Errorf("range: %q", line)
 	}
-	// narrow: the indicator stays, hints give way
+	// 좁으면 표시를 유지하고 안내를 줄인다.
 	if line := strings.TrimSpace(ansi.Strip(m.renderKeys(0, 40))); !strings.HasSuffix(line, "5d") {
 		t.Errorf("narrow pending: %q", line)
 	}

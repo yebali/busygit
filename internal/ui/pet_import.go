@@ -16,22 +16,20 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Importing copies a pack into the pets folder: its pet.json and the strips that file
-// names, nothing else. The copy is checked like an installed pack before it takes the
-// place of one with the same ID, so the folder it came from can be deleted afterwards.
+// 펫 폴더에는 pet.json과 여기에 지정된 이미지만 복사한다. 복사본을 검증한 뒤 같은 ID의 팩을 교체하므로 설치 후 원본 폴더를 지워도 된다.
 
 type petImported struct {
-	ids    []string // imported pack IDs, in the order they were found
-	issues []string // packs that were skipped, with the reason
-	err    error    // set when nothing was imported
+	ids    []string // 발견 순서대로 나열한 설치 ID
+	issues []string // 건너뛴 팩과 사유
+	alerts []string // 복구 경로와 정리 실패는 다른 팩의 결과와 별도로 알린다.
+	err    error    // 아무것도 가져오지 못했을 때의 오류
 }
 
 func petImportCmd(dir string, paths []string) tea.Cmd {
 	return func() tea.Msg { return importPets(dir, paths) }
 }
 
-// importPets imports every pack found at paths into dir. A path is a pack folder, a folder
-// of packs such as another pets folder, or a pack's pet.json.
+// importPets 는 팩 폴더, 팩을 모은 폴더 또는 pet.json에서 찾은 팩을 dir로 가져온다.
 func importPets(dir string, paths []string) petImported {
 	var res petImported
 	var found []string
@@ -43,7 +41,7 @@ func importPets(dir string, paths []string) petImported {
 		found = append(found, packs...)
 	}
 	for _, src := range found {
-		id, err := importPetPack(src, dir)
+		id, err := res.importPetPack(src, dir)
 		switch {
 		case err != nil:
 			res.issues = append(res.issues, filepath.Base(src)+": "+err.Error())
@@ -68,8 +66,7 @@ func isPetFile(path string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-// findPetPacks lists the pack folders at path: the folder itself when it has a pet.json,
-// otherwise each subfolder that has one.
+// findPetPacks 는 pet.json이 있으면 해당 폴더를, 없으면 pet.json이 있는 하위 폴더들을 반환한다.
 func findPetPacks(path string) ([]string, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -101,9 +98,8 @@ func findPetPacks(path string) ([]string, error) {
 	return packs, nil
 }
 
-// importPetPack copies the pack in src to dir/<id>, where id comes from its pet.json, so the
-// source folder may have any name.
-func importPetPack(src, dir string) (string, error) {
+// importPetPack 은 원본 폴더명과 무관하게 pet.json의 ID로 설치 폴더를 정한다.
+func (res *petImported) importPetPack(src, dir string) (string, error) {
 	b, err := petPack{dir: src}.readFile("pet.json", petManifestSize)
 	var head struct {
 		ID string `json:"id"`
@@ -124,17 +120,17 @@ func importPetPack(src, dir string) (string, error) {
 	}
 	target := filepath.Join(dir, id)
 	if sameFolder(src, target) {
-		return id, nil // already installed from this very folder
+		return id, nil // 이미 설치된 폴더 자체다.
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", errors.New("couldn't create the pets folder")
 	}
-	// Folders starting with a dot are not packs, so the half-made copy is never listed.
+	// 점으로 시작하는 임시 폴더는 목록에서 제외되므로 복사 중인 팩이 노출되지 않는다.
 	stage, err := os.MkdirTemp(dir, ".import-"+id+"-")
 	if err != nil {
 		return "", errors.New("couldn't write to the pets folder")
 	}
-	defer os.RemoveAll(stage)
+	defer func() { _ = os.RemoveAll(stage) }() // 설치가 끝나면 임시 경로는 사라지며, 실패 시에는 원래 오류를 유지한다.
 	for _, name := range pack.files() {
 		limit := int64(petPNGSize)
 		if name == "pet.json" {
@@ -142,22 +138,22 @@ func importPetPack(src, dir string) (string, error) {
 		}
 		b, err := pack.readFile(name, limit)
 		if err == nil {
-			err = os.WriteFile(filepath.Join(stage, name), b, 0o644)
+			err = os.WriteFile(filepath.Join(stage, name), b, 0o600)
 		}
 		if err != nil {
 			return "", errors.New("couldn't copy " + name)
 		}
 	}
-	if _, err := readPetManifest(stage, id); err != nil { // the source changed while it was copied
+	if _, err := readPetManifest(stage, id); err != nil { // 복사 중 원본이 바뀐 경우
 		return "", err
 	}
-	if err := replaceFolder(stage, target); err != nil {
+	if err := res.replaceFolder(stage, target, os.Rename); err != nil {
 		return "", errors.New("couldn't replace the installed " + id)
 	}
 	return id, nil
 }
 
-// files is pet.json and every strip the manifest refers to.
+// files 는 pet.json과 명세에 나오는 모든 이미지 파일을 반환한다.
 func (p petPack) files() []string {
 	names := []string{"pet.json"}
 	for _, clip := range p.clips {
@@ -181,31 +177,37 @@ func sameFolder(a, b string) bool {
 	return err == nil && os.SameFile(x, y)
 }
 
-// replaceFolder moves stage to target. An existing target is moved aside first and put
-// back if the move fails, so a failed import leaves the installed pack as it was.
-func replaceFolder(stage, target string) error {
-	if _, err := os.Lstat(target); errors.Is(err, fs.ErrNotExist) {
-		return os.Rename(stage, target)
+// replaceFolder 는 기존 폴더를 옮겨 둔 뒤 stage를 target으로 이동한다. 실패하면 이전 폴더의 복원을 시도한다.
+func (res *petImported) replaceFolder(stage, target string, rename func(string, string) error) error {
+	if _, err := os.Lstat(target); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return rename(stage, target)
+		}
+		return err
 	}
 	aside, err := os.MkdirTemp(filepath.Dir(target), ".replaced-")
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(aside)
 	old := filepath.Join(aside, filepath.Base(target))
-	if err := os.Rename(target, old); err != nil {
-		return err
+	if err := rename(target, old); err != nil {
+		return errors.Join(err, os.Remove(aside))
 	}
-	if err := os.Rename(stage, target); err != nil {
-		_ = os.Rename(old, target)
-		return err
+	if err := rename(stage, target); err != nil {
+		if restoreErr := rename(old, target); restoreErr != nil {
+			// 이전 팩이 남아 있으므로 이 경로에서는 백업을 정리하지 않는다.
+			res.alerts = append(res.alerts, "Could not restore "+filepath.Base(target)+". Recover the previous pack from "+printable(old))
+			return errors.Join(err, restoreErr)
+		}
+		return errors.Join(err, os.Remove(aside))
+	}
+	if err := os.RemoveAll(aside); err != nil {
+		res.alerts = append(res.alerts, "Installed "+filepath.Base(target)+". Could not remove the old backup at "+printable(aside))
 	}
 	return nil
 }
 
-// droppedPaths reads text dropped or pasted onto the terminal as one or more existing
-// absolute paths, or returns nil. Terminals quote a path that has spaces ("…" or '…'),
-// escape the spaces with backslashes (macOS) or send file:// URLs.
+// droppedPaths 는 붙여넣거나 끌어 놓은 텍스트에서 존재하는 절대 경로들을 읽는다. 따옴표, 이스케이프한 공백, file:// URL을 지원하며 실패하면 nil이다.
 func droppedPaths(text string) []string {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -243,13 +245,13 @@ func unquote(s string) string {
 	return s
 }
 
-// expandPath turns a file:// URL into a path and ~ into the home folder.
+// expandPath 는 file:// URL을 경로로, ~를 홈 폴더로 바꾼다.
 func expandPath(s string) string {
 	if strings.HasPrefix(s, "file://") {
 		if u, err := url.Parse(s); err == nil && u.Path != "" {
 			s = u.Path
 			if runtime.GOOS == "windows" {
-				s = filepath.FromSlash(strings.TrimPrefix(s, "/")) // file:///C:/x is C:\x
+				s = filepath.FromSlash(strings.TrimPrefix(s, "/")) // Windows 드라이브 앞의 슬래시를 제거한다.
 			}
 		}
 	}
@@ -264,8 +266,7 @@ func expandPath(s string) string {
 	return filepath.Clean(s)
 }
 
-// typedPath is the folder named in the Import field: like a dropped path, but it may also
-// be relative to the working folder.
+// typedPath 는 가져오기 칸의 경로를 해석한다. 작업 폴더 기준의 상대 경로도 허용한다.
 func typedPath(s string) string {
 	p := expandPath(unquote(strings.TrimSpace(s)))
 	if p == "" {
@@ -277,8 +278,7 @@ func typedPath(s string) string {
 	return p
 }
 
-// splitDropped splits several dropped paths the way a shell would: on spaces outside quotes,
-// with backslash escapes except on Windows, where a backslash separates folders.
+// splitDropped 는 따옴표 밖 공백으로 경로를 나눈다. Windows에서는 역슬래시를 폴더 구분자로, 그 외에는 이스케이프로 처리한다.
 func splitDropped(s string) []string {
 	var toks []string
 	var b strings.Builder
@@ -317,8 +317,7 @@ func splitDropped(s string) []string {
 	return toks
 }
 
-// folderMatches completes the last part of a typed path to the folders that start with it,
-// ignoring case. It returns the typed text with each folder name in place of that part.
+// folderMatches 는 대소문자를 무시하고 입력한 마지막 부분으로 시작하는 폴더를 찾아 앞 경로에 붙여 반환한다.
 func folderMatches(typed string) []string {
 	cut := strings.LastIndexAny(typed, petPathSeparators) + 1
 	head, prefix := typed[:cut], strings.ToLower(typed[cut:])
@@ -332,7 +331,7 @@ func folderMatches(typed string) []string {
 	}
 	sep := string(filepath.Separator)
 	if i := strings.LastIndexAny(head, petPathSeparators); i >= 0 {
-		sep = head[i : i+1] // keep the separator the path was typed with
+		sep = head[i : i+1] // 입력에 사용한 구분자를 유지한다.
 	}
 	var out []string
 	for _, e := range entries {
@@ -360,8 +359,7 @@ func isFolder(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// petPackCount is how many packs importing path would find: 1 for a pack folder, otherwise
-// the subfolders that are packs.
+// petPackCount 는 가져올 팩 수를 반환한다. 팩 폴더 자체면 1이고 아니면 팩인 하위 폴더 수다.
 func petPackCount(path string) int {
 	packs, err := findPetPacks(path)
 	if err != nil {
@@ -370,8 +368,7 @@ func petPackCount(path string) int {
 	return len(packs)
 }
 
-// commonPrefix is the longest start the strings share, ignoring case; it keeps the case of
-// the first string.
+// commonPrefix 는 대소문자를 무시한 최장 공통 접두어를 첫 문자열의 표기로 반환한다.
 func commonPrefix(list []string) string {
 	if len(list) == 0 {
 		return ""

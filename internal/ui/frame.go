@@ -13,18 +13,19 @@ import (
 
 func blank(w, h int) []string {
 	out := make([]string, max(h, 0))
+	line := strings.Repeat(" ", max(w, 0))
 	for i := range out {
-		out[i] = strings.Repeat(" ", max(w, 0))
+		out[i] = line
 	}
 	return out
 }
 
-// box is a bordered box. Each line is exactly r.W columns. n is the number key that jumps straight to that pane, shown before the title.
+// box 는 각 줄이 정확히 r.W칸인 테두리 창이다. 제목 앞에 바로 가기 숫자 n을 표시한다.
 func box(r Rect, n int, title, hint, foot string, focus bool, body []string) []string {
 	return boxp(r, n, fg(cFg).bold().r(title), hint, foot, focus, body)
 }
 
-// boxp is box with an already-painted title.
+// boxp 는 이미 색을 입힌 제목으로 창을 그린다.
 func boxp(r Rect, n int, title, hint, foot string, focus bool, body []string) []string {
 	bc, head := cLine, fg(cDim).r(strconv.Itoa(n))+" "
 	if focus {
@@ -33,7 +34,7 @@ func boxp(r Rect, n int, title, hint, foot string, focus bool, body []string) []
 	return boxc(r, bc, head+title, hint, foot, body)
 }
 
-// boxc is a box that takes a border color and an already-painted title.
+// boxc 는 테두리 색과 이미 색을 입힌 제목을 받아 창을 그린다.
 func boxc(r Rect, bc, title, hint, foot string, body []string) []string {
 	if r.W < 4 || r.H < 2 {
 		return blank(r.W, r.H)
@@ -41,7 +42,7 @@ func boxc(r Rect, bc, title, hint, foot string, body []string) []string {
 	b := fg(bc)
 	edge := func(l, rgt, left, right string) string {
 		in := r.W - 2
-		left = ansi.Truncate(left, max(in-3, 0), "…") // "─ " and " " are attached before and after
+		left = ansi.Truncate(left, max(in-3, 0), "…") // 앞에 "─ "를, 뒤에 공백을 붙인다.
 		if left != "" {
 			left = b.r("─ ") + left + " "
 		}
@@ -56,17 +57,18 @@ func boxc(r Rect, bc, title, hint, foot string, body []string) []string {
 	}
 	out := make([]string, 0, r.H)
 	out = append(out, edge("╭", "╮", title, hint))
+	side := b.r("│")
 	for i := 0; i < r.H-2; i++ {
 		s := ""
 		if i < len(body) {
 			s = body[i]
 		}
-		out = append(out, b.r("│")+fit(s, r.W-2)+b.r("│"))
+		out = append(out, side+fit(s, r.W-2)+side)
 	}
 	return append(out, edge("╰", "╯", foot, ""))
 }
 
-// overlay overlays top at (x,y) of base. Line width stays the same.
+// overlay 는 줄 너비를 유지하며 base의 (x,y)에 top을 덧그린다.
 func overlay(base, top []string, x, y int) []string {
 	out := append([]string(nil), base...)
 	for i, t := range top {
@@ -83,7 +85,7 @@ func overlay(base, top []string, x, y int) []string {
 		tw := ansi.StringWidth(t)
 		left := ansi.Truncate(line, max(x, 0), "")
 		left += strings.Repeat(" ", max(x-ansi.StringWidth(left), 0))
-		// a wide character straddling the edge is left by TruncateLeft, so cut one more column to erase it
+		// TruncateLeft가 경계에 걸친 넓은 문자를 남기므로 한 칸 더 잘라낸다.
 		right := ansi.TruncateLeft(line, x+tw, "")
 		for k := x + tw + 1; ansi.StringWidth(right) > bw-ansi.StringWidth(left)-tw && k <= bw; k++ {
 			right = ansi.TruncateLeft(line, k, "")
@@ -112,11 +114,10 @@ func ago(now, t time.Time) string {
 
 type keyHint struct{ k, label string }
 
-// paneNames names the panes a list's ← goes back to, for the key hints.
+// paneNames 는 왼쪽 키로 돌아갈 창의 이름을 안내에 제공한다.
 var paneNames = map[Focus]string{FocusTree: "branches", FocusGraph: "commits", FocusFiles: "files"}
 
-// keyHints is the key-hint line for the focused pane: its main keys, most used first, between : and ? (which lead to every key) and q.
-// When width runs short, entries are dropped from the end.
+// keyHints 는 초점 창의 주요 키를 사용 빈도순으로 나열한다. 폭이 부족하면 뒤부터 생략한다.
 func (m *Model) keyHints() []keyHint {
 	if m.searchingFiles() != nil {
 		return []keyHint{{"", "↑↓ prev·next"}, {"enter", "select"}, {"esc", "cancel"}}
@@ -132,7 +133,7 @@ func (m *Model) keyHints() []keyHint {
 		}
 		pane = []keyHint{{"", "↑↓→ move"}, {"enter", "files"}, {"space", "checkout"}, {"[ ]", "tags"}, {"/", "search"}, {"f", "fetch"}, {"p", "pull"}, {"P", "push"},
 			{"b", "new branch"}, {"w", "worktree"}, {"d", "delete"}, {"r", "rebase"}, {"m", "merge"}, {"B", "change base"}, {"y", "copy path"}}
-	case FocusGraph: // branch keys act on the branch whose chip the cursor last landed on
+	case FocusGraph: // 브랜치 키는 커서가 마지막으로 닿은 이름표의 브랜치에 적용한다.
 		pane = []keyHint{{"", "↑↓ move  ← branches"}, {"enter", "files"}, {"space", "checkout"}, {"b", "new branch"}, {"w", "worktree"}, {"r", "rebase"}, {"m", "merge"}, {"f", "fetch"}}
 		if m.searchTarget() == FocusDTree {
 			pane = slices.Insert(pane, 2, keyHint{"/", "search files"})
@@ -163,15 +164,15 @@ func (m *Model) renderKeys(y, w int) string {
 	var b strings.Builder
 	x, full := 0, w
 	ind := m.vimIndicator()
-	if ind != "" { // the indicator keeps its place at the right end; hints give way
+	if ind != "" { // 오른쪽 끝의 표시를 유지하고 키 안내를 줄인다.
 		w = max(w-len(ind)-2, 0)
 	}
 	for i, h := range m.keyHints() {
 		var s string
-		switch {
-		case h.k == ":":
+		switch h.k {
+		case ":":
 			s = sty{bg: cBg2}.r(" " + fg(cKey).bold().on(cBg2).r(":") + sty{bg: cBg2}.r(" commands ") + fg(cMut).on(cBg2).r("(ctrl+p)") + sty{bg: cBg2}.r(" "))
-		case h.k == "":
+		case "":
 			s = fg(cMut).r(h.label)
 		default:
 			s = fg(cKey).bold().r(h.k) + fg(cMut).r(" "+h.label)
@@ -211,18 +212,17 @@ func (m *Model) renderKeys(y, w int) string {
 
 var chipStyle = map[ToastKind]struct{ c, ic string }{ToastOK: {cWt, "✓"}, ToastTip: {cKey, "›"}}
 
-// spot is a screen cell.
+// spot 은 화면의 한 칸이다.
 type spot struct{ x, y int }
 
-// anchorAt records where a note attaches (x is the end of the row's name) when the row is the selected one of the focused pane.
+// anchorAt 은 초점 창의 선택 행에서 알림을 붙일 이름 끝 위치를 기록한다.
 func (m *Model) anchorAt(f Focus, sel bool, x, y int) {
 	if sel && m.focus == f {
 		m.anchor = &spot{x, y}
 	}
 }
 
-// renderToast draws the current note or result: a chip right after the name on the focused pane's selected row (what it is about),
-// or at the bottom right when there is no such row. It never takes keys. (An error is a dialog: errBox.)
+// renderToast 는 선택 행의 이름 뒤나 오른쪽 아래에 키를 받지 않는 알림을 그린다. 오류는 별도 창에 표시한다.
 func (m *Model) renderToast(screen []string) []string {
 	if m.t == nil {
 		return screen
@@ -238,7 +238,7 @@ func (m *Model) renderToast(screen []string) []string {
 	for _, l := range lines {
 		cw = max(cw, ansi.StringWidth(l)+2)
 	}
-	at := spot{m.w - cw - 1, m.h - 1 - len(lines)} // no row to attach to: above the key line
+	at := spot{m.w - cw - 1, m.h - 1 - len(lines)} // 붙일 행이 없으면 키 안내 위에 놓는다.
 	if a := m.anchor; a != nil && m.mod == nil {
 		at = spot{max(min(a.x+1, m.w-1-cw), 0), min(a.y, m.h-1-len(lines))}
 	}

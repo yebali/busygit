@@ -6,7 +6,7 @@ import (
 	"github.com/yebali/busygit/internal/gittest"
 )
 
-// divergedDevelop has develop checked out in work with a local commit (local.txt), and one more commit on origin/develop (remote.txt), fetched.
+// divergedDevelop 은 로컬과 원격 develop에 각각 커밋을 추가하고 원격을 가져온 상태다.
 func divergedDevelop(t *testing.T) (r *gittest.Repo, local, remote string) {
 	r = mainDevelop(t)
 	r.Git("switch", "-q", "develop")
@@ -22,7 +22,7 @@ func divergedDevelop(t *testing.T) (r *gittest.Repo, local, remote string) {
 func TestResetToOriginCheckedOutKeepsUncommitted(t *testing.T) {
 	t.Parallel()
 	r, local, remote := divergedDevelop(t)
-	r.Write(r.Dir, "f1.txt", "edited\n") // untouched by the reset
+	r.Write(r.Dir, "f1.txt", "edited\n") // 초기화해도 유지할 파일
 	s := mustLoad(t, r.Dir)
 	if err := ResetToOrigin(ctx, Runner{Dir: s.Top}, s.Get("develop")); err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func TestResetToOriginCheckedOutKeepsUncommitted(t *testing.T) {
 	}
 }
 
-// reset --keep refuses when an uncommitted change sits on a file the reset would change, and nothing moves.
+// TestResetToOriginKeepRefusesOverwrite 에서는 미커밋 파일을 덮어써야 하면 reset --keep은 아무것도 바꾸지 않는다.
 func TestResetToOriginKeepRefusesOverwrite(t *testing.T) {
 	t.Parallel()
 	r, local, _ := divergedDevelop(t)
@@ -52,7 +52,7 @@ func TestResetToOriginKeepRefusesOverwrite(t *testing.T) {
 	}
 }
 
-// A commit made after the branch was read is never dropped.
+// TestResetToOriginCheckedOutMoved 에서는 브랜치를 읽은 뒤 생긴 커밋을 삭제하지 않는다.
 func TestResetToOriginCheckedOutMoved(t *testing.T) {
 	t.Parallel()
 	r, _, _ := divergedDevelop(t)

@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/yebali/busygit/internal/gittest"
 )
 
 func TestLinkedWorktreeRebaseMergeAndCleanup(t *testing.T) {
@@ -37,6 +39,11 @@ func TestLinkedWorktreeRebaseMergeAndCleanup(t *testing.T) {
 	if r.Git("rev-parse", "HEAD^2") != tip || r.Git("show", "HEAD:feature.txt") != "feature change" {
 		t.Fatal("merge lost the feature tip or content")
 	}
+	checkMergedWorktreeCleanup(t, r, name, path, merged, base)
+}
+
+func checkMergedWorktreeCleanup(t *testing.T, r *gittest.Repo, name, path, merged, base string) {
+	t.Helper()
 	r.Git("push", "-q", "origin", "develop")
 	s, plan := planFor(t, r.Dir, name, ScopeLocal)
 	if plan.Force {

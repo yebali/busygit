@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -37,14 +38,14 @@ func TestPetBuiltIns(t *testing.T) {
 	}
 }
 
-// installTestPack installs a copy of the built-in Cat under dir, with the folder name as its ID.
+// installTestPack 은 내장 고양이를 dir에 복사하고 폴더명을 ID로 사용한다.
 func installTestPack(t *testing.T, dir, name string) {
 	t.Helper()
 	entries, err := petArt.ReadDir("petart/cat")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
@@ -63,7 +64,7 @@ func installTestPack(t *testing.T, dir, name string) {
 				t.Fatal(err)
 			}
 		}
-		if err := os.WriteFile(filepath.Join(dir, entry.Name()), body, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, entry.Name()), body, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -71,13 +72,12 @@ func installTestPack(t *testing.T, dir, name string) {
 
 func writeTestPet(t *testing.T, dir, manifest string) {
 	t.Helper()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "pet.json"), []byte(manifest), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "pet.json"), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
-
 }
 
 func TestPetPackRestoresAcrossRemovalAndReinstall(t *testing.T) {
@@ -104,15 +104,7 @@ func TestPetPackRestoresAcrossRemovalAndReinstall(t *testing.T) {
 	if i := key.kind; i == 0 || art.packs[i].id != want.Kind {
 		t.Fatalf("saved pet was not loaded on startup: %+v", key)
 	}
-	for _, graphics := range []bool{true, false} {
-		key.graphics = graphics
-		plugin := art.tile(key)
-		builtin := key
-		builtin.kind = art.packs.index("cat")
-		if len(plugin.spans) == 0 || !bytes.Equal(plugin.img.Pix, art.tile(builtin).img.Pix) || art.rejected[key.kind] != "" {
-			t.Fatal("rendered pack differs from the installed sprite")
-		}
-	}
+	checkPluginFrames(t, art, key)
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -135,14 +127,15 @@ func TestPetPackRestoresAcrossRemovalAndReinstall(t *testing.T) {
 
 func TestPetPackRequiresEachBaseAnimation(t *testing.T) {
 	t.Parallel()
-	dir := filepath.Join(t.TempDir(), "test-pet")
-	installTestPack(t, dir, "Test Pet")
-	file, err := os.ReadFile(filepath.Join(dir, "pet.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, missing := range []string{"walk", "run", "fly", "land"} {
 		t.Run(missing, func(t *testing.T) {
+			t.Parallel()
+			dir := filepath.Join(t.TempDir(), "test-pet")
+			installTestPack(t, dir, "Test Pet")
+			file, err := fs.ReadFile(os.DirFS(dir), "pet.json")
+			if err != nil {
+				t.Fatal(err)
+			}
 			var pack map[string]any
 			if err := json.Unmarshal(file, &pack); err != nil {
 				t.Fatal(err)
@@ -186,12 +179,12 @@ func TestPetPackSheetFailureAndRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := filepath.Join(dir, "walk.png")
-	walk, err := os.ReadFile(file)
+	walk, err := fs.ReadFile(os.DirFS(dir), "walk.png")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, sheet := range [][]byte{nil, tiny.Bytes(), walk[:len(walk)/2]} {
-		if err := os.WriteFile(file, sheet, 0o644); err != nil {
+		if err := os.WriteFile(file, sheet, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		m.openPetSettings()
@@ -213,7 +206,7 @@ func TestPetPackReadsCarryAsFly(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "test-pet")
 	installTestPack(t, dir, "Test Pet")
-	file, err := os.ReadFile(filepath.Join(dir, "pet.json"))
+	file, err := fs.ReadFile(os.DirFS(dir), "pet.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,5 +219,18 @@ func TestPetPackReadsCarryAsFly(t *testing.T) {
 	packs, issues := discoverPets(filepath.Dir(dir))
 	if len(issues) != 0 || len(packs) != len(builtInPets)+1 || packs[len(packs)-1].clipIndex("fly") != 2 {
 		t.Fatalf("pack naming fly carry: %d packs, %v", len(packs), issues)
+	}
+}
+
+func checkPluginFrames(t *testing.T, art *petRenderer, key petFrameKey) {
+	t.Helper()
+	for _, graphics := range []bool{true, false} {
+		key.graphics = graphics
+		plugin := art.tile(key)
+		builtin := key
+		builtin.kind = art.packs.index("cat")
+		if len(plugin.spans) == 0 || !bytes.Equal(plugin.img.Pix, art.tile(builtin).img.Pix) || art.rejected[key.kind] != "" {
+			t.Fatal("rendered pack differs from the installed sprite")
+		}
 	}
 }

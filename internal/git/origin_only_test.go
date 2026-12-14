@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// pushedByOthers makes feature/remote exist only on origin (pushed from a clone) next to develop and feature/both, which are also local.
+// pushedByOthers 는 develop과 feature/both를 양쪽에 두고 feature/remote는 원격에만 만든다.
 func pushedByOthers(t *testing.T) (*Snapshot, string) {
 	r := mainDevelop(t)
 	r.Git("branch", "feature/both", "develop")

@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -34,6 +35,7 @@ func TestPollTracksExternalTagChanges(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // 패키지 전역 imeIn과 imeOut을 교체한다.
 func TestFocusTriggersReload(t *testing.T) {
 	r := mainDevelopRepo(t)
 	m := repoModel(t, r, r.Dir)
@@ -63,15 +65,15 @@ func TestPollSkipsWhenUnchanged(t *testing.T) {
 	t.Parallel()
 	r := mainDevelopRepo(t)
 	m := repoModel(t, r, r.Dir)
-	m.bgFetchAt = m.now() // no background fetch in this test (TestAutoFetch covers it)
+	m.bgFetchAt = m.now() // 자동 가져오기는 TestAutoFetch에서 따로 검증한다.
 	gen := m.gen
-	m.d.Log = append(m.d.Log, git.Commit{Hash: hx("sentinel"), Subject: "sentinel"}) // rereading history makes it disappear
+	m.d.Log = append(m.d.Log, git.Commit{Hash: hx("sentinel"), Subject: "sentinel"}) // 이력을 다시 읽으면 사라진다.
 	m.logChanged()
 	drive(t, m, pollTick{})
 	if m.gen != gen {
 		t.Fatalf("reloaded without change: gen %d → %d", gen, m.gen)
 	}
-	// if only files changed, reread just the status and leave history as is
+	// 파일만 바뀌면 상태만 갱신하고 이력은 유지한다.
 	r.Write(r.Dir, "new.txt", "n\n")
 	drive(t, m, pollTick{})
 	if m.gen != gen+1 || m.d.Snap.HereBranch().WT.Dirty != 1 {
@@ -80,16 +82,59 @@ func TestPollSkipsWhenUnchanged(t *testing.T) {
 	if m.commit(hx("sentinel")) == nil {
 		t.Fatal("log re-read for a dirty-only change")
 	}
-	// if a ref tip changes, history is reread too
+	// 참조가 바뀌면 이력도 갱신한다.
 	h := r.CommitFile("c.txt", "c\n", "c2")
 	out := drive(t, m, pollTick{})
 	if m.gen != gen+2 || !strings.Contains(out, h[:7]) {
 		t.Fatalf("ref change not picked up: gen %d\n%s", m.gen, out)
 	}
-	// no check when not focused
-	r.Write(r.Dir, "new2.txt", "n\n")
-	drive(t, m, tea.BlurMsg{}, pollTick{})
-	if m.gen != gen+2 {
-		t.Fatal("polled while blurred")
+}
+
+func TestPollWhileBlurredOnlyChecksLocalChanges(t *testing.T) {
+	t.Parallel()
+	r := mainDevelopRepo(t)
+	m := repoModel(t, r, r.Dir)
+	m.focused = false
+	m.d.Snap.FetchedAt = time.Time{}
+	r.Write(r.Dir, "new.txt", "n\n")
+	drive(t, m, pollTick{})
+	if m.d.Snap.HereBranch().WT.Dirty != 1 || !m.bgFetchAt.IsZero() {
+		t.Fatalf("blurred poll: dirty %d, last fetch %v", m.d.Snap.HereBranch().WT.Dirty, m.bgFetchAt)
+	}
+}
+
+func TestPollRefreshesRepeatedEdits(t *testing.T) {
+	t.Parallel()
+	r := mainDevelopRepo(t)
+	r.Write(r.Dir, "f1.txt", "firstEdit\n")
+	m := repoModel(t, r, r.Dir)
+	if out := drive(t, m, key("3")); !strings.Contains(out, "firstEdit") {
+		t.Fatal("initial diff missing")
+	}
+	snap := m.d.Snap
+	m.bgFetchAt = m.now()
+	r.Write(r.Dir, "f1.txt", "secondEdit\n")
+	out := drive(t, m, pollTick{})
+	if m.d.Snap != snap || !strings.Contains(out, "secondEdit") || strings.Contains(out, "firstEdit") {
+		t.Fatalf("expected the new diff without reloading the snapshot (reloaded %v)", snap != m.d.Snap)
+	}
+}
+
+func TestChangeDuringCheckIsRetriedAfterBusyOperation(t *testing.T) {
+	t.Parallel()
+	r := mainDevelopRepo(t)
+	m := repoModel(t, r, r.Dir)
+	_, cmd := m.Update(repoChanged{})
+	first := cmd()
+	r.Git("branch", "feature/second")
+	m.busyOp = "checkout"
+	drive(t, m, repoChanged{}, first, repoChanged{})
+	if !m.recheck || m.checking || m.d.Snap.Get("feature/second") != nil {
+		t.Fatal("should wait for the busy operation to finish")
+	}
+	m.busyOp = ""
+	drive(t, m)
+	if m.recheck || m.checking || m.d.Snap.Get("feature/second") == nil {
+		t.Fatal("pending change was lost")
 	}
 }

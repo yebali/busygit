@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
@@ -8,18 +9,16 @@ import (
 	"github.com/yebali/busygit/internal/git"
 )
 
-// stageJob is a stage or unstage already shown on screen, waiting for git.
+// stageJob 은 화면에 먼저 표시하고 Git 실행을 기다리는 스테이징이나 해제 작업이다.
 type stageJob struct {
 	dir string
 	fs  []git.FileChange
-	on  bool // stage; false unstages
+	on  bool // 참이면 스테이징하고 거짓이면 해제한다.
 }
 
 type stageDone struct{ err error }
 
-// stageNow shows fs staged (on) or unstaged in l at once, then queues the git command. Jobs run one at a time, since they share
-// git's index lock, so keys pressed in a row all go through; once the queue is empty the state is reread to match git.
-// The job at the head of m.stageQ is the one running.
+// stageNow 는 목록에 먼저 반영하고 Git 명령을 대기열에 넣는다. 인덱스 잠금을 공유하므로 맨 앞 작업부터 하나씩 실행하고 모두 끝나면 상태를 다시 읽는다.
 func (m *Model) stageNow(l *fileList, src chgSource, fs []git.FileChange, on bool) tea.Cmd {
 	if !on {
 		if fs = slices.DeleteFunc(fs, func(f git.FileChange) bool { return !f.Staged }); len(fs) == 0 {
@@ -37,13 +36,13 @@ func (m *Model) stageNow(l *fileList, src chgSource, fs []git.FileChange, on boo
 	for i := range l.files {
 		if f := &l.files[i]; in[f.Path] {
 			f.Staged = on
-			if f.Status == 'A' { // a new file is untracked again once unstaged
+			if f.Status == 'A' { // 새 파일의 스테이징을 해제하면 다시 미추적 상태가 된다.
 				f.Untracked = !on
 			}
 		}
 	}
 	l.marks = nil
-	m.fEdits++ // file reads started before this are out of date
+	m.fEdits++ // 이전에 시작한 파일 읽기는 오래된 결과다.
 	m.stageQ = append(m.stageQ, stageJob{src.Dir, fs, on})
 	if running {
 		return nil
@@ -51,7 +50,7 @@ func (m *Model) stageNow(l *fileList, src chgSource, fs []git.FileChange, on boo
 	return m.runStage()
 }
 
-// runStage runs the job at the head of the queue, with the jobs right behind it that do the same in the same folder folded in (a held key queues many).
+// runStage 는 맨 앞 작업과 같은 폴더에서 같은 동작을 하는 연속 작업을 합쳐 실행한다.
 func (m *Model) runStage() tea.Cmd {
 	j := &m.stageQ[0]
 	for len(m.stageQ) > 1 && m.stageQ[1].dir == j.dir && m.stageQ[1].on == j.on {
@@ -62,14 +61,13 @@ func (m *Model) runStage() tea.Cmd {
 	if j.on {
 		op, label = git.Stage, "Staging"
 	}
-	spin := m.startSpin() // before busyOp is set, or it finds a spinner already "running"
+	spin := m.startSpin() // 이미 실행 중이라고 판단하지 않도록 busyOp를 설정하기 전에 호출한다.
 	m.busyOp = label
-	ctx, r, fs := m.ctx, git.Runner{Dir: j.dir}, j.fs
-	return tea.Batch(spin, func() tea.Msg { return stageDone{err: op(ctx, r, fs)} })
+	r, fs := git.Runner{Dir: j.dir}, j.fs
+	return tea.Batch(spin, m.command(func(ctx context.Context) tea.Msg { return stageDone{err: op(ctx, r, fs)} }))
 }
 
-// applyStage drops the job that ran and runs the next. With none left it ends like any operation that moves no ref: a light reread brings the screen to what git has (quitting instead, if asked meanwhile).
-// A failure drops the jobs after it, which would build on a state git doesn't have.
+// applyStage 는 완료한 작업을 빼고 다음 작업을 실행한다. 끝나면 상태만 다시 읽거나 요청에 따라 종료한다. 실패하면 잘못된 상태를 전제로 하는 후속 작업을 버린다.
 func (m *Model) applyStage(msg stageDone) tea.Cmd {
 	if m.stageQ = m.stageQ[1:]; msg.err != nil {
 		m.stageQ = nil

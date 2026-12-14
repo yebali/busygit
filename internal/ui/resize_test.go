@@ -10,13 +10,13 @@ import (
 	"github.com/yebali/busygit/internal/state"
 )
 
-// Pane sizes change only by dragging a border. [ ] { } do not change pane size ({ } move tabs, [ ] switch to tags).
+// TestResizeKeysDoNothing 에서는 창 크기는 경계 드래그로만 바뀐다. 중괄호는 탭 이동, 대괄호는 태그 전환에 쓴다.
 func TestResizeKeysDoNothing(t *testing.T) {
 	t.Parallel()
 	m := cartModel(t, false)
 	drive(t, m)
 	p := m.p
-	for _, f := range []string{"", "right"} { // in the Branches pane and the Commits pane
+	for _, f := range []string{"", "right"} { // 브랜치 창과 커밋 창에서 확인
 		if f != "" {
 			drive(t, m, key(f))
 		}
@@ -39,7 +39,7 @@ func TestResizeLimitShowsReason(t *testing.T) {
 		t.Fatalf("LW=%d", m.p.LW)
 	}
 	drive(t, m, tea.MouseReleaseMsg{X: 3, Y: 10, Button: tea.MouseLeft})
-	ty := m.p.Tree.Y + m.p.TH // between the Branches pane and the Uncommitted pane
+	ty := m.p.Tree.Y + m.p.TH // 브랜치 창과 미커밋 창 사이
 	out = drive(t, m,
 		tea.MouseClickMsg{X: 10, Y: ty, Button: tea.MouseLeft},
 		tea.MouseMotionMsg{X: 10, Y: 0, Button: tea.MouseLeft})
@@ -89,7 +89,7 @@ func TestDragSplitter(t *testing.T) {
 	if got := state.Load(sp).Left; got != float64(lw+10)/160 {
 		t.Fatalf("saved %v", got)
 	}
-	th, ty := m.p.TH, m.p.Tree.Y+m.p.TH // the border between the Branches pane and the Uncommitted pane can also be dragged
+	th, ty := m.p.TH, m.p.Tree.Y+m.p.TH // 브랜치 창과 미커밋 창 사이 경계도 드래그할 수 있다.
 	drive(t, m,
 		tea.MouseClickMsg{X: 10, Y: ty, Button: tea.MouseLeft},
 		tea.MouseMotionMsg{X: 10, Y: ty + 4, Button: tea.MouseLeft},
@@ -99,7 +99,7 @@ func TestDragSplitter(t *testing.T) {
 	}
 }
 
-// Hovering or dragging a border shows no size-number hint. Only the border color changes.
+// TestBorderShowsNoSizeLabel 에서는 경계에 포인터를 올리거나 끌면 크기 표시 없이 색만 바뀐다.
 func TestBorderShowsNoSizeLabel(t *testing.T) {
 	t.Parallel()
 	m := cartModel(t, false)

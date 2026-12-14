@@ -9,43 +9,47 @@ import (
 	"sync"
 )
 
-// Kind is where a branch tip sits relative to the base lane.
+// Kind 는 기준 브랜치의 줄기에 대한 끝 커밋의 위치를 나타낸다.
 type Kind int
 
+// KindRoot 는 루트 브랜치를 origin 기준으로 분류할 때 쓴다.
 const (
-	KindRoot   Kind = iota // root: relative to origin
-	KindSame               // same as the base tip
-	KindBehind             // no commits, below the base's first-parent lane
-	KindMerged             // side branch that came in via a merge
-	KindAhead              // has commits and diverged
+	KindRoot   Kind = iota // 루트는 origin과 비교
+	KindSame               // 기준과 끝 커밋이 같음
+	KindBehind             // 추가 커밋 없이 기준의 첫 부모 경로에서 뒤처짐
+	KindMerged             // 병합으로 합류한 브랜치
+	KindAhead              // 자체 커밋이 있고 갈라짐
 )
 
+// Rel 은 기준 브랜치와의 관계와 앞서거나 뒤처진 커밋 수를 담는다.
 type Rel struct {
 	Kind          Kind
-	Against       string // ref compared against: origin/<root> | <stacked base> | <root> (no origin)
+	Against       string // 비교 대상은 원격 루트, 로컬 상위 브랜치 또는 원격이 없는 로컬 루트
 	Ahead, Behind int
-	PR            string // Merged: "#424" or the short hash of the merge commit
-	MergeHash     string // Merged: the merge that brought this branch in on the base's first-parent lane
+	PR            string // 병합 시 PR 번호 또는 짧은 병합 커밋 해시
+	MergeHash     string // 기준의 첫 부모 경로에서 이 브랜치를 합친 커밋
 }
 
-// OriKind is the relationship between local and origin/<same name>.
+// OriKind 는 로컬과 같은 이름의 원격 브랜치 간 관계다.
 type OriKind int
 
+// OriNone 은 대응하는 원격 브랜치가 없는 상태다.
 const (
-	OriNone OriKind = iota // no remote
-	OriGone                // deleted on the remote
+	OriNone OriKind = iota // 원격 없음
+	OriGone                // 원격에서 삭제됨
 	OriSame
-	OriIn  // origin is ahead (to pull)
-	OriOut // local is ahead (to push)
-	OriDiv // diverged
+	OriIn  // 원격이 앞섬
+	OriOut // 로컬이 앞섬
+	OriDiv // 서로 갈라짐
 )
 
+// OriRel 은 같은 이름의 로컬 브랜치와 원격 브랜치 사이의 관계를 담는다.
 type OriRel struct {
 	Kind          OriKind
 	Ahead, Behind int
 }
 
-// Against is the reference to measure ahead/behind/merged against: origin/<root> if the base is a root (the local root if there is no origin), the local base if it is a stacked branch.
+// Against 는 비교할 참조를 반환한다. 루트는 원격을 우선하고 없으면 로컬을 쓰며, 쌓인 브랜치는 로컬 기준을 쓴다.
 func Against(s *Snapshot, b *Branch) string {
 	base := s.Get(b.Base)
 	if base == nil {
@@ -68,7 +72,7 @@ func againstTip(s *Snapshot, b *Branch) string {
 	return base.Tip
 }
 
-// counts is the number of commits (only in a, only in b) of a...b.
+// counts 는 a와 b에만 있는 커밋 수를 각각 반환한다.
 func counts(ctx context.Context, r Runner, a, b string) (int, int, error) {
 	out, err := r.Out(ctx, "rev-list", "--left-right", "--count", a+"..."+b)
 	if err != nil {
@@ -80,7 +84,7 @@ func counts(ctx context.Context, r Runner, a, b string) (int, int, error) {
 	return x, y, nil
 }
 
-// resolveBases guesses the base of branches that have no record, or whose recorded branch is gone.
+// resolveBases 는 기록이 없거나 기록된 브랜치가 사라졌을 때 기준을 추정한다.
 func (s *Snapshot) resolveBases(ctx context.Context, r Runner) error {
 	var roots []*Branch
 	for _, n := range RootNames {
@@ -116,7 +120,7 @@ func (s *Snapshot) resolveBases(ctx context.Context, r Runner) error {
 	})
 }
 
-// pickRoot picks among roots at equal distance by prefix, and if still tied, develop (or the first root if there is none).
+// pickRoot 는 거리가 같으면 접두어로 고르고, 그래도 같으면 develop이나 첫 루트를 택한다.
 func pickRoot(tied []string, name string) string {
 	if len(tied) == 1 {
 		return tied[0]
@@ -134,12 +138,12 @@ func pickRoot(tied []string, name string) string {
 
 var prRe = regexp.MustCompile(`#\d+`)
 
-// Classify measures, for each branch, its relationship to its base and to origin.
+// Classify 는 각 브랜치와 기준 및 원격 브랜치의 관계를 계산한다.
 func Classify(ctx context.Context, s *Snapshot) (map[string]Rel, map[string]OriRel, error) {
 	r := Runner{Dir: s.Dir}
 	rels, oris := map[string]Rel{}, map[string]OriRel{}
 	var mu sync.Mutex
-	// shortcut: origin-only branches are classified one by one like local ones (a few git calls each here, plus one rev-list per root in resolveBases); batch them with for-each-ref %(ahead-behind:…) (git 2.41+) if repos with hundreds of origin branches feel slow.
+	// 원격 전용 브랜치도 하나씩 분류한다. 수백 개라서 느리면 Git 2.41 이상의 for-each-ref %(ahead-behind:…)로 묶을 수 있다.
 	err := each(s.All(), func(b *Branch) error {
 		rel, err := classifyOne(ctx, r, s, b)
 		if err != nil {
@@ -170,7 +174,7 @@ func classifyOne(ctx context.Context, r Runner, s *Snapshot, b *Branch) (Rel, er
 	}
 	at := againstTip(s, b)
 	rel := Rel{Against: Against(s, b)}
-	if at == "" { // the repository has no root
+	if at == "" { // 루트가 없는 저장소
 		rel.Kind = KindAhead
 		return rel, nil
 	}
@@ -186,36 +190,7 @@ func classifyOne(ctx context.Context, r Runner, s *Snapshot, b *Branch) (Rel, er
 		rel.Kind = KindAhead
 		return rel, nil
 	}
-	// The tip is in the base history. Among the commits on base's first-parent lane that descend from the tip, if the bottom-most one has the tip as its first parent the branch is on the lane (Behind); otherwise that commit is the merge that brought the tip in.
-	out, err := r.Out(ctx, "rev-list", "--first-parent", "--ancestry-path", "--parents", b.Tip+".."+at)
-	if err != nil {
-		return rel, err
-	}
-	ls := lines(out)
-	if len(ls) == 0 {
-		// The tip entered a merge commit on the base lane by a path other than the second parent (merged after commits were added to the PR, etc.).
-		// Find the bottom-most first-parent-lane commit that descends from the tip.
-		if ls, err = firstParentsContaining(ctx, r, b.Tip, at); err != nil || len(ls) == 0 {
-			return rel, err
-		}
-	}
-	f := strings.Fields(ls[len(ls)-1])
-	if len(f) > 1 && f[1] == b.Tip {
-		rel.Kind = KindBehind
-		return rel, nil
-	}
-	rel.Kind, rel.MergeHash = KindMerged, f[0]
-	if b.OriginOnly { // nothing shows the PR of a branch only on origin; skip one git call per stale merged branch
-		return rel, nil
-	}
-	subj, err := r.Out(ctx, "log", "-1", "--format=%s", f[0])
-	if err != nil {
-		return rel, err
-	}
-	if rel.PR = prRe.FindString(subj); rel.PR == "" {
-		rel.PR = f[0][:7]
-	}
-	return rel, nil
+	return classifyAncestor(ctx, r, b, at, rel)
 }
 
 func originRel(ctx context.Context, r Runner, b *Branch) (OriRel, error) {
@@ -240,8 +215,7 @@ func originRel(ctx context.Context, r Runner, b *Branch) (OriRel, error) {
 	return o, err
 }
 
-// Ordered lines up branches by a single rule (roots are not grouped separately either):
-// in progress (root, worktree, commits ahead, newly created) → behind without commits → merged. Within a group, most recent commit first.
+// Ordered 는 루트를 따로 묶지 않고 진행 중, 추가 커밋 없이 뒤처짐, 병합 완료 순으로 정렬한다. 각 그룹에서는 최신 커밋이 먼저 온다.
 func Ordered(bs []*Branch, rels map[string]Rel) []*Branch {
 	out := slices.Clone(bs)
 	group := func(b *Branch) int {
@@ -262,7 +236,7 @@ func Ordered(bs []*Branch, rels map[string]Rel) []*Branch {
 	return out
 }
 
-// firstParentsContaining returns the commits on at's first-parent lane that descend from tip, as "hash parents…" lines, newest first.
+// firstParentsContaining 은 at의 첫 부모 경로 중 tip의 후손을 해시와 부모 목록으로 최신순 반환한다.
 func firstParentsContaining(ctx context.Context, r Runner, tip, at string) ([]string, error) {
 	fp, err := r.Out(ctx, "rev-list", "--first-parent", "--parents", tip+".."+at)
 	if err != nil {
@@ -283,4 +257,36 @@ func firstParentsContaining(ctx context.Context, r Runner, tip, at string) ([]st
 		}
 	}
 	return out, nil
+}
+
+func classifyAncestor(ctx context.Context, r Runner, b *Branch, at string, rel Rel) (Rel, error) {
+	// 끝 커밋을 포함하는 기준의 첫 부모 경로에서 가장 오래된 후손을 찾는다. 끝 커밋이 그 행의 첫 부모면 뒤처진 상태이고, 아니면 그 행이 병합 지점이다.
+	out, err := r.Out(ctx, "rev-list", "--first-parent", "--ancestry-path", "--parents", b.Tip+".."+at)
+	if err != nil {
+		return rel, err
+	}
+	ls := lines(out)
+	if len(ls) == 0 {
+		// PR에 커밋이 더해지면 끝 커밋이 병합의 두 번째 부모와 다를 수 있다. 기준의 첫 부모 경로에서 가장 오래된 후손을 찾는다.
+		if ls, err = firstParentsContaining(ctx, r, b.Tip, at); err != nil || len(ls) == 0 {
+			return rel, err
+		}
+	}
+	f := strings.Fields(ls[len(ls)-1])
+	if len(f) > 1 && f[1] == b.Tip {
+		rel.Kind = KindBehind
+		return rel, nil
+	}
+	rel.Kind, rel.MergeHash = KindMerged, f[0]
+	if b.OriginOnly { // 원격 전용 브랜치는 PR을 표시하지 않으므로 Git 호출을 생략한다.
+		return rel, nil
+	}
+	subj, err := r.Out(ctx, "log", "-1", "--format=%s", f[0])
+	if err != nil {
+		return rel, err
+	}
+	if rel.PR = prRe.FindString(subj); rel.PR == "" {
+		rel.PR = f[0][:7]
+	}
+	return rel, nil
 }

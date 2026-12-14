@@ -10,21 +10,19 @@ import (
 	"github.com/yebali/busygit/internal/git"
 )
 
-// TreeRow is one row of the Branches pane. If Ghost is set, it is the create dialog's new-branch slot (B is nil).
-// Group is the "origin only" title row (B is nil); below it come the branches that exist only on origin (B.OriginOnly).
-// In the tags view every row is a tag (T).
+// TreeRow 는 브랜치 창의 한 행이다. 생성 예정 자리와 원격 전용 그룹 제목은 B가 nil이고, 태그 보기에서는 각 행에 T를 사용한다.
 type TreeRow struct {
 	B       *git.Branch
 	T       *git.Tag
-	Pending string // not selectable until git creates the branch
+	Pending string // Git에서 브랜치를 만들기 전에는 선택할 수 없다.
 	Ghost   bool
 	Group   bool
 }
 
-// originGroup is m.sel while the "origin only" title row is selected. It has a space, so no branch can have this name.
+// originGroup 은 원격 전용 그룹 제목의 선택 값이다. 공백이 있어 브랜치명과 겹치지 않는다.
 const originGroup = "origin only"
 
-// id is what m.sel holds while the row is selected ("" for the new-branch slot).
+// id 는 선택 시 m.sel에 저장할 값이다. 생성 예정 자리는 빈 문자열이다.
 func (r TreeRow) id() string {
 	switch {
 	case r.Group:
@@ -37,8 +35,7 @@ func (r TreeRow) id() string {
 	return ""
 }
 
-// treeRows is the list of local branches ordered by a single rule (git.Ordered), then the "origin only" group ordered the same way.
-// While the create dialog is open, the new-branch slot is placed right below base.
+// treeRows 는 로컬과 원격 전용 그룹을 각각 git.Ordered 순으로 나열한다. 생성 창을 열면 기준 바로 아래에 새 자리를 넣는다.
 func (m *Model) treeRows() []TreeRow {
 	if !m.tagView {
 		return m.branchRows()
@@ -50,7 +47,7 @@ func (m *Model) treeRows() []TreeRow {
 	return out
 }
 
-// branchRows is the branches view of the pane. The pane is sized by it in both views, so switching to tags keeps the layout.
+// branchRows 는 브랜치 보기의 행을 반환한다. 태그 보기에서도 이 목록을 기준으로 크기를 정한다.
 func (m *Model) branchRows() []TreeRow {
 	var out []TreeRow
 	_, gb := m.ghostOf()
@@ -63,7 +60,7 @@ func (m *Model) branchRows() []TreeRow {
 	if a := m.activity; a.running && a.row != originGroup && m.d.Snap.Get(a.row) == nil && m.d.Snap.GetOriginOnly(a.row) == nil {
 		out = append(out, TreeRow{Pending: a.row})
 	}
-	if !m.hasOrigin() && !(m.activity.row == originGroup && m.activity.running) {
+	if !m.hasOrigin() && (m.activity.row != originGroup || !m.activity.running) {
 		return out
 	}
 	out = append(out, TreeRow{Group: true})
@@ -84,7 +81,7 @@ func (m *Model) treeIndex(rows []TreeRow) int {
 	return -1
 }
 
-// treeMove moves the selected row by d (skipping the new-branch slot row). It returns true if it moved.
+// treeMove 는 생성 예정 자리를 건너뛰며 선택을 d만큼 옮긴다. 이동하면 true를 반환한다.
 func (m *Model) treeMove(d int) bool {
 	rows := m.treeRows()
 	i := m.treeIndex(rows)
@@ -97,7 +94,7 @@ func (m *Model) treeMove(d int) bool {
 	return false
 }
 
-// choose selects a branch (or a tag) and makes the list follow its row, switching the pane to the view that lists it. The Uncommitted pane shows that branch's uncommitted changes.
+// choose 는 브랜치나 태그를 선택하고 해당 보기와 행으로 이동한다. 선택한 브랜치의 미커밋 변경도 반영한다.
 func (m *Model) choose(name string) {
 	if name != "" && strings.HasPrefix(name, tagPrefix) != m.tagView {
 		m.tagView, m.otherSel = !m.tagView, m.sel
@@ -111,7 +108,7 @@ func (m *Model) choose(name string) {
 
 func (m *Model) treeKey(k string) (tea.Cmd, bool) {
 	switch k {
-	case "up": // going up from the top row leads to the Folder pane
+	case "up": // 첫 행에서 위로 가면 폴더 창으로 이동한다.
 		if !m.treeMove(-1) && m.p.WD.H > 0 {
 			m.focus = FocusWD
 		}
@@ -120,7 +117,7 @@ func (m *Model) treeKey(k string) (tea.Cmd, bool) {
 	case "left":
 	case "right":
 		return m.toGraph(), true
-	case "enter": // to the branch's uncommitted changes if it has any (the Files pane for the ✓ branch, the Diff pane's tree for another worktree's), otherwise to the commit graph. On the "origin only" title row, fold or open the group.
+	case "enter": // 변경이 있으면 현재 브랜치는 파일 창, 다른 작업 트리는 변경 내용 창의 트리로 이동한다. 없으면 그래프로 가며 원격 그룹 제목에서는 접힘을 전환한다.
 		if m.sel == originGroup {
 			m.foldOrigin()
 			return nil, true
@@ -138,8 +135,7 @@ func (m *Model) treeKey(k string) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// abText is the right-hand column of a row: the compared branch (base) in 8 cells + ahead/behind in 8 cells. For a merged branch, where it was merged (PR/commit).
-// The root has no base to compare with, so it is left empty (the difference from origin is shown as ↑N ↓N after the name). If bare, the base name is omitted.
+// abText 는 오른쪽 열에 기준과 앞섬·뒤처짐을 각각 8칸으로 표시한다. 병합된 경우 PR이나 커밋을 표시하고 루트는 비운다. bare이면 기준명을 생략한다.
 func (m *Model) abText(b *git.Branch, bare bool) string {
 	r := m.d.Rels[b.Name]
 	pad := strings.Repeat(" ", 8)
@@ -177,8 +173,7 @@ func (m *Model) abText(b *git.Branch, bare bool) string {
 	return left + num(r.Ahead, r.Behind, ac)
 }
 
-// tag is a tag after the name. If must, it is shown even if the name has to be shortened; otherwise only when the whole name fits.
-// If short is set (origin marker), its short form claims space before any other tag, and is expanded to the long form if the whole name fits and room remains.
+// tag 는 이름 뒤의 꼬리표다. must이면 이름을 줄여서라도 표시한다. 원격의 짧은 표기를 먼저 확보하고 이름이 다 들어가면 긴 표기로 확장한다.
 type tag struct {
 	s     string
 	must  bool
@@ -207,10 +202,10 @@ func (m *Model) tags(b *git.Branch) []tag {
 	if !b.Root && !b.Recorded {
 		t = append(t, tag{s: opt.r("guessed"), must: false})
 	}
-	if m.fetching { // while fetching, origin is moving, so the comparison is hidden
+	if m.fetching { // 가져오는 중에는 원격 위치가 바뀌므로 비교를 숨긴다.
 		return t
 	}
-	// Difference from origin: nothing if equal, otherwise ↑ commits to push ↓ commits to pull
+	// 원격과 같으면 비우고 다르면 ↑로 푸시할 수를, ↓로 받을 수를 표시한다.
 	up, dn := oriArrows(o)
 	var s string
 	switch o.Kind {
@@ -230,7 +225,7 @@ func (m *Model) tags(b *git.Branch) []tag {
 	return t
 }
 
-// noRemote returns the long and short forms of the no-remote (∅) / deleted-on-remote (✗) tag, shared by the Branches pane and the Commits pane chips. "" otherwise.
+// noRemote 는 원격 없음(∅)과 원격 삭제(✗)의 긴 표기와 짧은 표기를 반환한다. 그 외에는 빈 문자열이다.
 func (m *Model) noRemote(b *git.Branch) (long, short string) {
 	opt := fg(cMut)
 	switch m.d.Ori[b.Name].Kind {
@@ -244,7 +239,7 @@ func (m *Model) noRemote(b *git.Branch) (long, short string) {
 	return "", ""
 }
 
-// nameText paints the name (underlining the matched part while searching).
+// nameText 는 이름을 칠하고 검색 중에는 일치 부분에 밑줄을 긋는다.
 func (m *Model) nameText(b *git.Branch, bold bool) string {
 	c := m.color(b.Name)
 	if b.OriginOnly && !bold {
@@ -264,7 +259,7 @@ func (m *Model) color(name string) string {
 	return cUnnamed
 }
 
-// treeFit is the pane width at which no branch row is truncated (border included). It sets the default width of the left column.
+// treeFit 은 테두리까지 포함해 모든 브랜치가 잘리지 않는 너비로 왼쪽 열의 기본값을 정한다.
 func (m *Model) treeFit() int {
 	w, cw := 0, m.dirtyW()
 	for _, b := range m.d.Snap.Branches {
@@ -277,7 +272,7 @@ func (m *Model) treeFit() int {
 	return w + 2
 }
 
-// dirtyW is the width of the changed-file-count column (" ±16"), including the leading space. It is 0 when no branch has changed files, so the column is omitted.
+// dirtyW 는 앞 공백을 포함한 변경 파일 수 열의 너비다. 변경 파일이 전혀 없으면 0으로 열을 생략한다.
 func (m *Model) dirtyW() int {
 	w := 0
 	for _, b := range m.d.Snap.Branches {
@@ -288,8 +283,7 @@ func (m *Model) dirtyW() int {
 	return w
 }
 
-// treeLine draws one branch row in w cells. When narrow, it shortens the start of the name (what tells branches apart is the end of the name) and keeps the right-hand column.
-// Before the right-hand column, the changed-file-count column (±16) sits at the same position on every row.
+// treeLine 은 브랜치 한 행을 w칸에 그린다. 좁으면 이름 앞쪽을 줄이고 오른쪽 열과 그 앞의 변경 파일 수 정렬을 유지한다.
 func (m *Model) treeLine(b *git.Branch, w int) string {
 	sel := b.Name == m.sel
 	mark := " "
@@ -316,37 +310,7 @@ func (m *Model) treeLine(b *git.Branch, w int) string {
 	}
 	name := m.nameText(b, sel)
 	nw := ansi.StringWidth(name)
-	tags, used := m.tags(b), 0
-	use := make([]string, len(tags)) // form used for each tag ("" = not shown)
-	fits := func(n int, must bool) bool {
-		keep := nw // name cells that cannot be given up to tags
-		if must {
-			keep = min(nw, 10)
-		}
-		return used+n <= avail-keep
-	}
-	take := func(i int, s string) { use[i], used = s, used+ansi.StringWidth(s)+1 }
-	// Space priority: origin marker (short form) → status tag (even if the name shrinks to 10 cells) → origin long form only if the whole name fits → the rest
-	for i, t := range tags {
-		if t.short != "" && fits(ansi.StringWidth(t.short)+1, true) {
-			take(i, t.short)
-		}
-	}
-	for i, t := range tags {
-		if t.short == "" && t.must && fits(ansi.StringWidth(t.s)+1, true) {
-			take(i, t.s)
-		}
-	}
-	for i, t := range tags {
-		if d := ansi.StringWidth(t.s) - ansi.StringWidth(t.short); use[i] != "" && use[i] != t.s && fits(d, false) {
-			use[i], used = t.s, used+d
-		}
-	}
-	for i, t := range tags {
-		if !t.must && fits(ansi.StringWidth(t.s)+1, false) {
-			take(i, t.s)
-		}
-	}
+	use, used := fitBranchTags(m.tags(b), nw, avail)
 	if room := max(avail-used, 1); nw > room {
 		name = ansi.TruncateLeft(name, nw-room+1, fg(cMut).r("…"))
 	}
@@ -375,7 +339,7 @@ func (m *Model) treeLine(b *git.Branch, w int) string {
 	return line
 }
 
-// renderTree draws the whole Branches pane (border included).
+// renderTree 는 테두리를 포함해 브랜치 창 전체를 그린다.
 func (m *Model) renderTree(r Rect) []string {
 	if r.W < 4 || r.H < 2 {
 		return blank(r.W, r.H)
@@ -389,17 +353,7 @@ func (m *Model) renderTree(r Rect) []string {
 		listH--
 	}
 	rows := m.treeRows()
-	if m.tFollow {
-		if i := m.treeIndex(rows); i >= 0 {
-			if i < m.tTop {
-				m.tTop = i
-			} else if i >= m.tTop+listH {
-				m.tTop = i - listH + 1
-			}
-		}
-		m.tFollow = false
-	}
-	m.tTop = max(min(m.tTop, len(rows)-listH), 0)
+	m.followTree(rows, listH)
 	body := append(make([]string, 0, ih), sline...)
 	for i := 0; i < listH; i++ {
 		j := m.tTop + i
@@ -432,27 +386,12 @@ func (m *Model) renderTree(r Rect) []string {
 		} else {
 			body, name = append(body, m.treeLine(rows[j].B, w)), rows[j].B.Name
 		}
-		m.anchorAt(FocusTree, id == m.sel, r.X+min(4+ansi.StringWidth(name), w), y) // mark, dot or ◆, space, name
+		m.anchorAt(FocusTree, id == m.sel, r.X+min(4+ansi.StringWidth(name), w), y) // 표시, 점 또는 ◆, 공백, 이름 순서
 		m.hit(Rect{r.X + 1, y, w, 1}, func(m *Model) tea.Cmd { m.focus = FocusTree; m.choose(id); return nil })
 	}
-	foot := fg(cAhead).r("↑") + fg(cMut).r(" to push  ") + fg(cBehind).r("↓") + fg(cMut).r(" to pull · same as in Commits")
-	if m.tagView {
-		foot = fg(cKey).r("◆") + fg(cMut).r(" tag · newest first · ") + fg(cKey).bold().r("[ ]") + fg(cMut).r(" branches")
-		if len(rows) == 0 && len(body) > len(sline) {
-			body[len(sline)] = fg(cMut).r(" No tags yet")
-		}
-	}
-	if _, symbol, text := m.branchStatus(); text != "" {
-		// Keep the end of a long ref visible even in a narrow Branches pane.
-		verb, detail, _ := strings.Cut(text, " ")
-		room := max(1, w-3-ansi.StringWidth(verb)-3)
-		if n := ansi.StringWidth(detail); n > room {
-			detail = ansi.TruncateLeft(detail, n-room+1, "…")
-		}
-		foot = symbol + " " + fg(cFg).r(verb+" "+detail)
-	}
+	foot := m.treeFooter(w, rows, body, sline)
 	title, ox, ow := m.viewTitle()
-	head := 4 // "╭─ " and the pane number ("2 ")
+	head := 4 // 왼쪽 위 테두리와 창 번호
 	if m.focus == FocusTree {
 		head += 2 // "● "
 	}
@@ -460,7 +399,7 @@ func (m *Model) renderTree(r Rect) []string {
 	return boxp(r, 2, title, fg(cKey).bold().r("/")+fg(cMut).r(" search"), foot, m.focus == FocusTree, body)
 }
 
-// count is a number with its English noun: 1 tab, 2 tabs, 3 branches.
+// count 는 수에 따라 영문 명사의 단수와 복수를 구분한다.
 func count(n int, noun string) string {
 	if n == 1 {
 		return "1 " + noun
@@ -478,7 +417,73 @@ func short(h string) string {
 	return h
 }
 
-// oriArrows are o's ↑ commits to push and ↓ commits to pull, in the symbols and colors of the arrows before hashes in the commit graph.
+// oriArrows 는 그래프 해시 앞과 같은 기호와 색으로 푸시할 수와 받을 수를 표시한다.
 func oriArrows(o git.OriRel) (up, dn string) {
 	return fg(cAhead).bold().r(fmt.Sprintf("↑%d", o.Ahead)), fg(cBehind).bold().r(fmt.Sprintf("↓%d", o.Behind))
+}
+
+func fitBranchTags(tags []tag, nw, avail int) ([]string, int) {
+	used := 0
+	use := make([]string, len(tags)) // 꼬리표별 표기로 빈 문자열이면 숨긴다.
+	fits := func(n, keep int) bool { return used+n <= avail-keep }
+	minimum := min(nw, 10)
+	take := func(i int, s string) { use[i], used = s, used+ansi.StringWidth(s)+1 }
+	// 짧은 원격 표시, 상태 표시, 이름이 다 들어갈 때 긴 원격 표시, 나머지 순으로 공간을 배정한다.
+	for i, t := range tags {
+		if t.short != "" && fits(ansi.StringWidth(t.short)+1, minimum) {
+			take(i, t.short)
+		}
+	}
+	for i, t := range tags {
+		if t.short == "" && t.must && fits(ansi.StringWidth(t.s)+1, minimum) {
+			take(i, t.s)
+		}
+	}
+	for i, t := range tags {
+		if d := ansi.StringWidth(t.s) - ansi.StringWidth(t.short); use[i] != "" && use[i] != t.s && fits(d, nw) {
+			use[i], used = t.s, used+d
+		}
+	}
+	for i, t := range tags {
+		if !t.must && fits(ansi.StringWidth(t.s)+1, nw) {
+			take(i, t.s)
+		}
+	}
+
+	return use, used
+}
+
+func (m *Model) followTree(rows []TreeRow, listH int) {
+	if m.tFollow {
+		if i := m.treeIndex(rows); i >= 0 {
+			if i < m.tTop {
+				m.tTop = i
+			} else if i >= m.tTop+listH {
+				m.tTop = i - listH + 1
+			}
+		}
+		m.tFollow = false
+	}
+	m.tTop = max(min(m.tTop, len(rows)-listH), 0)
+}
+
+func (m *Model) treeFooter(w int, rows []TreeRow, body, sline []string) string {
+	foot := fg(cAhead).r("↑") + fg(cMut).r(" to push  ") + fg(cBehind).r("↓") + fg(cMut).r(" to pull · same as in Commits")
+	if m.tagView {
+		foot = fg(cKey).r("◆") + fg(cMut).r(" tag · newest first · ") + fg(cKey).bold().r("[ ]") + fg(cMut).r(" branches")
+		if len(rows) == 0 && len(body) > len(sline) {
+			body[len(sline)] = fg(cMut).r(" No tags yet")
+		}
+	}
+	if _, symbol, text := m.branchStatus(); text != "" {
+		// 좁은 창에서도 긴 참조의 끝을 보이게 한다.
+		verb, detail, _ := strings.Cut(text, " ")
+		room := max(1, w-3-ansi.StringWidth(verb)-3)
+		if n := ansi.StringWidth(detail); n > room {
+			detail = ansi.TruncateLeft(detail, n-room+1, "…")
+		}
+		foot = symbol + " " + fg(cFg).r(verb+" "+detail)
+	}
+
+	return foot
 }

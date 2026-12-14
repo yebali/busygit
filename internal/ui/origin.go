@@ -15,10 +15,10 @@ import (
 
 const whyOriginOnly = "Only on origin · press space to check it out first"
 
-// originSel is the selected branch if it exists only on origin.
+// originSel 은 원격에만 있는 브랜치를 선택했을 때 해당 브랜치를 반환한다.
 func (m *Model) originSel() *git.Branch { return m.d.Snap.GetOriginOnly(m.sel) }
 
-// hasOrigin reports whether the repository has origin branches at all; without any, the "origin only" group is left out.
+// hasOrigin 은 원격 브랜치가 있는지 확인한다. 없으면 원격 전용 그룹도 숨긴다.
 func (m *Model) hasOrigin() bool {
 	if len(m.d.Snap.OriginOnly) > 0 {
 		return true
@@ -26,12 +26,12 @@ func (m *Model) hasOrigin() bool {
 	return slices.ContainsFunc(m.d.Snap.Branches, func(b *git.Branch) bool { return b.Origin != "" })
 }
 
-// originOpen: the group folds with enter on its title row, and opens while searching so origin branches can be found, and while one of them is selected (after the search closes, or picked in Commits) so the selection stays visible.
+// originOpen 은 제목 행에서 Enter로 접힘을 전환한다. 검색 중이거나 원격 브랜치를 선택한 동안은 펼쳐 둔다.
 func (m *Model) originOpen() bool {
 	return !m.originFold || m.originSel() != nil || m.search != nil && strings.TrimSpace(m.search.q) != ""
 }
 
-// foldOrigin folds or opens the "origin only" group. Folding moves the selection from an origin branch onto the title row.
+// foldOrigin 은 원격 전용 그룹을 접거나 펼친다. 접으면 내부 선택을 제목으로 옮긴다.
 func (m *Model) foldOrigin() {
 	m.originFold = !m.originFold
 	if m.originFold && m.originSel() != nil {
@@ -40,10 +40,10 @@ func (m *Model) foldOrigin() {
 	m.tFollow = true
 }
 
-// age is ago without " ago" ("2h", "3d").
+// age 는 경과 시간에서 ago를 뺀 짧은 표기다.
 func (m *Model) age(t time.Time) string { return strings.TrimSuffix(ago(m.now(), t), " ago") }
 
-// originTags: merged / no commits as for local branches, then the tip's age, or author · age when the whole name fits.
+// originTags 는 병합 여부나 커밋 없음과 경과 시간을 표시하고 공간이 충분하면 작성자도 표시한다.
 func (m *Model) originTags(b *git.Branch) []tag {
 	var t []tag
 	switch m.d.Rels[b.Name].Kind {
@@ -60,7 +60,7 @@ func (m *Model) originTags(b *git.Branch) []tag {
 	return append(t, tag{long, true, age})
 }
 
-// groupLine is the "origin only" title row: ▾ open, ▸ folded (then it names the newest branch), · none when every origin branch is also local.
+// groupLine 은 원격 전용 그룹의 제목 행이다. 접으면 최신 브랜치를, 비어 있으면 none을 표시한다.
 func (m *Model) groupLine(w int) string {
 	sel, n := m.sel == originGroup, len(m.d.Snap.OriginOnly)
 	line := " "
@@ -72,8 +72,8 @@ func (m *Model) groupLine(w int) string {
 	} else {
 		line += " "
 	}
-	switch {
-	case n == 0:
+	switch n {
+	case 0:
 		line += "  " + fg(cDim).bold().r("origin only") + fg(cDim).r(" · none")
 	default:
 		arrow := "▾"
@@ -94,7 +94,7 @@ func (m *Model) groupLine(w int) string {
 	return line
 }
 
-// originAction handles the branch keys while the "origin only" title row or a branch only on origin is selected.
+// originAction 은 원격 전용 그룹의 제목이나 브랜치에서 누른 작업 키를 처리한다.
 func (m *Model) originAction(key string) (tea.Cmd, bool) {
 	if runs[key] == nil {
 		return nil, false
@@ -123,8 +123,7 @@ func (m *Model) originAction(key string) (tea.Cmd, bool) {
 	return m.toast(ToastTip, whyOriginOnly), true
 }
 
-// checkoutOrigin asks where to check out a branch that exists only on origin: here (switches this worktree) or in a new worktree.
-// Both create a local branch that tracks origin/<name>; its base stays guessed, as for any branch without a record.
+// checkoutOrigin 은 현재 폴더와 새 작업 트리 중 체크아웃할 곳을 묻는다. 둘 다 원격을 추적하는 로컬 브랜치를 만들고 기준은 추정한다.
 func (m *Model) checkoutOrigin(o *git.Branch) {
 	name, s := o.Name, m.d.Snap
 	path := git.WorktreePath(s.Top, name)

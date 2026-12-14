@@ -34,7 +34,7 @@ func TestGraphShowsChipsAndColumns(t *testing.T) {
 	}
 }
 
-// The selected tip row lights up and eases back to a faint tint. Ticks run only for the latest selection and stop when the fade ends.
+// TestGraphSelectedTipFades 에서는 최신 선택의 강조만 서서히 옅어지고 전환이 끝나면 갱신을 멈춘다.
 func TestGraphSelectedTipFades(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
@@ -66,7 +66,7 @@ func TestGraphSelectedTipFades(t *testing.T) {
 	if l := row(); !strings.Contains(l, rest) {
 		t.Fatalf("faded %q", l)
 	}
-	// A branch only on origin lights its tip the same way.
+	// 원격 전용 브랜치도 끝 커밋을 같은 방식으로 강조한다.
 	m = fakeWith(withOriginOnly(fakeData()), 160, 50)
 	m.now = clock
 	m.choose("feature/refund")
@@ -76,8 +76,7 @@ func TestGraphSelectedTipFades(t *testing.T) {
 	}
 }
 
-// If equal to origin, origin follows the name; if different, origin/name stands as a separate chip,
-// and each commit in between gets ↑ (to push) or ↓ (to pull) before its hash. Shown even when the branch is not selected.
+// TestGraphOriginMarks 에서는 원격과 같으면 이름 뒤에 origin을 붙이고 다르면 별도 이름표를 쓴다. 선택 여부와 무관하게 사이 커밋에 방향을 표시한다.
 func TestGraphOriginMarks(t *testing.T) {
 	t.Parallel()
 	d := fakeData()
@@ -85,7 +84,7 @@ func TestGraphOriginMarks(t *testing.T) {
 	d.Ori["feature/old-report"] = git.OriRel{Kind: git.OriOut, Ahead: 2}
 	m := fakeWith(d, 160, 50)
 	drive(t, m)
-	out := ansi.Strip(strings.Join(m.renderGraph(m.p.Graph), "\n")) // Commits pane only
+	out := ansi.Strip(strings.Join(m.renderGraph(m.p.Graph), "\n")) // 커밋 창에만 적용
 	for h, want := range map[string]string{"b200000": "↓", "o400000": "↑", "o300000": "↑", "o200000": " ", "d900000": " ", "b100000": " "} {
 		if l := lineWith(out, h); !strings.Contains(l, " "+want+" "+h) {
 			t.Errorf("%s mark want %q: %q", h, want, l)
@@ -102,7 +101,7 @@ func TestGraphOriginMarks(t *testing.T) {
 	}
 }
 
-// A branch without a remote gets no mark before the hash, only a ∅ after its chip (same as the Branches pane).
+// TestGraphNoRemoteBranch 에서는 원격이 없으면 해시 앞을 비우고 이름표 뒤에 ∅만 표시한다.
 func TestGraphNoRemoteBranch(t *testing.T) {
 	t.Parallel()
 	d := fakeData()
@@ -110,7 +109,7 @@ func TestGraphNoRemoteBranch(t *testing.T) {
 	d.Ori["feature/old-report"] = git.OriRel{Kind: git.OriNone}
 	m := fakeWith(d, 160, 50)
 	drive(t, m)
-	if len(m.oriMarks()) != 1 { // only b2, to pull
+	if len(m.oriMarks()) != 1 { // 받을 커밋은 b2 하나
 		t.Errorf("marks %v", m.oriMarks())
 	}
 	out := ansi.Strip(strings.Join(m.renderGraph(m.p.Graph), "\n"))
@@ -130,11 +129,11 @@ func TestDiverge(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	for _, c := range []struct{ a, z, onlyA, onlyZ string }{
-		{"d9", "c3", "d9 d8", "c3 c2 c1"},                         // diverges above the merge (d7)
-		{"d7", "d5", "d7 s2 s1 d6", ""},                           // both parents of the merge
-		{"o4", "d9", "o4 o3 o2 o1", "d9 d8 d7 s2 s1 d6 d5 d4 d3"}, // diverged long ago (nothing below the meeting point d2 is visited)
+		{"d9", "c3", "d9 d8", "c3 c2 c1"},                         // 병합 d7 위에서 갈라짐
+		{"d7", "d5", "d7 s2 s1 d6", ""},                           // 병합의 두 부모
+		{"o4", "d9", "o4 o3 o2 o1", "d9 d8 d7 s2 s1 d6 d5 d4 d3"}, // 오래전 갈라져도 합류점 d2 아래는 방문하지 않는다.
 		{"b2", "b2", "", ""},
-		{"b2", "zz", "", ""}, // outside the loaded history
+		{"b2", "zz", "", ""}, // 읽은 이력 밖
 	} {
 		a, z := m.diverge(hx(c.a), hx(c.z))
 		if short(a) != c.onlyA || short(z) != c.onlyZ {
@@ -191,7 +190,7 @@ func TestGraphCursorSelectsChipBranch(t *testing.T) {
 	}
 }
 
-// Clicking a chip in the Commits pane selects that branch, not that commit (the chip hit is found before the row hit).
+// TestGraphChipClickChoosesBranch 에서는 이름표 클릭은 행보다 우선해 해당 브랜치를 선택한다.
 func TestGraphChipClickChoosesBranch(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)

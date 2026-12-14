@@ -28,6 +28,7 @@ func TestConfigDirectoryForCurrentOS(t *testing.T) {
 }
 
 func TestStateRoundTrip(t *testing.T) {
+	t.Parallel()
 	p := filepath.Join(t.TempDir(), "a", "state.json")
 	want := Sizes{Left: 0.3, Tree: 0.5, Diff: 0.25}
 	if err := Save(p, want); err != nil {
@@ -36,7 +37,7 @@ func TestStateRoundTrip(t *testing.T) {
 	if got := Load(p); got != want {
 		t.Fatalf("got %+v", got)
 	}
-	if err := os.WriteFile(p, []byte("{broken"), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte("{broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if got := Load(p); got != (Sizes{}) {
@@ -48,6 +49,7 @@ func TestStateRoundTrip(t *testing.T) {
 }
 
 func TestDirsRoundTrip(t *testing.T) {
+	t.Parallel()
 	p := filepath.Join(t.TempDir(), "a", "recent.json")
 	want := []string{"/x/b", "/x/a"}
 	if err := SaveDirs(p, want); err != nil {
@@ -56,7 +58,7 @@ func TestDirsRoundTrip(t *testing.T) {
 	if got := LoadDirs(p); len(got) != 2 || got[0] != "/x/b" || got[1] != "/x/a" {
 		t.Fatalf("got %v", got)
 	}
-	if err := os.WriteFile(p, []byte("[broken"), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte("[broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if got := LoadDirs(p); got != nil {
@@ -68,6 +70,7 @@ func TestDirsRoundTrip(t *testing.T) {
 }
 
 func TestMapRoundTrip(t *testing.T) {
+	t.Parallel()
 	p := filepath.Join(t.TempDir(), "a", "accounts.json")
 	if err := SaveMap(p, map[string]string{"https://github.com/o/r.git": "me"}); err != nil {
 		t.Fatal(err)
@@ -75,7 +78,7 @@ func TestMapRoundTrip(t *testing.T) {
 	if got := LoadMap(p); len(got) != 1 || got["https://github.com/o/r.git"] != "me" {
 		t.Fatalf("got %v", got)
 	}
-	if err := os.WriteFile(p, []byte("{broken"), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte("{broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if got := LoadMap(p); got != nil {
@@ -84,6 +87,7 @@ func TestMapRoundTrip(t *testing.T) {
 }
 
 func TestReplacingStateAndFailedRename(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "state.json")
 	for _, sizes := range []Sizes{{Left: 0.4, Tree: 0.6}, {Diff: 0.2}} {
@@ -91,9 +95,9 @@ func TestReplacingStateAndFailedRename(t *testing.T) {
 			t.Fatalf("saving %+v: loaded %+v, err %v", sizes, Load(path), err)
 		}
 	}
-	// A directory in place of the destination causes rename to fail after the temp file is written.
+	// 저장 대상에 디렉터리를 두면 임시 파일을 쓴 뒤 이름 변경이 실패한다.
 	child := filepath.Join(dir, "recent.json")
-	if err := os.Mkdir(child, 0o755); err != nil {
+	if err := os.Mkdir(child, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := SaveDirs(child, []string{"work"}); err == nil {
@@ -106,6 +110,7 @@ func TestReplacingStateAndFailedRename(t *testing.T) {
 }
 
 func TestPetRoundTrip(t *testing.T) {
+	t.Parallel()
 	p := filepath.Join(t.TempDir(), "a", "state.json")
 	if got := LoadPet(p); got != (Pet{}) {
 		t.Fatalf("missing → %+v", got)
@@ -116,5 +121,26 @@ func TestPetRoundTrip(t *testing.T) {
 	}
 	if got := LoadPet(p); got != want {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestNewStatePermissions(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows uses ACLs")
+	}
+	dir := filepath.Join(t.TempDir(), "busygit")
+	path := filepath.Join(dir, "state.json")
+	if err := Save(path, Sizes{}); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]os.FileMode{dir: 0o700, path: 0o600} {
+		info, err := os.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got != want {
+			t.Errorf("%s permissions = %o, want %o", name, got, want)
+		}
 	}
 }

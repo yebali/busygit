@@ -6,9 +6,9 @@ func TestLoadTags(t *testing.T) {
 	t.Parallel()
 	r := mainDevelop(t)
 	old := r.Git("rev-parse", "main")
-	r.Git("tag", "v1.0", "main") // lightweight: dated by its commit
+	r.Git("tag", "v1.0", "main") // 경량 태그는 커밋 날짜를 사용한다.
 	tip := r.Commit("after v1.0")
-	r.GitAt(r.Dir, "tag", "-a", "-m", "release 1.1", "v1.1") // annotated: its own date, peeled to the commit
+	r.GitAt(r.Dir, "tag", "-a", "-m", "release 1.1", "v1.1") // 주석 태그는 자체 날짜와 대상 커밋을 사용한다.
 	s := mustLoad(t, r.Dir)
 	if len(s.Tags) != 2 {
 		t.Fatalf("tags %+v", s.Tags)

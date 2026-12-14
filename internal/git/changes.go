@@ -10,34 +10,36 @@ import (
 	"strings"
 )
 
-// FileChange is one changed file.
+// FileChange 는 변경된 파일 하나를 나타낸다.
 type FileChange struct {
-	Path, From        string // From: the old path if renamed
-	Status            byte   // 'M' 'A' 'D' 'R'
+	Path, From        string // 이름 변경 전 경로
+	Status            byte   // 변경 종류는 'M', 'A', 'D', 'R' 중 하나다.
 	Add, Del          int
 	Binary            bool
 	Staged, Untracked bool
 }
 
+// DiffLine 은 변경 줄의 종류와 변경 전후 줄 번호, 내용을 담는다.
 type DiffLine struct {
 	Kind     byte // ' ' '+' '-' '@'
-	Old, New int  // 0 = none
+	Old, New int  // 해당 줄이 없으면 0
 	Text     string
 }
 
+// FileDiff 는 파일 하나의 변경 내용과 표시가 잘렸는지를 담는다.
 type FileDiff struct {
 	Lines  []DiffLine
 	Binary bool
-	Total  int  // number of +/- lines
-	Cut    bool // only the first DiffLimit lines
+	Total  int  // 추가·삭제된 줄 수
+	Cut    bool // 처음 DiffLimit줄만 포함
 }
 
-// DiffLimit is how many diff lines are read per file. Code files commonly run to 1000 lines, so it is set to 1000.
+// DiffLimit 은 파일마다 읽을 변경 줄 수의 상한이다.
 const DiffLimit = 1000
 
 const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
-// CommitFiles are the files a commit changed relative to its first parent (for a merge, only the incoming changes).
+// CommitFiles 는 첫 부모와 비교한 변경 파일을 반환한다. 병합에서는 들어온 변경만 포함한다.
 func CommitFiles(ctx context.Context, r Runner, hash string) ([]FileChange, error) {
 	ps, err := r.Out(ctx, "rev-list", "--parents", "-n1", hash)
 	if err != nil {
@@ -52,7 +54,7 @@ func CommitFiles(ctx context.Context, r Runner, hash string) ([]FileChange, erro
 	return readFiles(ctx, r, base)
 }
 
-// readFiles appends --name-status and --numstat to the base command and matches files with their counts.
+// readFiles 는 기본 명령에 --name-status와 --numstat를 각각 붙여 파일별 변경량을 연결한다.
 func readFiles(ctx context.Context, r Runner, base []string) ([]FileChange, error) {
 	ns, err := r.raw(ctx, append(slicesClone(base), "--name-status", "-z")...)
 	if err != nil {
@@ -99,7 +101,7 @@ type count struct {
 	bin      bool
 }
 
-// numstat reads --numstat -z output into counts per new path. For a rename, "a\tb\t" is followed by the old and new paths separately.
+// numstat 는 --numstat -z 출력을 새 경로별로 집계한다. 이름 변경 시 두 수치 뒤에 이전 경로와 새 경로가 따로 온다.
 func numstat(ctx context.Context, r Runner, args []string) (map[string]count, error) {
 	b, err := r.raw(ctx, args...)
 	if err != nil {
@@ -127,7 +129,7 @@ func numstat(ctx context.Context, r Runner, args []string) (map[string]count, er
 
 func slicesClone(s []string) []string { return append([]string(nil), s...) }
 
-// CommitDiff is the content of that file's change in the commit relative to its first parent.
+// CommitDiff 는 해당 파일을 커밋의 첫 부모와 비교한 결과를 반환한다.
 func CommitDiff(ctx context.Context, r Runner, hash string, f FileChange) (FileDiff, error) {
 	ps, err := r.Out(ctx, "rev-list", "--parents", "-n1", hash)
 	if err != nil {
@@ -153,45 +155,13 @@ func pathDiff(ctx context.Context, r Runner, base []string, f FileChange) (FileD
 	return ParseDiff(out), nil
 }
 
-// WorktreeFiles are the uncommitted changes in the r.Dir worktree (staged, unstaged, and new files).
+// WorktreeFiles 는 r.Dir에서 스테이징 전후의 변경과 새 파일을 반환한다.
 func WorktreeFiles(ctx context.Context, r Runner) ([]FileChange, error) {
 	st, err := r.raw(ctx, "status", "--porcelain=v2", "-z", "--untracked-files=all")
 	if err != nil {
 		return nil, err
 	}
-	var fs []FileChange
-	for _, e := range statusEntries(st) {
-		switch e.Line[0] {
-		case '1', '2':
-			n := 9 // 1 XY sub mH mI mW hH hI path
-			if e.Line[0] == '2' {
-				n = 10 // 2 XY sub mH mI mW hH hI Xscore path
-			}
-			f := strings.SplitN(e.Line, " ", n)
-			if len(f) < n {
-				continue
-			}
-			x, y := f[1][0], f[1][1]
-			c := FileChange{Path: f[n-1], From: e.Orig, Staged: x != '.', Status: y}
-			if c.Staged {
-				c.Status = x
-			}
-			switch c.Status {
-			case 'T':
-				c.Status = 'M'
-			case 'C':
-				c.Status = 'R'
-			}
-			fs = append(fs, c)
-		case '?':
-			fs = append(fs, FileChange{Path: e.Line[2:], Status: 'A', Untracked: true})
-		case 'u':
-			f := strings.SplitN(e.Line, " ", 11)
-			if len(f) == 11 {
-				fs = append(fs, FileChange{Path: f[10], Status: 'M'})
-			}
-		}
-	}
+	fs := worktreeChanges(st)
 	head := "HEAD"
 	if _, err := r.Out(ctx, "rev-parse", "-q", "--verify", "HEAD"); err != nil {
 		head = emptyTree
@@ -205,7 +175,7 @@ func WorktreeFiles(ctx context.Context, r Runner) ([]FileChange, error) {
 		if f.Untracked {
 			b, err := os.ReadFile(filepath.Join(r.Dir, f.Path))
 			if err != nil {
-				continue // vanished while reading
+				continue // 읽는 도중 사라진 파일
 			}
 			f.Binary = isBinary(b)
 			if !f.Binary {
@@ -229,7 +199,7 @@ func splitLines(s string) []string {
 	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 }
 
-// WorktreeDiff is that file in the r.Dir worktree compared with HEAD. For a new file, the whole content is + lines.
+// WorktreeDiff 는 작업 트리의 파일을 HEAD와 비교한다. 새 파일은 모든 줄을 추가로 표시한다.
 func WorktreeDiff(ctx context.Context, r Runner, f FileChange) (FileDiff, error) {
 	if f.Untracked {
 		b, err := os.ReadFile(filepath.Join(r.Dir, f.Path))
@@ -255,7 +225,7 @@ func WorktreeDiff(ctx context.Context, r Runner, f FileChange) (FileDiff, error)
 	return pathDiff(ctx, r, []string{"diff", "--no-color", "--no-ext-diff", "-M", head}, f)
 }
 
-// add appends lines, but only counts them once the +/- lines exceed DiffLimit.
+// add 는 추가·삭제 줄이 DiffLimit을 넘으면 줄 수만 센다.
 func (d *FileDiff) add(l DiffLine) {
 	if l.Kind == '+' || l.Kind == '-' {
 		d.Total++
@@ -269,7 +239,7 @@ func (d *FileDiff) add(l DiffLine) {
 	d.Lines = append(d.Lines, l)
 }
 
-// ParseDiff turns the unified diff of one file into lines carrying line numbers.
+// ParseDiff 는 파일 하나의 통합 diff를 줄 번호가 붙은 행으로 변환한다.
 func ParseDiff(patch string) FileDiff {
 	var d FileDiff
 	old, nw, in := 0, 0, false
@@ -301,7 +271,7 @@ func ParseDiff(patch string) FileDiff {
 	return d
 }
 
-// hunkStart reads the two starting line numbers from "@@ -o,n +o,n @@".
+// hunkStart 는 구간 헤더에서 변경 전후 시작 줄 번호를 읽는다.
 func hunkStart(s string) (int, int) {
 	f := strings.Fields(s)
 	if len(f) < 3 {
@@ -314,4 +284,41 @@ func hunkStart(s string) (int, int) {
 		return n
 	}
 	return num(f[1]), num(f[2])
+}
+
+func worktreeChanges(st []byte) []FileChange {
+	var fs []FileChange
+	for _, e := range statusEntries(st) {
+		switch e.Line[0] {
+		case '1', '2':
+			n := 9 // 일반 변경 형식 1 XY sub mH mI mW hH hI path
+			if e.Line[0] == '2' {
+				n = 10 // 이름 변경 형식 2 XY sub mH mI mW hH hI Xscore path
+			}
+			f := strings.SplitN(e.Line, " ", n)
+			if len(f) < n {
+				continue
+			}
+			x, y := f[1][0], f[1][1]
+			c := FileChange{Path: f[n-1], From: e.Orig, Staged: x != '.', Status: y}
+			if c.Staged {
+				c.Status = x
+			}
+			switch c.Status {
+			case 'T':
+				c.Status = 'M'
+			case 'C':
+				c.Status = 'R'
+			}
+			fs = append(fs, c)
+		case '?':
+			fs = append(fs, FileChange{Path: e.Line[2:], Status: 'A', Untracked: true})
+		case 'u':
+			f := strings.SplitN(e.Line, " ", 11)
+			if len(f) == 11 {
+				fs = append(fs, FileChange{Path: f[10], Status: 'M'})
+			}
+		}
+	}
+	return fs
 }

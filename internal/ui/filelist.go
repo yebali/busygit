@@ -8,33 +8,32 @@ import (
 	"github.com/yebali/busygit/internal/git"
 )
 
-// fileList is a list of changed files drawn as a folder tree, with its cursor, folds and marks: the Files pane's (3),
-// or the Diff pane's own (5) for changes the Files pane doesn't list.
+// fileList 는 3번 파일 창이나 5번 변경 내용 창이 사용하는 폴더 트리와 커서, 접힘, 선택 표시를 담는다.
 type fileList struct {
 	search     *fileSearch
 	lastSearch string
 
-	files   []git.FileChange // folder-tree order
-	rows    []fileRow        // folder and file rows
-	key     string           // the source files were read from
+	files   []git.FileChange // 폴더 트리 순서
+	rows    []fileRow        // 폴더와 파일 행
+	key     string           // 파일을 읽은 출처
 	gen     int
-	want    string // the source being read
+	want    string // 현재 읽는 출처
 	wantGen int
-	edits   int             // fEdits when files were read: behind fEdits, the list shows stages git hasn't done yet
-	fi, top int             // the file under the cursor, the first row drawn
-	dir     string          // the folder row under the cursor (its path, ending in /), or "" when the cursor is on file fi
-	fold    map[string]bool // folded folders by path: they stay folded from one commit's files to the next
-	marks   map[string]bool // marked files (space, a), by path
-	follow  bool            // on the next draw the rows follow the cursor
+	edits   int             // 파일을 읽을 때의 fEdits가 현재보다 작으면 Git 처리 전 상태를 표시 중이다.
+	fi, top int             // 커서가 가리키는 파일과 첫 표시 행
+	dir     string          // 선택 폴더 경로는 /로 끝나며 파일 선택 시 빈 문자열
+	fold    map[string]bool // 커밋을 이동해도 유지할 경로별 접힘 상태
+	marks   map[string]bool // 공백이나 a로 표시한 파일 경로
+	follow  bool            // 다음에 그릴 때 커서를 따라 스크롤한다.
 }
 
-// fileRow is one row of a file list. F is -1 for a folder row.
+// fileRow 는 파일 목록의 한 행이다. 폴더면 F가 -1이다.
 type fileRow struct {
 	Depth  int
-	Dir    string // a folder row's name, joined folders included
-	Path   string // a folder row's path from the top, ending in /
-	F      int    // index into files
-	Lo, Hi int    // a folder row's files, subfolders included: files[Lo:Hi] (folder-tree order keeps them together)
+	Dir    string // 합친 폴더를 포함한 행 이름
+	Path   string // 최상위부터 시작해 /로 끝나는 폴더 경로
+	F      int    // files의 인덱스
+	Lo, Hi int    // 하위 폴더까지 포함한 연속 파일 범위 files[Lo:Hi]
 }
 
 type fnode struct {
@@ -42,7 +41,7 @@ type fnode struct {
 	files []git.FileChange
 }
 
-// fileTree reorders files into folder-tree order (folders first, then by name) and builds the rows. A folder whose only child is a folder is joined into a single row.
+// fileTree 는 폴더 우선, 이름순으로 파일을 정렬해 행을 만든다. 유일한 자식이 폴더라면 한 행으로 합친다.
 func fileTree(fs []git.FileChange) ([]git.FileChange, []fileRow) {
 	root := &fnode{dirs: map[string]*fnode{}}
 	for _, f := range fs {
@@ -72,7 +71,7 @@ func fileTree(fs []git.FileChange) ([]git.FileChange, []fileRow) {
 			walk(c, depth+1, dir+name+"/")
 			rows[at].Hi = len(order)
 		}
-		// by name, not git's order (tracked before untracked), so staging or unstaging a file leaves it where it is
+		// 스테이징 여부가 달라져도 위치를 유지하도록 추적 여부와 무관하게 이름순으로 정렬한다.
 		slices.SortFunc(n.files, func(a, b git.FileChange) int { return strings.Compare(a.Path, b.Path) })
 		for _, f := range n.files {
 			rows = append(rows, fileRow{Depth: depth, F: len(order)})
@@ -83,7 +82,7 @@ func fileTree(fs []git.FileChange) ([]git.FileChange, []fileRow) {
 	return order, rows
 }
 
-// load puts files read from source key in the list. A new source starts at the top with no marks; marks stay only on files still listed.
+// load 는 읽은 파일을 목록에 넣는다. 출처가 달라지면 처음부터 시작하며 같은 출처에서는 남아 있는 파일의 표시만 유지한다.
 func (l *fileList) load(key string, gen int, files []git.FileChange) {
 	var keepPath string
 	if l.search != nil {
@@ -118,7 +117,7 @@ func (l *fileList) load(key string, gen int, files []git.FileChange) {
 	l.fix()
 }
 
-// shown is the files to draw for src: nil while they belong to a different source.
+// shown 은 src에서 표시할 파일을 반환한다. 다른 출처의 파일이면 nil이다.
 func (l *fileList) shown(src chgSource) []git.FileChange {
 	if src.Key != "" && src.Key == l.key {
 		return l.files
@@ -126,7 +125,7 @@ func (l *fileList) shown(src chgSource) []git.FileChange {
 	return nil
 }
 
-// cur is the file under the cursor among src's files; false on a folder row, which has no diff.
+// cur 는 src의 커서 위치 파일을 반환한다. 폴더에는 변경 내용이 없으므로 false다.
 func (l *fileList) cur(src chgSource) (git.FileChange, bool) {
 	fs := l.shown(src)
 	if len(fs) == 0 || l.dir != "" {
@@ -135,7 +134,7 @@ func (l *fileList) cur(src chgSource) (git.FileChange, bool) {
 	return fs[l.fi], true
 }
 
-// folder is the files of the folder row under the cursor.
+// folder 는 선택한 폴더 행의 파일들을 반환한다.
 func (l *fileList) folder() []git.FileChange {
 	if i := slices.IndexFunc(l.rows, func(r fileRow) bool { return r.F < 0 && r.Path == l.dir }); i >= 0 {
 		return l.files[l.rows[i].Lo:l.rows[i].Hi]
@@ -143,13 +142,13 @@ func (l *fileList) folder() []git.FileChange {
 	return nil
 }
 
-// shownRows is the rows left once the folded folders hide what is in them: the rows themselves while nothing is folded.
+// shownRows 는 접힌 폴더 안의 행을 뺀다. 접힌 폴더가 없으면 원래 행을 반환한다.
 func (l *fileList) shownRows() []fileRow {
 	if len(l.fold) == 0 {
 		return l.rows
 	}
 	out := make([]fileRow, 0, len(l.rows))
-	hide := -1 // rows deeper than this are inside a folded folder
+	hide := -1 // 이 깊이를 넘으면 접힌 폴더 안이다.
 	for _, r := range l.rows {
 		if hide >= 0 && r.Depth > hide {
 			continue
@@ -163,7 +162,7 @@ func (l *fileList) shownRows() []fileRow {
 	return out
 }
 
-// curRow is where the cursor is in rows: on folder dir, or else on file fi. -1 if rows don't show it.
+// curRow 는 선택한 폴더나 파일의 행 위치를 반환한다. 표시되지 않으면 -1이다.
 func (l *fileList) curRow(rows []fileRow) int {
 	return slices.IndexFunc(rows, func(r fileRow) bool {
 		if l.dir != "" {
@@ -173,7 +172,7 @@ func (l *fileList) curRow(rows []fileRow) int {
 	})
 }
 
-// setCursor puts the cursor on row r.
+// setCursor 는 커서를 r행에 놓는다.
 func (l *fileList) setCursor(r fileRow) {
 	if r.F < 0 {
 		l.dir = r.Path
@@ -182,7 +181,7 @@ func (l *fileList) setCursor(r fileRow) {
 	l.dir, l.fi = "", r.F
 }
 
-// fix keeps the cursor on a row that is shown: a folder that is gone leaves it on file fi, and a folded folder takes it from the rows it hides.
+// fix 는 커서를 보이는 행에 둔다. 폴더가 사라지면 파일로, 접힘으로 가려지면 해당 폴더로 이동한다.
 func (l *fileList) fix() {
 	if len(l.files) == 0 {
 		l.dir = ""
@@ -208,7 +207,7 @@ func (l *fileList) fix() {
 	}
 }
 
-// toggle folds the folder under the cursor, or opens it.
+// toggle 은 선택한 폴더를 접거나 펼친다.
 func (l *fileList) toggle() {
 	if l.fold[l.dir] {
 		delete(l.fold, l.dir)
@@ -221,7 +220,7 @@ func (l *fileList) toggle() {
 	l.follow = true
 }
 
-// move moves the cursor d rows, over the shown rows.
+// move 는 보이는 행 기준으로 d행 이동한다.
 func (l *fileList) move(d int) {
 	rows := l.shownRows()
 	if len(rows) == 0 {
@@ -231,7 +230,7 @@ func (l *fileList) move(d int) {
 	l.follow = true
 }
 
-// under is the file under the cursor, or on a folder row every file in that folder: a copy, which stageNow may filter.
+// under 는 선택한 파일이나 폴더 안의 모든 파일을 복사해 반환한다. stageNow에서 걸러낼 수 있다.
 func (l *fileList) under(src chgSource) []git.FileChange {
 	if l.dir != "" && len(l.shown(src)) > 0 {
 		return slices.Clone(l.folder())
@@ -242,7 +241,7 @@ func (l *fileList) under(src chgSource) []git.FileChange {
 	return nil
 }
 
-// marked is the marked files among fs, in list order.
+// marked 는 fs 중 표시한 파일을 목록 순서대로 반환한다.
 func (l *fileList) marked(fs []git.FileChange) []git.FileChange {
 	var out []git.FileChange
 	for _, f := range fs {

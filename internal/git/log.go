@@ -12,19 +12,20 @@ import (
 	"time"
 )
 
+// Commit 은 커밋 한 건이나 미커밋 변경을 표시하는 행이다.
 type Commit struct {
 	Hash    string
 	Parents []string
 	Author  string
-	When    time.Time // commit time (%ct): same clock as date order, so rebased commits also read in order
+	When    time.Time // 날짜 정렬과 같은 커밋 시각(%ct)을 써서 리베이스 후에도 순서를 맞춘다.
 	Subject string
-	WIP     string // for a ◌ row, the branch name; Hash is "~"+name
+	WIP     string // 미커밋 행의 브랜치명이며 Hash는 "~"+이름
 }
 
-// FirstBatch is the number of lines read before the first screen. The rest is read on after the screen is up.
+// FirstBatch 는 첫 화면 전에 읽는 줄 수다. 나머지는 화면을 띄운 뒤 읽는다.
 const FirstBatch = 2000
 
-// LogReader reads a running git log, split line by line.
+// LogReader 는 실행 중인 git log의 출력을 줄 단위로 읽는다.
 type LogReader struct {
 	cmd    *exec.Cmd
 	out    io.ReadCloser
@@ -34,7 +35,7 @@ type LogReader struct {
 	done   bool
 }
 
-// StartLog starts reading the history reachable from all local branches and origin branches, in date order (children always above parents, most recent first within that).
+// StartLog 는 로컬과 origin 브랜치에서 도달 가능한 커밋을 자식이 부모보다 먼저 오도록 최신순으로 읽기 시작한다.
 func StartLog(ctx context.Context, r Runner) (*LogReader, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	l := &LogReader{cancel: cancel}
@@ -55,7 +56,7 @@ func StartLog(ctx context.Context, r Runner) (*LogReader, error) {
 	return l, nil
 }
 
-// Next reads up to n more lines. The bool reports whether everything has been read.
+// Next 는 최대 n줄을 더 읽고 모두 읽었는지를 함께 반환한다.
 func (l *LogReader) Next(n int) ([]Commit, bool, error) {
 	if l.done {
 		return nil, true, nil
@@ -87,7 +88,7 @@ func (l *LogReader) Next(n int) ([]Commit, bool, error) {
 	return cs, true, nil
 }
 
-// Close stops git log even if it was not read to the end. Closing a reader that was fully read (and is nil) is also fine.
+// Close 는 다 읽기 전에도 git log를 중단한다. 이미 다 읽었거나 수신자가 nil이어도 된다.
 func (l *LogReader) Close() {
 	if l == nil {
 		return
@@ -95,13 +96,12 @@ func (l *LogReader) Close() {
 	l.cancel()
 	if !l.done {
 		l.done = true
-		l.out.Close()
+		_ = l.out.Close() // 취소로 이미 닫힌 파이프의 오류는 무시한다.
 		_ = l.cmd.Wait()
 	}
 }
 
-// WithWIP puts a ◌ row right above the tip commit row for every worktree branch that has uncommitted changes.
-// Existing ◌ rows are removed and re-inserted, so it can be called again each time history is appended.
+// WithWIP 는 변경이 있는 작업 트리의 끝 커밋 위에 ◌ 행을 넣는다. 기존 행은 제거하고 다시 넣으므로 이력을 추가할 때마다 호출할 수 있다.
 func WithWIP(cs []Commit, s *Snapshot) []Commit {
 	wip := map[string][]Commit{}
 	for _, b := range s.Branches {

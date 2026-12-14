@@ -24,7 +24,7 @@ func TestAuthErr(t *testing.T) {
 	}
 }
 
-// A command run as a gh account sees only that account's token, even over a helper configured for the host.
+// TestAccountCredentialsReplaceHelpers 에서는 호스트에 인증 도우미가 설정돼 있어도 지정한 계정의 토큰만 전달한다.
 func TestAccountCredentialsReplaceHelpers(t *testing.T) {
 	t.Parallel()
 	r := mainDevelop(t)
@@ -40,6 +40,7 @@ func TestAccountCredentialsReplaceHelpers(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // ghAccounts와 ghToken을 테스트 동안 교체한다.
 func TestWithAccountOrder(t *testing.T) {
 	ctx := context.Background()
 	r := mainDevelop(t)
@@ -76,26 +77,31 @@ func TestWithAccountOrder(t *testing.T) {
 	prefer := map[string]string{"https://example.com/o/r.git": "b"}
 
 	used, origin, err := WithAccount(ctx, r.Dir, prefer, try("c", nil))
-	if err != nil || used != "c" || origin != "https://example.com/o/r.git" || !slices.Equal(tried, []string{"b", "", "active", "c"}) {
-		t.Fatalf("used %q origin %q err %v tried %q", used, origin, err, tried)
-	}
-	// Not about access: no other account is tried.
+	checkAccountFallback(t, used, origin, err, tried)
+	// 접근 거부 이외의 오류에서는 재시도하지 않는다.
 	if _, _, err = WithAccount(ctx, r.Dir, prefer, try("none", &Error{Stderr: "! [rejected]"})); err == nil || !slices.Equal(tried, []string{"b"}) {
 		t.Fatalf("err %v tried %q", err, tried)
 	}
-	// Every account refused: git's message, then who was tried.
+	// 모두 거부되면 Git 메시지 뒤에 시도한 계정을 표시한다.
 	if _, _, err = WithAccount(ctx, r.Dir, prefer, try("none", nil)); err == nil || !strings.HasSuffix(err.Error(), "denied to x.\nTried gh accounts: b, active, c") {
 		t.Fatalf("err %v", err)
 	}
-	// A remembered account that is no longer logged in is skipped, and gh isn't asked for the others while the configured credentials work.
+	// 로그아웃한 계정은 건너뛰며 기본 인증이 성공하면 추가 조회하지 않는다.
 	asked := false
 	ghAccounts = func(context.Context, string) []string { asked = true; return nil }
 	if _, _, _ = WithAccount(ctx, r.Dir, map[string]string{"https://example.com/o/r.git": "gone"}, try("", nil)); !slices.Equal(tried, []string{""}) || asked {
 		t.Fatalf("tried %q, asked gh %v", tried, asked)
 	}
-	// An ssh (or local) origin is run once as configured.
+	// SSH와 로컬 원격은 기본 설정으로 한 번만 실행한다.
 	r.Git("remote", "set-url", "origin", r.Origin)
-	if used, origin, err = WithAccount(ctx, r.Dir, prefer, try("c", nil)); used != "" || origin != "" || err != denied || !slices.Equal(tried, []string{""}) {
+	if used, origin, err = WithAccount(ctx, r.Dir, prefer, try("c", nil)); used != "" || origin != "" || !errors.Is(err, denied) || !slices.Equal(tried, []string{""}) {
 		t.Fatalf("local: used %q origin %q err %v tried %q", used, origin, err, tried)
+	}
+}
+
+func checkAccountFallback(t *testing.T, used, origin string, err error, tried []string) {
+	t.Helper()
+	if err != nil || used != "c" || origin != "https://example.com/o/r.git" || !slices.Equal(tried, []string{"b", "", "active", "c"}) {
+		t.Fatalf("used %q origin %q err %v tried %q", used, origin, err, tried)
 	}
 }

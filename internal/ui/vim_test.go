@@ -11,7 +11,7 @@ import (
 	"github.com/yebali/busygit/internal/state"
 )
 
-// vimModel is a fake-data Model with its own state file, Vim keys on unless off is set.
+// vimModel 은 자체 상태 파일을 쓰는 테스트 모델이다. off를 지정하지 않으면 Vim을 켠다.
 func vimModel(t *testing.T, on bool) *Model {
 	t.Helper()
 	m := fakeWith(fakeData(), 160, 50)
@@ -61,16 +61,16 @@ func TestPaletteVimAliases(t *testing.T) {
 	}
 }
 
-// pickIDs is the selectable rows of the Branches pane, top to bottom.
+// pickIDs 는 브랜치 창에서 선택 가능한 행을 위에서 아래 순으로 반환한다.
 func pickIDs(m *Model) []string { return selIDs(m.treeRows()) }
 
-// onRow selects the Branches row at index i (of selIDs) and focuses the pane.
+// onRow 는 selIDs의 i번째 행을 선택하고 브랜치 창에 초점을 둔다.
 func onRow(m *Model, i int) {
 	m.focus = FocusTree
 	m.choose(pickIDs(m)[i])
 }
 
-// deletable selects a branch that d can delete and returns its name.
+// deletable 은 d로 삭제할 수 있는 브랜치를 선택하고 이름을 반환한다.
 func deletable(t *testing.T, m *Model) string {
 	t.Helper()
 	m.focus = FocusTree
@@ -203,7 +203,7 @@ func TestVimKoreanInput(t *testing.T) {
 	}
 }
 
-// vimCart is hereModel (3 uncommitted files on develop, the ✓ branch) with Vim keys on, focused on the Files pane with the cursor on the first file.
+// vimCart 는 develop의 미커밋 파일 3개 중 첫 파일에 커서를 둔 Vim 모델이다.
 func vimCart(t *testing.T, cut bool) *Model {
 	t.Helper()
 	m := hereModel(t)
@@ -278,7 +278,7 @@ func TestVimTopBottom(t *testing.T) {
 	}
 }
 
-// pageMoves checks that each key moves the graph cursor by its page size, taken just before the key (the layout can change between moves).
+// pageMoves 는 배치 변화를 고려해 키 입력 직전의 페이지 크기만큼 그래프 커서가 움직이는지 확인한다.
 func pageMoves(t *testing.T, size func(*Model) int, down, up string) {
 	t.Helper()
 	m := vimModel(t, true)
@@ -299,9 +299,15 @@ func pageMoves(t *testing.T, size func(*Model) int, down, up string) {
 	}
 }
 
-func TestVimHalfPage(t *testing.T) { pageMoves(t, (*Model).halfPage, "ctrl+d", "ctrl+u") }
+func TestVimHalfPage(t *testing.T) {
+	t.Parallel()
+	pageMoves(t, (*Model).halfPage, "ctrl+d", "ctrl+u")
+}
 
-func TestVimFullPage(t *testing.T) { pageMoves(t, (*Model).page, "ctrl+f", "ctrl+b") }
+func TestVimFullPage(t *testing.T) {
+	t.Parallel()
+	pageMoves(t, (*Model).page, "ctrl+f", "ctrl+b")
+}
 
 func TestVimDigitsNotPanes(t *testing.T) {
 	t.Parallel()
@@ -405,8 +411,8 @@ func TestVimZA(t *testing.T) {
 
 func TestVimCtrlW(t *testing.T) {
 	t.Parallel()
-	m := vimCart(t, false)                     // develop's 3 files are in Files, so the Diff pane shows only the diff and Files stands in for its tree
-	diffPane := []Focus{FocusFiles, FocusDiff} // 5 lands on the diff when the cursor is on a file, else on Files
+	m := vimCart(t, false)                     // develop의 파일 세 개가 파일 창에 있으므로 변경 내용 창에서는 트리를 생략한다.
+	diffPane := []Focus{FocusFiles, FocusDiff} // 파일에서 5를 누르면 변경 내용으로, 그 외에는 파일 창으로 간다.
 	for _, c := range []struct {
 		from Focus
 		k    string
@@ -498,7 +504,7 @@ func TestVimRangeOnlyUncommitted(t *testing.T) {
 	t.Parallel()
 	m := vimModel(t, true)
 	fakeChanges(m, false)
-	m.choose("feature/old-report") // no worktree: → → lands in the Diff pane's tree on its tip commit's files
+	m.choose("feature/old-report") // 작업 트리가 없으면 오른쪽 키 두 번으로 끝 커밋의 파일 트리에 진입한다.
 	drive(t, m, key("l"), key("l"))
 	if m.focus != FocusDTree {
 		t.Fatalf("not in the diff tree: %v", m.focus)
@@ -522,7 +528,7 @@ func TestVimRangeEndsOnTabSwitch(t *testing.T) {
 	t.Parallel()
 	m := vimCart(t, false)
 	drive(t, m, key("V"))
-	other := *m.tabState // another tab, also on Files, cursor on the last file, nothing marked
+	other := *m.tabState // 다른 탭의 파일 창에서 마지막 파일을 선택하고 표시를 비운다.
 	other.wt.fi, other.wt.marks = 2, nil
 	m.tabState = &other
 	drive(t, m, key("k"))
@@ -535,7 +541,7 @@ func TestVimRangeEndsAfterHintStage(t *testing.T) {
 	t.Parallel()
 	m := vimCart(t, false)
 	drive(t, m, key("V"), key("j"))
-	m.press("s") // as the hint line and palette do
+	m.press("s") // 키 안내와 팔레트가 쓰는 방식
 	if m.vimIndicator() == "-- RANGE --" {
 		t.Fatal("range still shown after staging the marked files")
 	}
@@ -563,7 +569,7 @@ func TestVimPendingClearedByDialog(t *testing.T) {
 	m := vimModel(t, true)
 	deletable(t, m)
 	drive(t, m, key("5"), key("d"))
-	m.confirm("Error", nil, "OK", nil) // something opens a dialog while d waits
+	m.confirm("Error", nil, "OK", nil) // d 입력이 대기 중일 때 대화상자가 열린다.
 	drive(t, m, key("esc"), key("d"))
 	if m.mod != nil {
 		t.Fatalf("a single d after a dialog ran delete: %T", m.mod)

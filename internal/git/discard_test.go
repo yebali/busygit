@@ -16,16 +16,16 @@ func TestDiscard(t *testing.T) {
 	r.CommitFile("gone.txt", "gone\n", "gone")
 	r.CommitFile("old.txt", "old\n", "old")
 	r.CommitFile("staged.txt", "staged\n", "staged")
-	r.Write(r.Dir, "keep.txt", "edited\n")   // modified, stays
-	r.Write(r.Dir, "f1.txt", "edited\n")     // modified
-	r.Write(r.Dir, "staged.txt", "edited\n") // staged change
-	r.Write(r.Dir, "added.txt", "new\n")     // staged new file
+	r.Write(r.Dir, "keep.txt", "edited\n")   // 수정됐지만 유지할 파일
+	r.Write(r.Dir, "f1.txt", "edited\n")     // 수정된 파일
+	r.Write(r.Dir, "staged.txt", "edited\n") // 스테이징한 변경
+	r.Write(r.Dir, "added.txt", "new\n")     // 스테이징한 새 파일
 	r.Git("add", "staged.txt", "added.txt")
-	r.Git("rm", "-q", "gone.txt")          // deleted
-	r.Git("mv", "old.txt", "renamed.txt")  // renamed
-	r.Write(r.Dir, "sub/new.txt", "new\n") // untracked, in a new folder
-	r.Write(r.Dir, "a[X]b.txt", "new\n")   // untracked, a name git would read as a pattern
-	r.Write(r.Dir, "aXb.txt", "new\n")     // untracked, would match that pattern: stays
+	r.Git("rm", "-q", "gone.txt")          // 삭제된 파일
+	r.Git("mv", "old.txt", "renamed.txt")  // 이름을 바꾼 파일
+	r.Write(r.Dir, "sub/new.txt", "new\n") // 새 폴더의 미추적 파일
+	r.Write(r.Dir, "a[X]b.txt", "new\n")   // Git이 패턴으로 해석할 수 있는 미추적 파일명
+	r.Write(r.Dir, "aXb.txt", "new\n")     // 패턴에 일치하지만 유지할 미추적 파일
 	run := Runner{Dir: r.Dir}
 	fs, err := WorktreeFiles(ctx, run)
 	if err != nil {
@@ -99,7 +99,7 @@ func TestStageUnstage(t *testing.T) {
 	}
 }
 
-// A rename unstaged a moment ago still shows as one row until the reread; staging that row brings the rename back whole.
+// TestStageUnstagedRenameRow 에서는 이름 변경을 스테이징에서 빼도 다시 읽기 전까지는 한 행이다. 이 행을 다시 스테이징하면 이름 변경 전체가 복원된다.
 func TestStageUnstagedRenameRow(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -111,7 +111,7 @@ func TestStageUnstagedRenameRow(t *testing.T) {
 	if err := Unstage(ctx, run, []FileChange{row}); err != nil {
 		t.Fatal(err)
 	}
-	row.Staged = false // what the screen shows before the reread
+	row.Staged = false // 다시 읽기 전 화면에 표시된 상태
 	if err := Stage(ctx, run, []FileChange{row}); err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,5 @@ import (
 	"syscall"
 )
 
-// noTerminal starts cmd in a session of its own, away from the terminal busygit draws on: ssh and anything else
-// that would ask on /dev/tty (passphrase, unknown host key) fails instead of writing over the screen.
+// noTerminal 은 별도 세션에서 cmd를 시작한다. SSH 등이 /dev/tty로 암호나 호스트 키 확인을 요청해 화면을 덮지 못하도록 한다.
 func noTerminal(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }

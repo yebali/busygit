@@ -8,7 +8,7 @@ import (
 	"github.com/yebali/busygit/internal/git"
 )
 
-// fakeChanges plugs in a fake change reader: 3 files in the feature/cart worktree, 1 file per commit.
+// fakeChanges 는 feature/cart 작업 트리에 파일 3개, 커밋마다 파일 1개를 반환하는 판독기를 연결한다.
 func fakeChanges(m *Model, cut bool) {
 	m.readFiles = func(_ context.Context, src chgSource) ([]git.FileChange, error) {
 		if src.Hash == "" {
@@ -36,10 +36,10 @@ func cartModel(t *testing.T, cut bool) *Model {
 	return m
 }
 
-// hereDirty gives develop, the ✓ branch of the fake repository, 3 uncommitted files (the fake reader lists the same files for every worktree), so the Files pane lists them.
+// hereDirty 는 현재 브랜치 develop에 미커밋 파일 3개를 둔다. 테스트 판독기는 작업 트리마다 같은 파일을 반환한다.
 func hereDirty(m *Model) { m.d.Snap.Get("develop").WT.Dirty = 3 }
 
-// hereModel is a model on develop with 3 uncommitted files, so the Files pane lists them.
+// hereModel 은 develop의 미커밋 파일 3개를 파일 창에 표시하는 모델을 만든다.
 func hereModel(t *testing.T) *Model {
 	m := fakeWith(fakeData(), 160, 50)
 	fakeChanges(m, false)
@@ -60,14 +60,14 @@ func TestChangesFollowTreeSelection(t *testing.T) {
 			t.Errorf("missing %q", s)
 		}
 	}
-	// Files not staged, changed or new, are red as in git status; no tag names their state.
+	// 스테이징하지 않은 변경과 새 파일은 git status처럼 빨간색으로 표시하고 별도 꼬리표는 붙이지 않는다.
 	raw := m.View().Content
 	if !strings.Contains(raw, fg(cErr).r("CartApi.kt")) || !strings.Contains(raw, fg(cErr).r("Total.kt")) || strings.Contains(out, "untracked") {
 		t.Errorf("file colors:\n%s", out)
 	}
 }
 
-// A branch with no worktree has no uncommitted changes: 5 says so, and the Files pane keeps listing this folder's.
+// TestChangesNoWorktree 에서는 작업 트리가 없는 브랜치는 5번 창에 변경이 없다고 표시하고 파일 창에는 현재 폴더의 목록을 유지한다.
 func TestChangesNoWorktree(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
@@ -78,10 +78,10 @@ func TestChangesNoWorktree(t *testing.T) {
 	}
 }
 
-// The Files pane lists only the uncommitted changes of this folder (the ✓ branch); another branch's changes and a commit's files go to the Diff pane's tree.
+// TestFilesPaneListsOnlyHere 에서는 파일 창은 현재 폴더의 미커밋 변경만 표시한다. 다른 브랜치나 커밋의 파일은 변경 내용 창의 트리에 표시한다.
 func TestFilesPaneListsOnlyHere(t *testing.T) {
 	t.Parallel()
-	m := cartModel(t, false) // develop (✓) is clean, feature/cart has 3 uncommitted files in its own worktree
+	m := cartModel(t, false) // develop은 깨끗하고 feature/cart의 작업 트리에만 미커밋 파일이 3개 있다.
 	out := drive(t, m)
 	files := strings.Join(paneLines(out, m.p.Files), "\n")
 	diff := strings.Join(paneLines(out, m.p.DiffB), "\n")
@@ -102,7 +102,7 @@ func TestFilesPaneListsOnlyHere(t *testing.T) {
 	}
 }
 
-// Coming from the Files pane, the Diff pane shows only the diff (the Files pane is its tree, with the same cursor); ← steps back out through the Files pane.
+// TestDiffTreeMirrorsFilesPane 에서는 파일 창에서 진입하면 커서를 공유하고 변경 내용만 표시한다. 왼쪽 키로 파일 창을 거쳐 나온다.
 func TestDiffTreeMirrorsFilesPane(t *testing.T) {
 	t.Parallel()
 	m := hereModel(t)
@@ -125,7 +125,7 @@ func TestDiffTreeMirrorsFilesPane(t *testing.T) {
 	}
 }
 
-// paneLines is the lines of the drawn screen out inside r.
+// paneLines 는 출력 화면에서 r 안쪽의 줄을 반환한다.
 func paneLines(out string, r Rect) []string {
 	ls := strings.Split(out, "\n")
 	var res []string
@@ -203,14 +203,14 @@ func TestFileTreeCompactsAndOrders(t *testing.T) {
 		}
 		got = append(got, strings.Repeat(" ", r.Depth)+name)
 	}
-	// folders first; a folder with a single child folder is joined into one line
+	// 폴더를 먼저 표시하고 하위 폴더가 하나뿐이면 한 줄로 합친다.
 	want := []string{"api/src/", " main/a/", "  b/", "   api/src/main/a/b/B.kt", "  api/src/main/a/A.kt", " test/", "  api/src/test/T.kt", "docs/", " docs/x.md", "README.md"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("rows:\n%s", strings.Join(got, "\n"))
 	}
 }
 
-// ↑↓ move over the file rows and the folder rows; the cursor starts on the first file.
+// TestFilesArrowsStopOnDirRows 에서는 위아래 키로 파일과 폴더 행을 이동하며 첫 파일에서 시작한다.
 func TestFilesArrowsStopOnDirRows(t *testing.T) {
 	t.Parallel()
 	m := hereModel(t)

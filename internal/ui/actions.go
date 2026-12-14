@@ -8,13 +8,13 @@ import (
 	"github.com/yebali/busygit/internal/git"
 )
 
-// Action is one operation available on the selected branch. If Why is set, pressing the key shows that reason as a toast.
+// Action 은 선택한 브랜치에서 실행할 작업이다. Why가 있으면 키를 눌렀을 때 해당 사유를 알린다.
 type Action struct {
 	Key, Label, Why string
 	Run             func(*Model) tea.Cmd
 }
 
-// runs holds the run function per key. Each action's file fills it in its init.
+// runs 는 키별 실행 함수를 보관하며 각 작업의 init에서 등록한다.
 var runs = map[string]func(*Model, *git.Branch) tea.Cmd{}
 
 func (m *Model) here() *git.Branch { return m.d.Snap.HereBranch() }
@@ -26,7 +26,7 @@ func dirty(b *git.Branch) int {
 	return b.WT.Dirty
 }
 
-// uncommitted is the text for the number of uncommitted changed files: "3 uncommitted files".
+// uncommitted 는 미커밋 변경 파일 수를 표시할 문구를 반환한다.
 func uncommitted(n int) string { return count(n, "uncommitted file") }
 
 func busy(b *git.Branch) bool { return b != nil && b.WT != nil && b.WT.Busy }
@@ -37,7 +37,7 @@ func (m *Model) isMerged(b *git.Branch) bool {
 	return !b.Root && b.WT == nil && m.d.Rels[b.Name].Kind == git.KindMerged
 }
 
-// shortBase calls a non-root base just 'base' so the text fits on one line.
+// shortBase 는 한 줄에 맞추기 위해 루트가 아닌 기준을 base로 줄여 표시한다.
 func shortBase(b *git.Branch) string {
 	if git.IsRoot(b.Base) {
 		return b.Base
@@ -56,7 +56,7 @@ func (m *Model) upToDate(b *git.Branch) string {
 	return ""
 }
 
-// baseCands are the branches other than b, its descendants, and merged branches.
+// baseCands 는 b와 그 후손, 병합된 브랜치를 제외한 기준 후보를 반환한다.
 func (m *Model) baseCands(b *git.Branch) []*git.Branch {
 	bad := map[string]bool{b.Name: true}
 	for grow := true; grow; {
@@ -76,7 +76,7 @@ func (m *Model) baseCands(b *git.Branch) []*git.Branch {
 	return out
 }
 
-// contains reports whether target is reachable from tip within the loaded history. Older history that is not loaded is unknown (false).
+// contains 는 읽은 이력에서 tip으로부터 target에 도달할 수 있는지 확인한다. 읽지 않은 과거는 false다.
 func (m *Model) contains(tip, target string) bool {
 	if tip == target {
 		return true
@@ -186,7 +186,7 @@ func (m *Model) whyPull(b *git.Branch) string {
 	case b.Origin == b.Tip:
 		return "Already in sync with origin"
 	}
-	// Diverged, p asks how to pull (openPull). A root only ahead does too, for its reset: commits on a root are usually a slip.
+	// 갈라진 브랜치와 원격보다 앞선 루트에서는 p로 방식을 묻는다. 루트의 실수 커밋을 초기화할 수 있다.
 	if m.d.Ori[b.Name].Kind == git.OriOut && !b.Root {
 		return "Nothing to pull. Push with P"
 	}
@@ -205,7 +205,7 @@ func (m *Model) whyPush(b *git.Branch) string {
 	return ""
 }
 
-// whyCheckout looks only at the current worktree's changes, even when there is no current branch (detached HEAD).
+// whyCheckout 은 HEAD가 분리돼도 현재 작업 트리의 변경만 확인한다.
 func (m *Model) whyCheckout(b *git.Branch) string {
 	n := 0
 	if w := m.hereWT(); w != nil {
@@ -220,7 +220,7 @@ func (m *Model) whyCheckout(b *git.Branch) string {
 	return ""
 }
 
-// hereWT is the worktree busygit is currently in.
+// hereWT 는 현재 작업 트리를 반환한다.
 func (m *Model) hereWT() *git.Worktree {
 	for _, w := range m.d.Snap.Worktrees {
 		if sameDir(w.Path, m.d.Snap.Dir) {
@@ -230,7 +230,7 @@ func (m *Model) hereWT() *git.Worktree {
 	return nil
 }
 
-// baseTip is the tip of h's comparison target (Against): origin/<root> if base is the root.
+// baseTip 은 h의 비교 대상 끝 커밋을 반환한다. 기준이 루트이면 origin/<root>를 쓴다.
 func (m *Model) baseTip(h *git.Branch) string {
 	base := m.d.Snap.Get(h.Base)
 	if base == nil {
@@ -242,7 +242,7 @@ func (m *Model) baseTip(h *git.Branch) string {
 	return base.Tip
 }
 
-// Why is the reason the key's action cannot be done on b ("" if it can).
+// Why 는 b에서 해당 키를 사용할 수 없는 사유를 반환한다. 사용 가능하면 빈 문자열이다.
 func (m *Model) Why(key string, b *git.Branch) string {
 	if b == nil {
 		return "No branch selected"
@@ -299,7 +299,7 @@ func (m *Model) mgLabel(b *git.Branch) string {
 	return "Merge the latest " + shortBase(b)
 }
 
-// Actions are the operations on the selected branch: space, (p), r, m, b, w, d, P, (B), (y).
+// Actions 는 선택한 브랜치에서 실행할 작업 목록을 반환한다.
 func (m *Model) Actions(b *git.Branch) []Action {
 	if b == nil {
 		return nil
@@ -334,7 +334,7 @@ func (m *Model) Actions(b *git.Branch) []Action {
 	return out
 }
 
-// runAction performs the key's action on the selected branch. If blocked, it shows the reason as a toast.
+// runAction 은 선택한 브랜치에서 키에 해당하는 작업을 실행하거나 차단 사유를 알린다.
 func (m *Model) runAction(key string) (tea.Cmd, bool) {
 	b := m.selected()
 	if b == nil {
@@ -352,7 +352,7 @@ func (m *Model) runAction(key string) (tea.Cmd, bool) {
 		}
 		return nil, true
 	}
-	// actions not in Actions (p, B, y) also show why they cannot be done when pressed
+	// 목록에 없는 p, B, y도 누르면 차단 사유를 표시한다.
 	if why := m.Why(key, b); why != "" {
 		return m.toast(ToastTip, why), true
 	}

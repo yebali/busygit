@@ -8,7 +8,7 @@ import (
 	"github.com/yebali/busygit/internal/gittest"
 )
 
-// divergedMain has main checked out with a local commit "mine" (mine.txt), and a commit "theirs" on origin/main, fetched.
+// divergedMain 은 로컬 main에 mine, 원격에 theirs 커밋을 두고 원격을 가져온 저장소다.
 func divergedMain(t *testing.T) (r *gittest.Repo, mine, theirs string) {
 	r = mainDevelopRepo(t)
 	mine = r.CommitFile("mine.txt", "mine\n", "mine")
@@ -28,7 +28,7 @@ func wantAll(t *testing.T, out string, want ...string) {
 	}
 }
 
-// p on a diverged branch asks how to pull instead of pointing at r; reset drops the local commit and names the old tip.
+// TestPullDivergedReset 에서는 갈라진 브랜치에서 p는 방식을 묻는다. 초기화하면 로컬 커밋이 사라지고 이전 끝 커밋을 알려 준다.
 func TestPullDivergedReset(t *testing.T) {
 	t.Parallel()
 	r, mine, theirs := divergedMain(t)
@@ -73,7 +73,7 @@ func TestPullDivergedMerge(t *testing.T) {
 	wantAll(t, out, "Merged origin/main into main")
 }
 
-// A root only ahead of origin offers the reset alone, and the selection starts on the disabled rebase, so p enter drops nothing.
+// TestPullRootAheadOffersReset 에서는 앞서기만 한 루트에서는 초기화만 가능해도 비활성 리베이스에서 시작하므로 p와 Enter로 커밋이 사라지지 않는다.
 func TestPullRootAheadOffersReset(t *testing.T) {
 	t.Parallel()
 	r := mainDevelopRepo(t)
@@ -82,7 +82,7 @@ func TestPullRootAheadOffersReset(t *testing.T) {
 	m.choose("main")
 	out := drive(t, m, key("p"))
 	wantAll(t, out, "Pull · how?", "nothing new", "Nothing to pull · push with P, or pick Reset to origin")
-	out = drive(t, m, key("enter"))
+	drive(t, m, key("enter"))
 	if r.Git("rev-parse", "main") != mine || m.mod == nil {
 		t.Fatal("p enter acted on a root that is only ahead")
 	}
@@ -104,7 +104,7 @@ func TestPullNonRootAheadPointsAtPush(t *testing.T) {
 	}
 }
 
-// Rebase and merge need a clean worktree of the branch; reset works without one, through update-ref.
+// TestPullDivergedNeedsWorktree 에서는 리베이스와 병합에는 깨끗한 작업 트리가 필요하지만 초기화는 작업 트리 없이도 update-ref로 실행한다.
 func TestPullDivergedNeedsWorktree(t *testing.T) {
 	t.Parallel()
 	d := fakeData()

@@ -54,7 +54,7 @@ func TestNewBranchGhostRow(t *testing.T) {
 	if !strings.Contains(out, "will go here") || !strings.Contains(out, "New branch") {
 		t.Fatalf("ghost row missing:\n%s", out)
 	}
-	// changing base moves the position too
+	// 기준을 바꾸면 위치도 이동한다.
 	nb := newBoxOf(t, m)
 	drive(t, m, key("up"), key("right"))
 	if nb.opts[nb.oi] == "develop" {
@@ -113,7 +113,7 @@ func TestCreateWorktreeKeepBranch(t *testing.T) {
 func TestNewWorktreeBlocksExistingFolder(t *testing.T) {
 	t.Parallel()
 	r := mainDevelopRepo(t)
-	if err := os.MkdirAll(filepath.Join(r.Root, "work-taken"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(r.Root, "work-taken"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	m := repoModel(t, r, r.Dir)
@@ -158,6 +158,7 @@ func TestSetBaseDialog(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // 패키지 전역 copyText를 교체한다.
 func TestCopyPath(t *testing.T) {
 	var got string
 	old := copyText
@@ -188,13 +189,13 @@ func TestNewBranchDialogLeavesGhostVisible(t *testing.T) {
 	t.Fatalf("ghost row covered by dialog:\n%s", out)
 }
 
-// Doc 4.4: keys that aren't bound do nothing. Inside a dialog, tab doesn't move between panes.
+// TestUnassignedKeysDoNothing 에서는 설계 4.4에 따라 미지정 키는 무시하고 대화상자에서 탭으로 창을 이동하지 않는다.
 func TestUnassignedKeysDoNothing(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
 	m.choose("feature/old-report")
 	before := drive(t, m)
-	for _, k := range []string{"h", "j", "k", "l", "D", "W", "o", "a", "c"} { // { } move tabs, [ ] switch the Branches pane to tags
+	for _, k := range []string{"h", "j", "k", "l", "D", "W", "o", "a", "c"} { // 중괄호는 탭을 이동하고 대괄호는 브랜치와 태그 목록을 전환한다.
 
 		if out := drive(t, m, key(k)); out != before || m.mod != nil || m.t != nil || m.sel != "feature/old-report" || m.focus != FocusTree {
 			t.Fatalf("key %q changed the screen", k)
@@ -209,7 +210,7 @@ func TestUnassignedKeysDoNothing(t *testing.T) {
 	}
 }
 
-// The slot of a new worktree says [W], like the branches already in other worktrees.
+// TestNewWorktreeSlotSaysW 에서는 새 작업 트리 자리에도 기존 작업 트리와 같은 [W]를 표시한다.
 func TestNewWorktreeSlotSaysW(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 120, 34)

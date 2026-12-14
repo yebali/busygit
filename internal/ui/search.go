@@ -11,7 +11,7 @@ import (
 
 type searchState struct{ q string }
 
-// editText applies one key to the input line. It returns false if the key is not a character.
+// editText 는 입력 줄에 키 하나를 적용하고 문자가 아니면 false를 반환한다.
 func editText(s, k string) (string, bool) {
 	switch k {
 	case "backspace":
@@ -29,7 +29,7 @@ func editText(s, k string) (string, bool) {
 	return s, false
 }
 
-// searchHits is the rows (ids) in tree order whose branch or tag name contains the search term.
+// searchHits 는 검색어가 포함된 브랜치나 태그의 행 ID를 트리 순서로 반환한다.
 func (m *Model) searchHits() []string {
 	if m.search == nil {
 		return nil
@@ -37,7 +37,7 @@ func (m *Model) searchHits() []string {
 	return m.hitsFor(m.search.q)
 }
 
-// hitsFor is searchHits for the term q (also the last search, for vim's n and N).
+// hitsFor 는 검색어 q에 맞는 행을 찾는다. Vim의 n과 N에서는 마지막 검색어를 쓴다.
 func (m *Model) hitsFor(q string) []string {
 	q = strings.ToLower(strings.TrimSpace(q))
 	if q == "" {
@@ -104,7 +104,7 @@ func (m *Model) startSearch() tea.Cmd {
 	return nil
 }
 
-// searchKey is the key handling while the search line is open.
+// searchKey 는 검색창이 열린 동안 키 입력을 처리한다.
 func (m *Model) searchKey(k string) (tea.Cmd, bool) {
 	switch k {
 	case "enter":
@@ -131,7 +131,7 @@ func (m *Model) searchKey(k string) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// highlight underlines the matched part of the name while searching.
+// highlight 는 검색 중 일치하는 이름 부분에 밑줄을 긋는다.
 func (m *Model) highlight(name string, s sty) string {
 	if m.search == nil {
 		return s.r(name)

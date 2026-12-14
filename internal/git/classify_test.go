@@ -13,9 +13,7 @@ type kinds struct {
 	mm string
 }
 
-// classifyRepo builds a repository for the classification tests:
-// develop d1 → feature/behind (no commits)·feature/ahead (a1 a2)·feature/merged (m1), develop gets d2 and merge #7 (=mm),
-// then feature/same (develop), feature/stack (s1 on top of feature/ahead, recorded feature/ahead).
+// classifyRepo 는 develop의 d1에서 behind, ahead, merged를 나누고 d2와 병합 #7을 추가한다. same은 develop에서, stack은 ahead에서 만든다.
 func classifyRepo(t *testing.T) kinds {
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "develop")
@@ -67,12 +65,7 @@ func TestClassifyKinds(t *testing.T) {
 	if got := rel["feature/merged"]; got.Kind != KindMerged || got.PR != "#7" || got.MergeHash != k.mm {
 		t.Errorf("merged=%+v", got)
 	}
-	if got := rel["feature/stack"]; got.Kind != KindAhead || got.Against != "feature/ahead" || got.Ahead != 1 || got.Behind != 0 {
-		t.Errorf("stack=%+v", got)
-	}
-	if got := rel["develop"]; got.Kind != KindRoot || got.Against != "origin/develop" || got.Ahead != 0 || got.Behind != 0 {
-		t.Errorf("develop=%+v", got)
-	}
+	checkStackAndRoot(t, rel)
 }
 
 func TestClassifyRootAgainstOrigin(t *testing.T) {
@@ -201,10 +194,20 @@ func TestOrderedGroups(t *testing.T) {
 	if len(names) != len(s.Branches) || names[len(names)-1] != "feature/merged" || at("feature/behind") != len(names)-2 {
 		t.Fatalf("order=%v", names)
 	}
-	// roots and branches with a worktree are in the in-progress group even when behind
+	// 루트와 작업 트리가 있는 브랜치는 뒤처져도 진행 중으로 분류한다.
 	for _, n := range []string{"develop", "feature/ahead", "feature/same", "feature/stack", "feature/behind-wt"} {
 		if at(n) < 0 || at(n) > at("feature/behind") {
 			t.Fatalf("%s should be in the working group: %v", n, names)
 		}
+	}
+}
+
+func checkStackAndRoot(t *testing.T, rel map[string]Rel) {
+	t.Helper()
+	if got := rel["feature/stack"]; got.Kind != KindAhead || got.Against != "feature/ahead" || got.Ahead != 1 || got.Behind != 0 {
+		t.Errorf("stack=%+v", got)
+	}
+	if got := rel["develop"]; got.Kind != KindRoot || got.Against != "origin/develop" || got.Ahead != 0 || got.Behind != 0 {
+		t.Errorf("develop=%+v", got)
 	}
 }

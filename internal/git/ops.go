@@ -3,22 +3,22 @@ package git
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode"
 )
 
-// These are operations that change the repository. On failure they return the *Error holding git's own message as is.
+// 저장소 변경에 실패하면 Git 메시지를 담은 *Error를 반환한다.
 
-// Fetch re-reads only the origin positions.
+// Fetch 는 origin의 위치만 다시 읽는다.
 func Fetch(ctx context.Context, r Runner) error {
 	_, err := r.Out(ctx, "fetch", "--prune", "origin")
 	return err
 }
 
-// Stage adds files to the index as they are now: changes, new files and deletions alike (git add -A, only the given paths, read literally).
-// A staged rename passes only its new path (git knows the old one nowhere any more); an unstaged one, shown as a rename before the reread, passes both so it stays one.
+// Stage 는 지정한 경로의 수정, 추가, 삭제를 그대로 인덱스에 반영한다. 이름 변경이 이미 스테이징됐다면 새 경로만, 해제 직후라면 두 경로를 모두 전달한다.
 func Stage(ctx context.Context, r Runner, fs []FileChange) error {
 	args := []string{"--literal-pathspecs", "add", "-A", "--"}
 	for _, f := range fs {
@@ -30,14 +30,12 @@ func Stage(ctx context.Context, r Runner, fs []FileChange) error {
 	return err
 }
 
-// Unstage takes files out of the index, back to HEAD, leaving the worktree as it is.
-// Only staged files belong here: git refuses paths it does not know.
-// shortcut: needs HEAD, like Discard (a repo with no commits fails with git's message).
+// Unstage 는 작업 트리를 유지하고 스테이징된 파일의 인덱스를 HEAD로 되돌린다. 커밋이 없으면 Git 오류를 반환한다.
 func Unstage(ctx context.Context, r Runner, fs []FileChange) error {
 	return restore(ctx, r, fs, "--staged")
 }
 
-// restore runs git restore with flags on fs, read literally; a rename brings its old path back too.
+// restore 는 경로를 문자 그대로 git restore에 전달한다. 이름 변경이면 이전 경로도 복원한다.
 func restore(ctx context.Context, r Runner, fs []FileChange, flags ...string) error {
 	args := append(append([]string{"--literal-pathspecs", "restore"}, flags...), "--")
 	for _, f := range fs {
@@ -49,9 +47,7 @@ func restore(ctx context.Context, r Runner, fs []FileChange, flags ...string) er
 	return err
 }
 
-// Discard puts files back to HEAD: staged and unstaged changes are undone, untracked files are deleted.
-// Only the given paths are touched, read literally (a '*' in a name is not a pattern).
-// shortcut: needs HEAD (fails in a repo with no commits) and leaves the folders of deleted new files behind, which git does not show; handle both if anyone hits them.
+// Discard 는 지정한 경로의 변경을 HEAD로 되돌리고 미추적 파일을 삭제한다. 와일드카드를 해석하지 않으며 빈 폴더는 남긴다. HEAD가 필요하다.
 func Discard(ctx context.Context, r Runner, fs []FileChange) error {
 	var tracked []FileChange
 	var untracked []string
@@ -79,7 +75,7 @@ func hasUpstream(ctx context.Context, r Runner, b string) bool {
 	return err == nil
 }
 
-// FastForward pulls a checked-out branch: merge --ff-only its upstream (origin/<name> without one) in its worktree. It never reaches origin.
+// FastForward 는 해당 작업 트리에서 상위 브랜치로 빨리 감기만 한다. 상위 설정이 없으면 origin/<name>을 쓰며 원격에 접속하지 않는다.
 func FastForward(ctx context.Context, b *Branch) error {
 	wt := Runner{Dir: b.WT.Path}
 	up := "@{u}"
@@ -90,15 +86,14 @@ func FastForward(ctx context.Context, b *Branch) error {
 	return err
 }
 
-// Pull fast-forwards a branch that is not checked out: fetch origin b:b through r (the main folder's runner, see WithAccount).
+// Pull 은 체크아웃되지 않은 브랜치를 기본 폴더에서 fetch origin b:b로 빨리 감는다.
 func Pull(ctx context.Context, r Runner, b *Branch) error {
 	_, err := r.Out(ctx, "fetch", "origin", b.Name+":"+b.Name)
 	return err
 }
 
-// ResetToOrigin moves b to origin/<name>, dropping the commits origin does not have. Checked out, it runs reset --keep in its worktree:
-// uncommitted changes stay, and git stops if they would be overwritten. Not checked out, it runs update-ref through r (the main folder's runner).
-// Either way it stops if b moved away from b.Tip, so it never drops a commit the caller did not show. The old tip stays in the branch's reflog.
+// ResetToOrigin 은 브랜치를 origin/<name>으로 옮긴다. 체크아웃된 경우 reset --keep으로 미커밋 변경을 보호하고 다른 경우 update-ref를 쓴다.
+// 확인한 끝 커밋이 바뀌면 중단한다. 이전 끝 커밋은 reflog에 남는다.
 func ResetToOrigin(ctx context.Context, r Runner, b *Branch) error {
 	ref, src := "refs/heads/"+b.Name, "refs/remotes/origin/"+b.Name
 	if b.WT == nil {
@@ -117,7 +112,7 @@ func ResetToOrigin(ctx context.Context, r Runner, b *Branch) error {
 	return err
 }
 
-// Push uses -u the first time, and --force-with-lease if force. r is the main folder's runner (see WithAccount).
+// Push 는 기본 폴더에서 첫 푸시에 -u를 쓰고 강제 푸시에 --force-with-lease를 쓴다.
 func Push(ctx context.Context, r Runner, b *Branch, force bool) error {
 	args := []string{"push"}
 	if force {
@@ -130,13 +125,13 @@ func Push(ctx context.Context, r Runner, b *Branch, force bool) error {
 	return err
 }
 
-// Switch switches branches in the dir worktree.
+// Switch 는 dir 작업 트리의 브랜치를 전환한다.
 func Switch(ctx context.Context, dir, branch string) error {
 	_, err := Runner{Dir: dir}.Out(ctx, "switch", branch)
 	return err
 }
 
-// record writes the new branch's base to gh-merge-base and the description (PR: <base>).
+// record 는 새 브랜치의 기준을 gh-merge-base와 설명의 PR 항목에 기록한다.
 func record(ctx context.Context, r Runner, name, base string) error {
 	if _, err := r.Out(ctx, "config", "branch."+name+".gh-merge-base", base); err != nil {
 		return err
@@ -145,19 +140,19 @@ func record(ctx context.Context, r Runner, name, base string) error {
 	return err
 }
 
-// CheckoutOrigin creates the local branch name tracking origin/name and switches the dir worktree to it.
+// CheckoutOrigin 은 origin/name을 추적하는 로컬 브랜치를 만들고 dir에서 전환한다.
 func CheckoutOrigin(ctx context.Context, dir, name string) error {
 	_, err := Runner{Dir: dir}.Out(ctx, "switch", "-c", name, "--track", "origin/"+name)
 	return err
 }
 
-// WorktreeOrigin creates a worktree at path on a new local branch name tracking origin/name.
+// WorktreeOrigin 은 origin/name을 추적하는 새 로컬 브랜치의 작업 트리를 path에 만든다.
 func WorktreeOrigin(ctx context.Context, r Runner, path, name string) error {
 	_, err := r.Out(ctx, "worktree", "add", "--track", "-b", name, path, "origin/"+name)
 	return err
 }
 
-// CreateBranch creates a branch from base and records it.
+// CreateBranch 는 base에서 브랜치를 만들고 기준을 기록한다.
 func CreateBranch(ctx context.Context, r Runner, name, base string) error {
 	if _, err := r.Out(ctx, "branch", name, base); err != nil {
 		return err
@@ -165,7 +160,7 @@ func CreateBranch(ctx context.Context, r Runner, name, base string) error {
 	return record(ctx, r, name, base)
 }
 
-// AddWorktree creates a worktree at path: on a new branch from base if name is set, otherwise on the base branch itself.
+// AddWorktree 는 path에 작업 트리를 만든다. name이 있으면 base에서 새 브랜치를 만들고 없으면 base 자체를 쓴다.
 func AddWorktree(ctx context.Context, r Runner, path, name, base string) error {
 	if name == "" {
 		_, err := r.Out(ctx, "worktree", "add", path, base)
@@ -177,12 +172,12 @@ func AddWorktree(ctx context.Context, r Runner, path, name, base string) error {
 	return record(ctx, r, name, base)
 }
 
-// SetBase changes gh-merge-base and edits only the 'PR: …' part of the description (a trailing part like ' · after merge: …' is kept).
+// SetBase 는 gh-merge-base와 설명의 PR 항목만 바꾸고 뒤의 머지 후 처리 문구는 보존한다.
 func SetBase(ctx context.Context, r Runner, branch, base string) error {
 	if _, err := r.Out(ctx, "config", "branch."+branch+".gh-merge-base", base); err != nil {
 		return err
 	}
-	old, _ := r.Out(ctx, "config", "--get", "branch."+branch+".description") // "" if unset
+	old, _ := r.Out(ctx, "config", "--get", "branch."+branch+".description") // 설정하지 않으면 빈 문자열
 	desc := "PR: " + base
 	if rest, ok := strings.CutPrefix(old, "PR: "); ok {
 		if _, tail, ok := strings.Cut(rest, " · "); ok {
@@ -195,7 +190,7 @@ func SetBase(ctx context.Context, r Runner, branch, base string) error {
 	return err
 }
 
-// WorktreePath is the new worktree's location: next to the repository, <repo name>-<branch name with everything up to the first '/' removed, remaining '/' as '-'>.
+// WorktreePath 는 저장소 옆의 새 작업 트리 경로를 반환한다. 저장소명 뒤에 첫 접두어를 뺀 브랜치명을 붙이고 나머지 /는 -로 바꾼다.
 func WorktreePath(top, branch string) string {
 	if _, rest, ok := strings.Cut(branch, "/"); ok {
 		branch = rest
@@ -203,7 +198,7 @@ func WorktreePath(top, branch string) string {
 	return filepath.Join(filepath.Dir(top), filepath.Base(top)+"-"+strings.ReplaceAll(branch, "/", "-"))
 }
 
-// CheckName says why a new branch name is not acceptable. "" if it is fine.
+// CheckName 은 브랜치명을 쓸 수 없는 이유를 반환한다. 유효하면 빈 문자열이다.
 func CheckName(ctx context.Context, r Runner, s *Snapshot, name string) string {
 	switch {
 	case name == "":
@@ -220,25 +215,27 @@ func CheckName(ctx context.Context, r Runner, s *Snapshot, name string) string {
 	return ""
 }
 
-// Scope is the extent of deletion: wider the further down.
+// Scope 는 값이 클수록 넓어지는 삭제 범위다.
 type Scope int
 
+// ScopeWorktree 는 작업 트리만 삭제하는 범위다.
 const (
 	ScopeWorktree Scope = iota
 	ScopeLocal
 	ScopeRemote
 )
 
+// DeletePlan 은 삭제 범위와 삭제 후 기준을 바꿀 자식 브랜치를 담는다.
 type DeletePlan struct {
 	Branch   string
 	Scope    Scope
-	Force    bool     // not merged → -D
-	Children []string // children whose base is to be moved
-	NewBase  string   // the deleted branch's base
-	Against  string   // ref used to judge merged (re-checked at delete time)
+	Force    bool     // 병합되지 않았으면 -D 사용
+	Children []string // 기준을 옮길 자식 브랜치
+	NewBase  string   // 삭제할 브랜치의 기준
+	Against  string   // 병합 여부를 판단할 참조로 삭제 시 다시 확인한다.
 }
 
-// PlanDelete reads the base and children before deleting, because branch -d also deletes the branch.<name>.* records.
+// PlanDelete 는 branch -d로 설정이 지워지기 전에 기준과 자식 브랜치를 읽는다.
 func PlanDelete(s *Snapshot, rels map[string]Rel, b *Branch, sc Scope) DeletePlan {
 	r := rels[b.Name]
 	p := DeletePlan{Branch: b.Name, Scope: sc, NewBase: b.Base, Against: r.Against}
@@ -253,9 +250,8 @@ func PlanDelete(s *Snapshot, rels map[string]Rel, b *Branch, sc Scope) DeletePla
 	return p
 }
 
-// Delete removes the worktree → local → children's records → remote in that order, and stops at the first failure.
-// The children's records are separate from the deleted branch's own records, so they are rewritten after the deletion succeeds.
-// Only the remote step reaches origin, so only it runs under WithAccount (known, used and origin are as there); the local steps must not run again for another account.
+// Delete 는 작업 트리와 로컬 브랜치를 삭제하고 자식의 기준을 고친 뒤 원격 브랜치를 삭제한다. 첫 실패에서 중단한다.
+// 계정 재시도로 로컬 단계를 반복하지 않도록 원격 삭제에만 WithAccount를 쓴다.
 func Delete(ctx context.Context, s *Snapshot, p DeletePlan, known map[string]string) (used, origin string, err error) {
 	r := Runner{Dir: s.Top}
 	if b := s.Get(p.Branch); b != nil && b.WT != nil {
@@ -264,7 +260,7 @@ func Delete(ctx context.Context, s *Snapshot, p DeletePlan, known map[string]str
 		}
 	}
 	if p.Scope >= ScopeLocal {
-		// -d only checks whether the branch is merged into HEAD/upstream. If a fresh check shows it is contained in base, delete with -D.
+		// -d는 HEAD나 상위 브랜치만 확인하므로 기준에 포함됐는지 다시 확인한 뒤 -D를 쓴다.
 		flag := "-d"
 		if p.Force || (p.Against != "" && isAncestor(ctx, r, p.Branch, p.Against)) {
 			flag = "-D"
@@ -284,6 +280,7 @@ func Delete(ctx context.Context, s *Snapshot, p DeletePlan, known map[string]str
 	return "", "", nil
 }
 
+// DeleteRemoteBranch 는 origin에서 지정한 브랜치의 삭제를 요청한다.
 func DeleteRemoteBranch(ctx context.Context, r Runner, name string) error {
 	_, err := r.Out(ctx, "push", "origin", "--delete", "refs/heads/"+name)
 	return err
@@ -294,9 +291,9 @@ func isAncestor(ctx context.Context, r Runner, a, b string) bool {
 	return err == nil
 }
 
-// Conflict is a rebase or merge that stopped on a conflict and was rolled back.
+// Conflict 는 충돌로 중단한 뒤 되돌린 리베이스나 병합의 정보다.
 type Conflict struct {
-	Stop  string // the commit it stopped at, "d8d6c74 subject" (rebase only)
+	Stop  string // 리베이스가 멈춘 커밋의 짧은 해시와 제목
 	Files []string
 }
 
@@ -307,9 +304,8 @@ func conflictFiles(ctx context.Context, r Runner) []string {
 	return lines(out)
 }
 
-// Rebase moves the current branch of the dir worktree. With ff, merge --ff-only <onto>; if from is empty, rebase <onto>,
-// otherwise rebase --onto <onto> <from>. On success, if record is set, the base record is updated.
-// On conflict, it reads the files and the stopped commit, rolls back with rebase --abort, and returns a *Conflict (the record is left as is).
+// Rebase 는 dir의 현재 브랜치를 옮긴다. ff면 빨리 감고 from이 있으면 --onto를 쓴다. 성공하면 지정된 기준을 기록한다.
+// 충돌하면 파일과 중단 지점을 읽고 작업을 취소한 뒤 기록 변경 없이 *Conflict를 반환한다.
 func Rebase(ctx context.Context, dir string, here *Branch, onto, from string, ff bool, record string) error {
 	r := Runner{Dir: dir}
 	args := []string{"rebase", onto}
@@ -336,22 +332,21 @@ func Rebase(ctx context.Context, dir string, here *Branch, onto, from string, ff
 	return nil
 }
 
-// rebaseStopped reads the stopped commit and conflict files if a rebase is stopped. Returns nil if it is not stopped.
+// rebaseStopped 는 중단된 리베이스의 커밋과 충돌 파일을 읽으며 중단 상태가 아니면 nil을 반환한다.
 func rebaseStopped(ctx context.Context, r Runner) *Conflict {
 	dirOf := func(name string) string {
 		p, _ := r.Out(ctx, "rev-parse", "--path-format=absolute", "--git-path", name)
 		return p
 	}
 	rm := dirOf("rebase-merge")
-	_, e1 := os.Stat(rm)
-	_, e2 := os.Stat(dirOf("rebase-apply"))
-	if e1 != nil && e2 != nil {
+	exists := func(dir string) bool { _, err := os.Stat(dir); return err == nil }
+	if !exists(rm) && !exists(dirOf("rebase-apply")) {
 		return nil
 	}
 	c := &Conflict{Files: conflictFiles(ctx, r)}
 	sha, err := r.Out(ctx, "rev-parse", "-q", "--verify", "REBASE_HEAD")
 	if err != nil {
-		b, _ := os.ReadFile(filepath.Join(rm, "stopped-sha"))
+		b, _ := fs.ReadFile(os.DirFS(rm), "stopped-sha")
 		sha = strings.TrimSpace(string(b))
 	}
 	if sha != "" {
@@ -360,8 +355,10 @@ func rebaseStopped(ctx context.Context, r Runner) *Conflict {
 	return c
 }
 
+// MergeHow 는 소스 브랜치의 변경을 현재 브랜치에 반영할 방식을 지정한다.
 type MergeHow int
 
+// MergeCommit 은 빨리 감기가 가능해도 병합 커밋을 만든다.
 const (
 	MergeCommit MergeHow = iota
 	MergeFF
@@ -369,7 +366,7 @@ const (
 	MergePick
 )
 
-// Merge merges src into the current branch (here) of the dir worktree. On conflict, it rolls back and returns a *Conflict.
+// Merge 는 dir의 현재 브랜치에 src를 병합하고 충돌하면 되돌린 뒤 *Conflict를 반환한다.
 func Merge(ctx context.Context, dir, here, src string, how MergeHow) error {
 	r := Runner{Dir: dir}
 	var err error
@@ -403,13 +400,13 @@ func Merge(ctx context.Context, dir, here, src string, how MergeHow) error {
 	return err
 }
 
-// midway reports whether a failed merge left an intermediate state (a cherry-pick stopped at an empty commit, a squash that could not commit, etc.).
+// midway 는 빈 커밋에서 멈춘 체리픽 등 병합 실패 후 중간 상태가 남았는지 확인한다.
 func midway(ctx context.Context, r Runner, how MergeHow) bool {
 	switch how {
 	case MergeCommit:
 		_, err := r.Out(ctx, "rev-parse", "-q", "--verify", "MERGE_HEAD")
 		return err == nil
-	case MergePick: // if it stops at a merge commit, only the sequencer is left, without CHERRY_PICK_HEAD
+	case MergePick: // 병합 커밋에서 멈추면 CHERRY_PICK_HEAD 없이 sequencer만 남는다.
 		if _, err := r.Out(ctx, "rev-parse", "-q", "--verify", "CHERRY_PICK_HEAD"); err == nil {
 			return true
 		}

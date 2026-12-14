@@ -12,14 +12,14 @@ import (
 	"github.com/yebali/busygit/internal/git"
 )
 
-// modal is a dialog shown in the center of the screen. While it is open, all keys go to it.
+// modal 은 화면 중앙에 열리며 모든 키 입력을 받는 대화상자다.
 type modal interface {
 	key(m *Model, k string) tea.Cmd
-	// view is the dialog's rows. hit is recorded in coordinates relative to the dialog's top-left (the renderer translates them).
+	// view 는 대화상자의 행을 반환한다. 클릭 영역은 왼쪽 위 기준으로 기록하고 그릴 때 변환한다.
 	view(m *Model) []string
 }
 
-// paster is a dialog that accepts pasted text, including paths dropped onto the terminal.
+// paster 는 붙여넣은 텍스트와 터미널에 끌어 놓은 경로를 받는 대화상자다.
 type paster interface {
 	paste(m *Model, s string) tea.Cmd
 }
@@ -31,7 +31,7 @@ func (m *Model) open(md modal) tea.Cmd {
 
 func (m *Model) closeModal() { m.mod = nil }
 
-// renderModal overlays the dialog in the center and translates the hits it recorded into screen coordinates.
+// renderModal 은 중앙에 대화상자를 덧그리고 클릭 영역을 화면 좌표로 바꾼다.
 func (m *Model) renderModal(screen []string) []string {
 	if m.mod == nil {
 		return screen
@@ -43,25 +43,25 @@ func (m *Model) renderModal(screen []string) []string {
 		w = max(w, ansi.StringWidth(l))
 	}
 	x, y := max((m.w-w)/2, 0), max((m.h-len(lines))/3, 1)
-	if pl, ok := m.mod.(interface{ left(*Model, int) int }); ok {
-		x = pl.left(m, w)
+	if box, ok := m.mod.(*newBox); ok {
+		x = box.left(m, w)
 	}
 	for i := n; i < len(m.hits); i++ {
 		m.hits[i].r.X += x
 		m.hits[i].r.Y += y
 	}
-	// cover so that clicking outside the dialog does nothing
+	// 대화상자 바깥 클릭을 막는다.
 	m.hits = append(m.hits[:n:n], append([]hitArea{{r: Rect{0, 0, m.w, m.h}, act: func(*Model) tea.Cmd { return nil }}}, m.hits[n:]...)...)
 	return overlay(screen, lines, x, y)
 }
 
-// Cmd is a command in the command palette.
+// Cmd 는 팔레트에서 실행할 명령이다.
 type Cmd struct {
 	Key     string
 	Label   func(*Model, *git.Branch) string
-	En      string // git term used only for search (checkout, set base, etc.)
+	En      string // 검색에만 사용하는 Git 용어
 	Aliases []string
-	Any     bool // even without a selected branch
+	Any     bool // 선택한 브랜치 없이도 실행 가능
 	Why     func(*Model, *git.Branch) string
 	Run     func(*Model, *git.Branch) tea.Cmd
 }
@@ -76,7 +76,7 @@ func whyKey(k string) func(*Model, *git.Branch) string {
 
 func noWhy(*Model, *git.Branch) string { return "" }
 
-// pressKey runs a command as its key. A branch action goes straight to runAction, since the focused pane may give its letter another meaning (space and d in Files).
+// pressKey 는 명령을 단축키처럼 실행한다. 파일 창에서 공백과 d 등의 의미가 바뀌므로 브랜치 작업은 runAction으로 직접 보낸다.
 func pressKey(k string) func(*Model, *git.Branch) tea.Cmd {
 	return func(m *Model, _ *git.Branch) tea.Cmd {
 		if runs[k] != nil {
@@ -94,8 +94,7 @@ func hereName(m *Model) string {
 	return ""
 }
 
-// commands is final.html's CMDS with a, c, o and 'clean up merged branches' removed (the ones the document dropped).
-// It is filled in init because a command can reopen the palette via press (breaks the initialization cycle).
+// commands 는 설계에서 뺀 명령을 제외한 팔레트 목록이다. press가 팔레트를 다시 열 수 있어 초기화 순환을 피하려고 init에서 채운다.
 var commands []Cmd
 
 func init() { commands = commandList() }
@@ -108,37 +107,9 @@ func commandList() []Cmd {
 			}
 			return m.coLabel(b) + " " + b.Name
 		}, En: "checkout", Aliases: []string{"co", "switch", "sw", "체크아웃"}, Why: whyKey("space"), Run: pressKey("space")},
-		{Key: "r", Label: func(m *Model, b *git.Branch) string {
-			switch {
-			case b == nil:
-				return "Rebase"
-			case m.isHere(b) || hereName(m) == "":
-				return m.rbLabel(b)
-			}
-			return fmt.Sprintf("Rebase ✓ %s onto %s", hereName(m), b.Name)
-		}, En: "rebase onto", Aliases: []string{"rb", "리베이스", "onto", "ff", "최신"}, Why: whyKey("r"), Run: pressKey("r")},
-		{Key: "m", Label: func(m *Model, b *git.Branch) string {
-			switch {
-			case b == nil:
-				return "Merge"
-			case m.isHere(b) && b.Root:
-				return "Merge"
-			case m.isHere(b):
-				return "Merge the latest " + b.Base + " into ✓"
-			case hereName(m) == "":
-				return m.mgLabel(b)
-			}
-			return fmt.Sprintf("Merge %s into ✓ %s", b.Name, hereName(m))
-		}, En: "merge", Aliases: []string{"mg", "머지", "합치기", "squash", "스쿼시"}, Why: whyKey("m"), Run: pressKey("m")},
-		{Key: "p", Label: func(m *Model, b *git.Branch) string {
-			switch {
-			case b == nil:
-				return "Pull"
-			case m.d.Ori[b.Name].Ahead > 0 && m.whyPull(b) == "": // p asks how (openPull), reset included
-				return "Pull " + b.Name + " · rebase, merge or reset to origin"
-			}
-			return "Pull " + b.Name
-		}, En: "pull", Aliases: []string{"받기", "풀", "reset", "리셋", "되돌리기"}, Why: whyKey("p"), Run: pressKey("p")},
+		{Key: "r", Label: rebaseLabel, En: "rebase onto", Aliases: []string{"rb", "리베이스", "onto", "ff", "최신"}, Why: whyKey("r"), Run: pressKey("r")},
+		{Key: "m", Label: mergeLabel, En: "merge", Aliases: []string{"mg", "머지", "합치기", "squash", "스쿼시"}, Why: whyKey("m"), Run: pressKey("m")},
+		{Key: "p", Label: pullLabel, En: "pull", Aliases: []string{"받기", "풀", "reset", "리셋", "되돌리기"}, Why: whyKey("p"), Run: pressKey("p")},
 		{Key: "P", Label: func(m *Model, b *git.Branch) string {
 			if b == nil {
 				return "Push"
@@ -190,7 +161,7 @@ func commandList() []Cmd {
 	}
 }
 
-// fuzzy matches character by character: 100 if equal, 80 if it matches at the start, 60 in the middle, below 30 for scattered matches (rb → rebase). 0 if no match.
+// fuzzy 는 일치하면 100, 접두어면 80, 중간이면 60, 흩어져 맞으면 30 미만, 불일치면 0을 반환한다.
 func fuzzy(q, s string) (int, []int) {
 	a, Q := []rune(strings.ToLower(s)), []rune(strings.ToLower(q))
 	if len(Q) == 0 {
@@ -224,7 +195,7 @@ func fuzzy(q, s string) (int, []int) {
 	return max(30-(idx[len(idx)-1]-idx[0])/10, 1), idx
 }
 
-// markAt paints the matched characters underlined in the key color.
+// markAt 은 일치한 문자를 키 색으로 칠하고 밑줄을 긋는다.
 func markAt(s string, idx []int, base sty) string {
 	if len(idx) == 0 {
 		return base.r(s)
@@ -249,7 +220,7 @@ type palItem struct {
 	order      int
 	label, why string
 	score      int
-	field      int // 0 name, 1 En, 2+ aliases
+	field      int // 0은 이름, 1은 영문, 2부터 별칭
 	idx        []int
 }
 
@@ -274,30 +245,13 @@ func (p *palette) refresh(m *Model) {
 			it.why = c.Why(m, b)
 		}
 		if q != "" {
-			fields := append([]string{it.label, c.En}, c.Aliases...)
-			if c.Key == "/" && m.searchTarget() != FocusTree {
-				fields = append(fields, "파일 검색")
-			}
-			best := -1
-			for f, s := range fields {
-				sc, idx := fuzzy(q, s)
-				if sc == 0 {
-					continue
-				}
-				if f == 0 {
-					sc += 25
-				}
-				if sc > best {
-					best, it.score, it.field, it.idx = sc, sc, f, idx
-				}
-			}
-			if best < 0 {
+			if !it.match(m, q) {
 				continue
 			}
 		}
 		p.items = append(p.items, it)
 	}
-	// If any command matched on contiguous characters, drop the scattered matches (below 60): so typing rebase does not put Previous tab first and make enter cycle tabs
+	// 연속 일치가 있으면 흩어진 결과를 뺀다. rebase를 입력했을 때 이전 탭이 먼저 선택되는 일을 막는다.
 	if slices.ContainsFunc(p.items, func(it palItem) bool { return it.score >= 60 }) {
 		p.items = slices.DeleteFunc(p.items, func(it palItem) bool { return it.score < 60 })
 	}
@@ -415,4 +369,60 @@ func (p *palette) view(m *Model) []string {
 	body = append(body, sep, " "+fg(cKey).bold().r("enter")+fg(cMut).r(" run  ")+fg(cKey).bold().r("↑↓")+fg(cMut).r(" choose  dimmed commands aren't available now"))
 	hint := fg(cMut).r("on "+target+"  ") + fg(cKey).bold().r("esc") + fg(cMut).r(" close")
 	return boxc(Rect{0, 0, w, len(body) + 2}, cFocus, fg(cFg).bold().r("Commands"), hint, "", body)
+}
+
+func mergeLabel(m *Model, b *git.Branch) string {
+	switch {
+	case b == nil:
+		return "Merge"
+	case m.isHere(b) && b.Root:
+		return "Merge"
+	case m.isHere(b):
+		return "Merge the latest " + b.Base + " into ✓"
+	case hereName(m) == "":
+		return m.mgLabel(b)
+	}
+	return fmt.Sprintf("Merge %s into ✓ %s", b.Name, hereName(m))
+}
+
+func rebaseLabel(m *Model, b *git.Branch) string {
+	switch {
+	case b == nil:
+		return "Rebase"
+	case m.isHere(b) || hereName(m) == "":
+		return m.rbLabel(b)
+	}
+	return fmt.Sprintf("Rebase ✓ %s onto %s", hereName(m), b.Name)
+}
+
+func pullLabel(m *Model, b *git.Branch) string {
+	switch {
+	case b == nil:
+		return "Pull"
+	case m.d.Ori[b.Name].Ahead > 0 && m.whyPull(b) == "": // p는 초기화를 포함한 가져오기 방식을 묻는다.
+		return "Pull " + b.Name + " · rebase, merge or reset to origin"
+	}
+	return "Pull " + b.Name
+}
+
+func (it *palItem) match(m *Model, q string) bool {
+	c := it.c
+	fields := append([]string{it.label, c.En}, c.Aliases...)
+	if c.Key == "/" && m.searchTarget() != FocusTree {
+		fields = append(fields, "파일 검색")
+	}
+	best := -1
+	for f, s := range fields {
+		sc, idx := fuzzy(q, s)
+		if sc == 0 {
+			continue
+		}
+		if f == 0 {
+			sc += 25
+		}
+		if sc > best {
+			best, it.score, it.field, it.idx = sc, sc, f, idx
+		}
+	}
+	return best >= 0
 }

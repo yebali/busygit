@@ -10,56 +10,27 @@ import (
 	"github.com/yebali/busygit/internal/git"
 )
 
-// pullDrop is how many of the commits a reset drops the dialog names one by one; the rest are counted.
+// pullDrop 은 초기화로 사라질 커밋 중 이름을 표시할 개수다. 나머지는 수만 표시한다.
 const pullDrop = 3
 
-// pullWay is one way openPull offers to take origin/<name>.
+// pullWay 는 openPull에서 제시하는 원격 변경 반영 방식이다.
 type pullWay struct {
 	item               ListItem
-	cmd                string   // the git command shown under the list
-	notes              []string // the lines under the command
+	cmd                string   // 목록 아래에 표시할 Git 명령
+	notes              []string // 명령 아래의 설명
 	doing, done, toast string
-	verb               string // for a conflict: "Do the <verb> yourself"
+	verb               string // 충돌 시 직접 수행할 동작명
 	run                func(context.Context, git.Runner) error
 }
 
-// openPull is p on a branch with commits origin does not have (diverged, or a root that is only ahead): pick how to take origin/<name>.
-// Every way fetches first, like the plain pull. Rebase and merge run in the branch's worktree and are undone on a conflict;
-// reset drops the branch's own commits. The selection starts on rebase even when it can't run, so p enter never drops commits.
+// openPull 은 원격과 갈라졌거나 앞선 루트에서 가져오기 방식을 묻는다. 모두 먼저 원격을 갱신한다.
+// 리베이스와 병합은 충돌 시 되돌린다. 초기화로 커밋을 잃지 않게 리베이스가 비활성이어도 처음에는 그 항목을 선택한다.
 func (m *Model) openPull(b *git.Branch) tea.Cmd {
 	o, src := m.d.Ori[b.Name], "origin/"+b.Name
-	mine, _ := m.diverge(b.Tip, b.Origin) // the commits the graph marks ↑, newest first
-	merges := false
-	for _, h := range mine {
-		if c := m.commit(h); c != nil && len(c.Parents) > 1 {
-			merges = true
-		}
-	}
+	mine, _ := m.diverge(b.Tip, b.Origin) // 그래프에 ↑로 표시한 커밋을 최신순으로 정렬
+	merges := m.hasMerge(mine)
 	n := count(o.Ahead, "local commit")
-
-	// What a reset drops, built once here: foot runs on every frame.
-	head := mine[:min(len(mine), pullDrop)]
-	var drops []string
-	for _, h := range head {
-		subj := ""
-		if c := m.commit(h); c != nil {
-			subj = c.Subject
-		}
-		drops = append(drops, fg(cBehind).r(ansi.Truncate("! Drops "+short(h)+" "+subj, 64, "…")))
-	}
-	switch rest := o.Ahead - len(head); {
-	case rest > 0 && len(head) == 0: // outside the loaded history
-		drops = append(drops, fg(cBehind).r("! Drops "+n))
-	case rest > 0:
-		drops = append(drops, fg(cBehind).r(fmt.Sprintf("  and %d more", rest)))
-	}
-	reset := "git reset --keep " + src
-	if b.WT != nil {
-		drops = append(drops, fg(cMut).r("Uncommitted changes are kept · git stops if they'd be overwritten"))
-	} else {
-		reset = "git update-ref refs/heads/" + b.Name + " " + src
-	}
-	drops = append(drops, fg(cMut).r("The old tip "+short(b.Tip)+" stays in the reflog"))
+	reset, drops := m.resetNotes(b, mine, o.Ahead, src, n)
 	undone := []string{fg(cMut).r("On a conflict it's undone right away and the conflicting files are listed")}
 
 	ways := []pullWay{{
@@ -80,7 +51,7 @@ func (m *Model) openPull(b *git.Branch) tea.Cmd {
 		toast: "Reset " + b.Name + " to " + src + " · was at " + short(b.Tip),
 		run:   func(ctx context.Context, r git.Runner) error { return git.ResetToOrigin(ctx, r, b) },
 	}}
-	// Rebase and merge run in the branch's worktree, so they need one, clean.
+	// 리베이스와 병합에는 해당 브랜치의 깨끗한 작업 트리가 필요하다.
 	var why string
 	switch {
 	case o.Kind == git.OriOut:
@@ -121,7 +92,7 @@ func (m *Model) openPull(b *git.Branch) tea.Cmd {
 	m.list("Pull · how?", top, items, 0, foot, "Pull", func(m *Model, i int) tea.Cmd {
 		w := ways[i]
 		return m.remoteOp(b.Name, w.doing, w.done, func(ctx context.Context, r git.Runner) error {
-			if err := git.Fetch(ctx, r); err != nil { // like the plain pull: take what origin got since the last fetch
+			if err := git.Fetch(ctx, r); err != nil { // 일반 가져오기처럼 마지막 갱신 후의 원격 변경도 받는다.
 				return err
 			}
 			return conflictLines(w.run(ctx, r), w.doing+" hit a conflict, so it was undone", w.verb)
@@ -134,4 +105,41 @@ func (m *Model) openPull(b *git.Branch) tea.Cmd {
 		})
 	})
 	return nil
+}
+
+func (m *Model) resetNotes(b *git.Branch, mine []string, ahead int, src, n string) (string, []string) {
+
+	// 하단은 매번 그리므로 초기화로 사라질 목록은 여기서 한 번만 계산한다.
+	head := mine[:min(len(mine), pullDrop)]
+	var drops []string
+	for _, h := range head {
+		subj := ""
+		if c := m.commit(h); c != nil {
+			subj = c.Subject
+		}
+		drops = append(drops, fg(cBehind).r(ansi.Truncate("! Drops "+short(h)+" "+subj, 64, "…")))
+	}
+	switch rest := ahead - len(head); {
+	case rest > 0 && len(head) == 0: // 읽은 이력 밖
+		drops = append(drops, fg(cBehind).r("! Drops "+n))
+	case rest > 0:
+		drops = append(drops, fg(cBehind).r(fmt.Sprintf("  and %d more", rest)))
+	}
+	reset := "git reset --keep " + src
+	if b.WT != nil {
+		drops = append(drops, fg(cMut).r("Uncommitted changes are kept · git stops if they'd be overwritten"))
+	} else {
+		reset = "git update-ref refs/heads/" + b.Name + " " + src
+	}
+	drops = append(drops, fg(cMut).r("The old tip "+short(b.Tip)+" stays in the reflog"))
+	return reset, drops
+}
+
+func (m *Model) hasMerge(hashes []string) bool {
+	for _, h := range hashes {
+		if c := m.commit(h); c != nil && len(c.Parents) > 1 {
+			return true
+		}
+	}
+	return false
 }

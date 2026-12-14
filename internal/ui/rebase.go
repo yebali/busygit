@@ -16,12 +16,12 @@ func init() {
 	runs["m"] = (*Model).openMerge
 }
 
-// lines is a multi-line error (applyOp shows it split per line).
+// lines 는 applyOp에서 줄마다 나눠 표시할 여러 줄 오류다.
 type lines []string
 
 func (l lines) Error() string { return strings.Join(l, "\n") }
 
-// conflictLines turns an operation rolled back due to a conflict into the lines to show. Other errors are left as is.
+// conflictLines 는 충돌로 되돌린 작업의 안내 문구를 만들고 다른 오류는 그대로 둔다.
 func conflictLines(err error, head, verb string) error {
 	var c *git.Conflict
 	if !errors.As(err, &c) {
@@ -34,7 +34,7 @@ func conflictLines(err error, head, verb string) error {
 	return append(out, "Conflicting files: "+strings.Join(c.Files, ", "), "Do the "+verb+" yourself in your editor")
 }
 
-// openRebase is r: moves the current branch (✓) onto the cursor branch. If the cursor is on the current branch, onto the latest of its base.
+// openRebase 는 r로 현재 브랜치를 커서의 브랜치 위로 옮긴다. 자기 자신이면 최신 기준 위로 옮긴다.
 func (m *Model) openRebase(b *git.Branch) tea.Cmd {
 	h := m.here()
 	rel := m.d.Rels[h.Name]
@@ -45,7 +45,7 @@ func (m *Model) openRebase(b *git.Branch) tea.Cmd {
 	same := to == h.Base
 	ff := same && rel.Kind == git.KindBehind
 	onto, from, record := to, rel.Against, to
-	if b.Root && b.Origin != "" { // onto a root, onto the latest origin/<root>
+	if b.Root && b.Origin != "" { // 루트는 최신 origin/<root>를 사용한다.
 		onto = "origin/" + b.Name
 	}
 	if same {
@@ -84,7 +84,7 @@ func (m *Model) openRebase(b *git.Branch) tea.Cmd {
 	return nil
 }
 
-// only is the number of commits reachable from a but not from b within the loaded history, and whether any of them is a merge commit.
+// only 는 읽은 이력 중 a에서만 도달 가능한 커밋 수와 병합 커밋 포함 여부를 반환한다.
 func (m *Model) only(a, b string) (n int, merges bool) {
 	ra, rb := m.reachOf(a), m.reachOf(b)
 	for h := range ra {
@@ -98,7 +98,7 @@ func (m *Model) only(a, b string) (n int, merges bool) {
 	return n, merges
 }
 
-// openMerge is m: picks how to merge the cursor branch (or its latest base if the cursor is on the current branch) into the current branch (✓).
+// openMerge 는 m으로 커서의 브랜치를 현재 브랜치에 합칠 방식을 고른다. 자기 자신이면 최신 기준을 합친다.
 func (m *Model) openMerge(b *git.Branch) tea.Cmd {
 	h := m.here()
 	src, tip := b.Name, b.Tip

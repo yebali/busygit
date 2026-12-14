@@ -32,14 +32,14 @@ func TestTreeRowTags(t *testing.T) {
 			t.Errorf("missing %q", s)
 		}
 	}
-	for _, s := range []string{"to pull 1", "= origin", "⊙"} { // old origin marker
+	for _, s := range []string{"to pull 1", "= origin", "⊙"} { // 이전 원격 표시
 		if strings.Contains(out, s) {
 			t.Errorf("old origin text %q", s)
 		}
 	}
 }
 
-// When narrow, the origin marker shrinks to its short form (∅ ✗) but is still kept.
+// TestTreeOriginShortForms 에서는 좁아도 원격 표시는 짧은 형태로 유지한다.
 func TestTreeOriginShortForms(t *testing.T) {
 	t.Parallel()
 	d := fakeData()
@@ -59,7 +59,7 @@ func TestTreeOriginShortForms(t *testing.T) {
 	}
 }
 
-// The changed-file count sits in the right column (±3), not after the name, so it doesn't eat the name; the long origin form is used only when the whole name fits.
+// TestTreeDirtyColumnKeepsName 에서는 변경 수는 이름을 줄이지 않도록 오른쪽 열에 두고 이름이 다 들어갈 때만 긴 원격 표기를 쓴다.
 func TestTreeDirtyColumnKeepsName(t *testing.T) {
 	t.Parallel()
 	d := fakeData()
@@ -67,7 +67,7 @@ func TestTreeDirtyColumnKeepsName(t *testing.T) {
 	d.Ori["feature/cart"] = git.OriRel{Kind: git.OriNone}
 	m := fakeWith(d, 160, 50)
 	drive(t, m)
-	l := ansi.Strip(m.treeLine(d.Snap.Get("feature/cart"), 38)) // the width at which "no remote" fits when the name is cut to 10 columns
+	l := ansi.Strip(m.treeLine(d.Snap.Get("feature/cart"), 38)) // 이름을 10칸으로 줄여야 no remote가 들어가는 너비
 	if !strings.Contains(l, " feature/cart [W] ∅ ") || !strings.Contains(l, "±3") || strings.Contains(l, "changed") || strings.Contains(l, "no remote") {
 		t.Errorf("dirty row %q", l)
 	}
@@ -76,7 +76,7 @@ func TestTreeDirtyColumnKeepsName(t *testing.T) {
 	}
 }
 
-// Root branches (main, develop, release) line up by the same rules as other branches: in progress → merged, most recent commit first.
+// TestTreeFlatOrder 에서는 루트도 다른 브랜치처럼 진행 상태와 최신 커밋 순으로 정렬한다.
 func TestTreeFlatOrder(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 160, 50)
@@ -84,13 +84,13 @@ func TestTreeFlatOrder(t *testing.T) {
 	if want := []string{"bugfix/stock-count", "feature/cart", "feature/old-report", "develop", "main", "release", "feature/signup"}; !slices.Equal(n, want) {
 		t.Fatalf("order %v", n)
 	}
-	out := strings.Join(strings.Split(drive(t, m), "\n")[m.p.Tree.Y:m.p.Tree.Y+m.p.Tree.H], "\n") // leave out the ▸ of the Folder pane
+	out := strings.Join(strings.Split(drive(t, m), "\n")[m.p.Tree.Y:m.p.Tree.Y+m.p.Tree.H], "\n") // 폴더 창의 ▸는 제외한다.
 	if strings.Contains(out, "▾") || strings.Contains(out, "▸") || strings.Contains(out, "└") {
 		t.Fatalf("tree guides still drawn:\n%s", out)
 	}
 }
 
-// enter on a branch with uncommitted changes opens them: the Files pane for the ✓ branch, the Diff pane's tree for another worktree's. Without any, it goes to the graph.
+// TestTreeEnterOpensFilesOrGraph 에서는 Enter로 현재 브랜치의 변경은 파일 창에, 다른 작업 트리의 변경은 별도 트리에 연다. 변경이 없으면 그래프로 간다.
 func TestTreeEnterOpensFilesOrGraph(t *testing.T) {
 	t.Parallel()
 	m := cartModel(t, false)

@@ -1,4 +1,4 @@
-// Package ui implements the Bubble Tea screens.
+// Package ui 는 Bubble Tea 화면을 구현한다.
 package ui
 
 import (
@@ -7,34 +7,35 @@ import (
 	"github.com/yebali/busygit/internal/state"
 )
 
+// MinLeft 는 왼쪽 열의 최소 너비를 터미널 칸 수로 나타낸다.
 const (
 	MinLeft     = 20
 	MinRight    = 40
-	MinRows     = 3 + 2 // 3 content rows + border
+	MinRows     = 3 + 2 // 내용 세 줄과 테두리
 	NarrowBelow = 80
 	TooSmallW   = 40
 	TooSmallH   = 12
-	WDRows      = 3  // Folder pane (border included)
-	WDFrom      = 14 // if the pane area is shorter than this many rows, drop the Folder pane so at least one row of the list pane content stays visible
+	WDRows      = 3  // 테두리를 포함한 폴더 창
+	WDFrom      = 14 // 이보다 낮으면 폴더 창을 빼서 목록 내용이 한 줄 이상 보이게 한다.
 )
 
+// Rect 는 터미널에서 사각 영역의 위치와 크기를 칸 단위로 나타낸다.
 type Rect struct{ X, Y, W, H int }
 
-// Hint is the input for choosing default sizes: the number of branch rows, the width at which branch rows are fully visible, and whether there are changed files to show.
+// Hint 는 기본 크기 계산에 필요한 브랜치 행 수와 전체 표시 너비, 변경 파일 유무를 담는다.
 type Hint struct {
 	TreeRows, TreeFit int
 	HasFiles          bool
 }
 
-// Panes is the pane layout. The lists (working folder, branches, changed files) go in the left column and the contents (commit graph, diff) in the right column.
-// With no files to show there is no diff pane (DH 0) and the commit graph uses the full height. Narrower than 80 cells, the panes are stacked vertically.
+// Panes 는 왼쪽에 목록, 오른쪽에 그래프와 변경 내용을 놓는다. 파일이 없으면 그래프가 전체 높이를 쓰고 너비가 80칸 미만이면 창을 세로로 쌓는다.
 type Panes struct {
 	TooSmall, Narrow                            bool
-	Status, Keys, WD, Tree, Files, Graph, DiffB Rect // panes include their border
-	Cols, Rows, LRows, LW, TH, DH               int  // left column width, height below the Folder pane, Branches pane height, diff pane height
+	Status, Keys, WD, Tree, Files, Graph, DiffB Rect // 창 크기에 테두리 포함
+	Cols, Rows, LRows, LW, TH, DH               int  // 왼쪽 열 너비, 폴더 창 아래 높이, 브랜치 창 높이, 변경 내용 창 높이
 }
 
-// clamp fits v into [lo,hi]. If hi<lo it uses lo, reduced to avail if lo exceeds avail.
+// clamp 는 v를 [lo,hi]에 맞춘다. hi가 lo보다 작으면 lo와 avail 중 작은 값을 0 이상으로 제한한다.
 func clamp(lo, hi, v, avail int) int {
 	if hi < lo {
 		return max(0, min(lo, avail))
@@ -44,6 +45,7 @@ func clamp(lo, hi, v, avail int) int {
 
 func round(f float64) int { return int(math.Round(f)) }
 
+// Compute 는 화면 크기와 저장 비율, 표시할 내용에 맞춰 각 창의 위치와 크기를 계산한다.
 func Compute(w, h int, s state.Sizes, hint Hint) Panes {
 	w, h = max(w, 0), max(h, 0)
 	p := Panes{TooSmall: w < TooSmallW || h < TooSmallH, Narrow: w < NarrowBelow, Cols: w, Rows: max(h-2, 0)}
@@ -102,19 +104,21 @@ func Compute(w, h int, s state.Sizes, hint Hint) Panes {
 	return p
 }
 
-// splitDiff splits the inside of the Diff pane r into its file tree and, past a one-cell rule, the diff. The tree takes about a third, 16 to 44 cells, never more than half.
+// splitDiff 는 한 칸 구분선으로 파일 트리와 내용을 나눈다. 트리는 약 3분의 1로 16~44칸을 쓰되 절반을 넘지 않는다.
 func splitDiff(r Rect) (tree, diff Rect) {
 	w, h := max(r.W-2, 0), max(r.H-2, 0)
 	tw := min(max(w*3/10, 16), 44, w/2)
 	return Rect{r.X + 1, r.Y + 1, tw, h}, Rect{r.X + 2 + tw, r.Y + 1, max(w-tw-1, 0), h}
 }
 
+// SizeKind 는 사용자가 조절할 창의 경계를 구분한다.
 type SizeKind int
 
+// SizeLeft 는 왼쪽 열의 너비를 조절하는 경계다.
 const (
-	SizeLeft SizeKind = iota // left column width
-	SizeTree                 // Branches pane height (the files pane is below)
-	SizeDiff                 // diff pane height (the commit graph is above)
+	SizeLeft SizeKind = iota // 왼쪽 열 너비
+	SizeTree                 // 하단 파일 창 위의 브랜치 창 높이
+	SizeDiff                 // 커밋 그래프 아래의 변경 내용 창 높이
 )
 
 var limits = [...]struct{ small, big string }{
@@ -128,7 +132,7 @@ const (
 	whyNoDiff = "No diff pane right now · pick a branch or commit with changed files"
 )
 
-// Resize returns the sizes after moving boundary k to v (cells/rows). If a limit is hit, it also returns the reason.
+// Resize 는 경계 k를 v로 옮긴 크기를 반환하고 제한에 걸리면 사유도 반환한다.
 func Resize(p Panes, s state.Sizes, k SizeKind, v int) (state.Sizes, string) {
 	if p.Narrow {
 		return s, whyNarrow
@@ -164,18 +168,19 @@ func Resize(p Panes, s state.Sizes, k SizeKind, v int) (state.Sizes, string) {
 	return s, why
 }
 
-// SplitAt reports whether (x,y) is on a draggable boundary.
+// SplitAt 은 (x,y)가 드래그 가능한 경계인지 확인한다.
 func (p Panes) SplitAt(x, y int) (SizeKind, bool) {
 	if p.Narrow || p.TooSmall {
 		return 0, false
 	}
+	atEdge := func(pos, edge int) bool { return pos == edge-1 || pos == edge }
 	top, tb := p.Graph.Y, p.Tree.Y+p.TH
 	switch {
-	case y >= top && y < top+p.Rows && (x == p.LW-1 || x == p.LW):
+	case y >= top && y < top+p.Rows && atEdge(x, p.LW):
 		return SizeLeft, true
-	case x >= 0 && x < p.LW-1 && (y == tb-1 || y == tb):
+	case x >= 0 && x < p.LW-1 && atEdge(y, tb):
 		return SizeTree, true
-	case p.DH > 0 && x > p.LW && x < p.Cols && (y == p.DiffB.Y-1 || y == p.DiffB.Y):
+	case p.DH > 0 && x > p.LW && x < p.Cols && atEdge(y, p.DiffB.Y):
 		return SizeDiff, true
 	}
 	return 0, false

@@ -16,8 +16,7 @@ import (
 	"github.com/yebali/busygit/internal/state"
 )
 
-// Use a different opaque mark in each frame so a whole-strip horizontal flip
-// (which reverses playback order) cannot look like a frame-by-frame mirror.
+// writePetStrip 은 프레임마다 다른 표식을 넣어 재생 순서까지 뒤집는 전체 반전과 프레임별 좌우 반전을 구분한다.
 func writePetStrip(t *testing.T, file string, n, x int) {
 	t.Helper()
 	writeSizedPetStrip(t, file, n, x, petPixels)
@@ -29,11 +28,24 @@ func writeSizedPetStrip(t *testing.T, file string, n, x, size int) {
 	for i := range n {
 		img.SetNRGBA(i*size+x, 7, color.NRGBA{R: uint8(i + 1), A: 255})
 	}
-	f, err := os.Create(file)
+	root, err := os.OpenRoot(filepath.Dir(file))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	f, err := root.OpenFile(filepath.Base(file), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := f.Close(); err != nil {
+			t.Errorf("closing %q: %v", file, err)
+		}
+	}()
 	if err := png.Encode(f, img); err != nil {
 		t.Fatal(err)
 	}
@@ -56,66 +68,15 @@ func TestPetV2AnimationTimingAndPreview(t *testing.T) {
 	if len(pack.clips) != 7 || pack.clips[0].id != "walk" || pack.clips[4].id != "shake-tail" {
 		t.Fatal(pack.clips)
 	}
-	s.row = 4
-	if view := strings.Join(s.view(m), "\n"); !strings.Contains(view, "1/7 · Walk") {
-		t.Fatal("missing default walk label", view)
-	}
-	for range 4 {
-		s.key(m, "right")
-	}
-	if view := strings.Join(s.view(m), "\n"); !strings.Contains(view, "5/7 · 꼬리 흔들기") {
-		t.Fatal("missing pack action label", view)
-	}
-	s.playback.advance(pack.clips[s.pose], 1500*time.Millisecond, true) // six frames at 4 fps, beyond the old 680ms clock
-	for _, graphics := range []bool{true, false} {
-		k := s.previewFrame(graphics)
-		if k.frame != 6 || k.row != 8 {
-			t.Fatal(k)
-		}
-		k.row++
-		tile := m.pet.art.tile(k)
-		at := tile.img.Bounds().Min
-		if c := tile.img.NRGBAAt(at.X+30, at.Y+7); c.R != 7 {
-			t.Fatal("explicit left strip", c)
-		}
-	}
-	for range 3 {
-		s.key(m, "right")
-	}
-	if s.pose != 0 || s.playback != (petPlayback{}) {
-		t.Fatal("preview did not wrap and restart")
-	}
-	m.pet.left = true
-	m.pet.phase = 125 * time.Millisecond
-	key := m.roamingFrame(petPosition{Rect: Rect{H: 5}})
-	if key.frame != 1 || key.row != 1 {
-		t.Fatal(key)
-	}
-	tile := m.pet.art.tile(key)
-	at := tile.img.Bounds().Min
-	if c := tile.img.NRGBAAt(at.X+petPixels-6, at.Y+7); c.R != 2 {
-		t.Fatal("mirroring changed frame order", c)
-	}
-	m.pet.run = &petCrossing{}
-	if key := m.roamingFrame(petPosition{}); key.frame != 0 || key.row != 5 {
-		t.Fatal("crossing to another pane should fly", key)
-	}
-	m.pet.run, m.pet.fall = nil, &petFall{}
-	if key := m.roamingFrame(petPosition{}); key.row != 3 {
-		t.Fatal("fall pose", key)
-	}
-	m.pet.fall, m.pet.held = nil, &spot{}
-	if key := m.roamingFrame(petPosition{}); key.frame != 0 || key.row != 5 {
-		t.Fatal("drag pose should fly", key)
-	}
+	checkAnimationPreview(t, m, s, pack)
+	checkRoamingFrames(t, m)
 	s.row = 1
 	s.key(m, "right")
 	if s.kind != 0 || s.pose != 0 {
 		t.Fatal("companion switch did not reset preview")
 	}
 
-	// An optional file can disappear after discovery. Even the last frame of
-	// a custom animation must safely resolve to a real frame of the fallback.
+	// 탐색 뒤 선택 파일이 사라져도 사용자 애니메이션의 마지막 프레임이 대체 이미지 범위를 넘지 않아야 한다.
 	m.pet.held, m.pet.run = nil, nil
 	m.openPetSettings()
 	s = m.mod.(*petSettings)
@@ -123,7 +84,7 @@ func TestPetV2AnimationTimingAndPreview(t *testing.T) {
 	for range 4 {
 		s.key(m, "right")
 	}
-	s.playback.advance(pack.clips[s.pose], 9*time.Second, true) // frame 36 is beyond the fallback walk strip
+	s.playback.advance(pack.clips[s.pose], 9*time.Second, true) // 36번 프레임은 대체 걷기 이미지의 범위를 넘는다.
 	if err := os.Remove(filepath.Join(dir, "tail.png")); err != nil {
 		t.Fatal(err)
 	}
@@ -137,6 +98,7 @@ func TestPetActionEventsAndInterruption(t *testing.T) {
 	for _, event := range []string{"roaming", "pane-enter", "land"} {
 		for _, movement := range []string{"stop", "continue"} {
 			t.Run(event+"/"+movement, func(t *testing.T) {
+				t.Parallel()
 				m := fakeWith(fakeData(), 120, 40)
 				p := &m.pet
 				pack := builtInPets[0]
@@ -159,26 +121,7 @@ func TestPetActionEventsAndInterruption(t *testing.T) {
 						d -= step
 					}
 				}
-				switch event {
-				case "roaming":
-					advance(time.Second - time.Millisecond)
-					if p.action != nil {
-						t.Fatal("early timer")
-					}
-					advance(time.Millisecond)
-				case "pane-enter":
-					m.startPetRun()
-					advance(petRunTime)
-				case "land":
-					pane := m.petPane(p.pane)
-					m.releasePet(spot{pane.X + 4, pane.Y + 1})
-					if p.fall == nil {
-						t.Fatal("expected a drop")
-					}
-					for i := 0; (p.fall != nil || p.landing != nil) && i < 200; i++ {
-						advance(10 * time.Millisecond)
-					}
-				}
+				triggerPetEvent(t, m, event, advance)
 				if p.action == nil || m.roamingFrame(m.petBounds()).row/2 != pose {
 					t.Fatal("event did not start the declared clip")
 				}
@@ -193,7 +136,7 @@ func TestPetActionEventsAndInterruption(t *testing.T) {
 					t.Fatal("one-shot did not finish")
 				}
 
-				// Grab a visible part of a playing action through the normal mouse path.
+				// 마우스 입력으로 재생 중인 동작의 보이는 부분을 잡는다.
 				p.action = &petAction{rule: rule}
 				drive(t, m)
 				r := m.petBounds()
@@ -210,7 +153,7 @@ func TestPetActionEventsAndInterruption(t *testing.T) {
 func TestPetV2InvalidDeclarations(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "fox")
-	if err := os.Mkdir(dir, 0o755); err != nil {
+	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	writePetStrip(t, filepath.Join(dir, "walk.png"), 2, 1)
@@ -230,7 +173,7 @@ func TestPetV2InvalidDeclarations(t *testing.T) {
 	}
 }
 
-// Larger square frames keep detailed artwork sharp; a pack still draws every strip at one size.
+// TestPetPackFrameSizes 에서는 큰 정사각형은 세부를 선명하게 유지하며 한 팩의 모든 프레임은 같은 크기를 쓴다.
 func TestPetPackFrameSizes(t *testing.T) {
 	t.Parallel()
 	manifest := `{"schemaVersion":2,"id":"fox","name":"Fox","animations":{"walk":{"file":"walk.png","fps":4},"run":{"file":"walk.png","fps":4},"fly":{"file":"walk.png","fps":4},"land":{"file":"walk.png","fps":4},"a":{"file":"walk.png","fps":4},"b":{"file":"walk.png","fps":4},"c":{"file":"other.png","fps":4}}}`
@@ -252,20 +195,7 @@ func TestPetPackFrameSizes(t *testing.T) {
 		if p.size != tc.walk || p.clips[0].frames != 3 || p.clips[len(p.clips)-1].frames != 2 {
 			t.Fatalf("%d-pixel pack: size %d, frames %d", tc.walk, p.size, p.clips[0].frames)
 		}
-		for row := range 2 {
-			src, _, err := p.strip(row, 0)
-			if err != nil || src.Bounds().Dy() != tc.walk {
-				t.Fatalf("%d-pixel strip: %v", tc.walk, err)
-			}
-			art := petRenderer{packs: petCatalog{p}}
-			for _, graphics := range []bool{false, true} {
-				tile := art.tile(petKey(0, 0, 2, row == 1, placePet(0, 0, 5), graphics))
-				// A one-pixel mark is too sparse for the text fallback's half-blocks.
-				if tile.img.Bounds().Dy() != tc.walk || graphics && len(tile.spans) == 0 {
-					t.Fatalf("%d-pixel tile: %v, %d spans", tc.walk, tile.img.Bounds(), len(tile.spans))
-				}
-			}
-		}
+		checkStripSize(t, p, tc.walk)
 	}
 }
 
@@ -273,6 +203,7 @@ func TestPetPackCustomActionCounts(t *testing.T) {
 	t.Parallel()
 	for _, count := range []int{0, 1, 2, 3, 4, 12} {
 		t.Run(fmt.Sprintf("%d custom actions", count), func(t *testing.T) {
+			t.Parallel()
 			m := fakeWith(fakeData(), 120, 40)
 			m.statePath = filepath.Join(t.TempDir(), "state.json")
 			dir := filepath.Join(petPackDir(m.statePath), "fox")
@@ -299,27 +230,7 @@ func TestPetPackCustomActionCounts(t *testing.T) {
 				}
 				return
 			}
-			s.row = 4
-			pack := m.pet.pack()
-			if len(pack.clips) != len(want) || len(pack.behaviors) != count {
-				t.Fatalf("loaded %d animations and %d behaviors", len(pack.clips), len(pack.behaviors))
-			}
-			for i, id := range want {
-				if got := pack.clips[s.pose].id; got != id {
-					t.Fatalf("preview %d: got %s, want %s", i, got, id)
-				}
-				if i >= 4 && pack.behaviors[i-4].clip != s.pose {
-					t.Fatalf("behavior for %s points at a different clip", id)
-				}
-				s.key(m, "right")
-			}
-			if s.pose != 0 {
-				t.Fatal("preview did not wrap")
-			}
-			s.key(m, "left")
-			if s.pose != len(want)-1 {
-				t.Fatal("previous did not wrap")
-			}
+			checkCustomActions(t, m, s, want, count)
 		})
 	}
 }
@@ -351,23 +262,7 @@ func TestMultipartPetActionPlayback(t *testing.T) {
 	if clip.frames != 145 || clip.step != 2*time.Second {
 		t.Fatalf("loaded %d frames at %v per frame", clip.frames, clip.step)
 	}
-	s.playback.advance(clip, 139*clip.step, true)
-	for _, want := range []struct {
-		frame, rightX, leftX int
-		red                  uint8
-	}{{139, 3, 7, 140}, {140, 11, 18, 1}} {
-		k := s.previewFrame(true)
-		if k.frame != want.frame {
-			t.Fatal("preview frame", k.frame)
-		}
-		for _, x := range []int{want.rightX, want.leftX} {
-			if c := p.art.tile(k).img.NRGBAAt(x, 7); c.R != want.red || c.A != 255 {
-				t.Fatalf("frame %d row %d pixel %d: %v", k.frame, k.row, x, c)
-			}
-			k.row++
-		}
-		s.playback.advance(clip, clip.step, true)
-	}
+	checkStripTransition(t, p, s, clip)
 	p.onPetEvent("land")
 	length := time.Duration(clip.frames) * clip.step
 	m.advancePetAction(pack, 40*length+140*clip.step+time.Second)
@@ -403,7 +298,7 @@ func TestPetPlaybackBeyondDurationRange(t *testing.T) {
 	}
 }
 
-// Roaming and the end of a flight pick from every animation the pack's behaviors use, not only the rules of that event.
+// TestPetRandomActionsCoverEveryAnimation 에서는 배회하거나 비행을 끝내면 해당 이벤트 외에도 팩의 모든 규칙에 쓰인 애니메이션에서 고른다.
 func TestPetRandomActionsCoverEveryAnimation(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(fakeData(), 120, 40)
@@ -431,5 +326,155 @@ func TestPetRandomActionsCoverEveryAnimation(t *testing.T) {
 	p.onPetEvent("pane-enter")
 	if p.action == nil {
 		t.Fatal("no action after a flight")
+	}
+}
+
+func checkRoamingFrames(t *testing.T, m *Model) {
+	t.Helper()
+	m.pet.left = true
+	m.pet.phase = 125 * time.Millisecond
+	key := m.roamingFrame(petPosition{Rect: Rect{H: 5}})
+	if key.frame != 1 || key.row != 1 {
+		t.Fatal(key)
+	}
+	tile := m.pet.art.tile(key)
+	at := tile.img.Bounds().Min
+	if c := tile.img.NRGBAAt(at.X+petPixels-6, at.Y+7); c.R != 2 {
+		t.Fatal("mirroring changed frame order", c)
+	}
+	m.pet.run = &petCrossing{}
+	if key := m.roamingFrame(petPosition{}); key.frame != 0 || key.row != 5 {
+		t.Fatal("crossing to another pane should fly", key)
+	}
+	m.pet.run, m.pet.fall = nil, &petFall{}
+	if key := m.roamingFrame(petPosition{}); key.row != 3 {
+		t.Fatal("fall pose", key)
+	}
+	m.pet.fall, m.pet.held = nil, &spot{}
+	if key := m.roamingFrame(petPosition{}); key.frame != 0 || key.row != 5 {
+		t.Fatal("drag pose should fly", key)
+	}
+}
+
+func checkAnimationPreview(t *testing.T, m *Model, s *petSettings, pack petPack) {
+	t.Helper()
+	s.row = 4
+	if view := strings.Join(s.view(m), "\n"); !strings.Contains(view, "1/7 · Walk") {
+		t.Fatal("missing default walk label", view)
+	}
+	for range 4 {
+		s.key(m, "right")
+	}
+	if view := strings.Join(s.view(m), "\n"); !strings.Contains(view, "5/7 · 꼬리 흔들기") {
+		t.Fatal("missing pack action label", view)
+	}
+	s.playback.advance(pack.clips[s.pose], 1500*time.Millisecond, true) // 초당 4프레임으로 6장을 재생해 기존 680ms를 넘긴다.
+	for _, graphics := range []bool{true, false} {
+		k := s.previewFrame(graphics)
+		if k.frame != 6 || k.row != 8 {
+			t.Fatal(k)
+		}
+		k.row++
+		tile := m.pet.art.tile(k)
+		at := tile.img.Bounds().Min
+		if c := tile.img.NRGBAAt(at.X+30, at.Y+7); c.R != 7 {
+			t.Fatal("explicit left strip", c)
+		}
+	}
+	for range 3 {
+		s.key(m, "right")
+	}
+	if s.pose != 0 || s.playback != (petPlayback{}) {
+		t.Fatal("preview did not wrap and restart")
+	}
+}
+
+func triggerPetEvent(t *testing.T, m *Model, event string, advance func(time.Duration)) {
+	t.Helper()
+	p := &m.pet
+	switch event {
+	case "roaming":
+		advance(time.Second - time.Millisecond)
+		if p.action != nil {
+			t.Fatal("early timer")
+		}
+		advance(time.Millisecond)
+	case "pane-enter":
+		m.startPetRun()
+		advance(petRunTime)
+	case "land":
+		pane := m.petPane(p.pane)
+		m.releasePet(spot{pane.X + 4, pane.Y + 1})
+		if p.fall == nil {
+			t.Fatal("expected a drop")
+		}
+		for i := 0; (p.fall != nil || p.landing != nil) && i < 200; i++ {
+			advance(10 * time.Millisecond)
+		}
+	}
+}
+
+func checkStripSize(t *testing.T, p petPack, size int) {
+	t.Helper()
+	for row := range 2 {
+		src, _, err := p.strip(row, 0)
+		if err != nil || src.Bounds().Dy() != size {
+			t.Fatalf("%d-pixel strip: %v", size, err)
+		}
+		art := petRenderer{packs: petCatalog{p}}
+		for _, graphics := range []bool{false, true} {
+			cfg := petFrameConfig{left: row == 1, position: placePet(0, 0, 5), graphics: graphics}
+			tile := art.tile(cfg.key(0, 2))
+			// 한 픽셀 표식은 텍스트 대체 블록을 채우기에 부족하다.
+			if tile.img.Bounds().Dy() != size || graphics && len(tile.spans) == 0 {
+				t.Fatalf("%d-pixel tile: %v, %d spans", size, tile.img.Bounds(), len(tile.spans))
+			}
+		}
+	}
+}
+
+func checkCustomActions(t *testing.T, m *Model, s *petSettings, want []string, count int) {
+	t.Helper()
+	s.row = 4
+	pack := m.pet.pack()
+	if len(pack.clips) != len(want) || len(pack.behaviors) != count {
+		t.Fatalf("loaded %d animations and %d behaviors", len(pack.clips), len(pack.behaviors))
+	}
+	for i, id := range want {
+		if got := pack.clips[s.pose].id; got != id {
+			t.Fatalf("preview %d: got %s, want %s", i, got, id)
+		}
+		if i >= 4 && pack.behaviors[i-4].clip != s.pose {
+			t.Fatalf("behavior for %s points at a different clip", id)
+		}
+		s.key(m, "right")
+	}
+	if s.pose != 0 {
+		t.Fatal("preview did not wrap")
+	}
+	s.key(m, "left")
+	if s.pose != len(want)-1 {
+		t.Fatal("previous did not wrap")
+	}
+}
+
+func checkStripTransition(t *testing.T, p *petState, s *petSettings, clip petAnimation) {
+	t.Helper()
+	s.playback.advance(clip, 139*clip.step, true)
+	for _, want := range []struct {
+		frame, rightX, leftX int
+		red                  uint8
+	}{{139, 3, 7, 140}, {140, 11, 18, 1}} {
+		k := s.previewFrame(true)
+		if k.frame != want.frame {
+			t.Fatal("preview frame", k.frame)
+		}
+		for _, x := range []int{want.rightX, want.leftX} {
+			if c := p.art.tile(k).img.NRGBAAt(x, 7); c.R != want.red || c.A != 255 {
+				t.Fatalf("frame %d row %d pixel %d: %v", k.frame, k.row, x, c)
+			}
+			k.row++
+		}
+		s.playback.advance(clip, clip.step, true)
 	}
 }

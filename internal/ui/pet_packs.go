@@ -22,8 +22,7 @@ import (
 	"unicode/utf8"
 )
 
-// Frames are square. Every strip of a pack uses one frame size: 96 pixels, or 192, 288
-// or 384 for artwork that stays sharp when the terminal scales it up on dense displays.
+// 프레임은 한 팩 안에서 크기가 같은 정사각형이다. 고해상도 확대를 위해 96, 192, 288, 384픽셀을 지원한다.
 const (
 	petPixels    = 96
 	maxPetPixels = 4 * petPixels
@@ -31,8 +30,8 @@ const (
 
 type petPack struct {
 	id, name  string
-	dir       string // empty for artwork compiled into the executable
-	size      int    // frame size in pixels, shared by every strip
+	dir       string // 실행 파일에 포함된 이미지면 빈 문자열
+	size      int    // 모든 이미지가 공유하는 프레임 한 변의 픽셀 수
 	clips     []petAnimation
 	behaviors []petBehavior
 }
@@ -65,7 +64,7 @@ func (c petCatalog) index(id string) int {
 			return i
 		}
 	}
-	return 0 // render the cat while a saved pack is unavailable
+	return 0 // 저장된 팩이 없으면 고양이를 표시한다.
 }
 
 func petPackDir(statePath string) string {
@@ -75,7 +74,7 @@ func petPackDir(statePath string) string {
 	return filepath.Join(filepath.Dir(statePath), "pets")
 }
 
-// Folder names are the stable IDs, so a pack cannot shadow another directory.
+// discoverPets 는 다른 디렉터리를 가리지 않도록 폴더명을 고정 ID로 쓴다.
 func discoverPets(dir string) (petCatalog, []string) {
 	packs := append(petCatalog(nil), builtInPets...)
 	if dir == "" {
@@ -128,7 +127,7 @@ type petAnimation struct {
 
 type petStrip struct {
 	file, left string
-	start, end int // global frame range, end excluded
+	start, end int // 전체 프레임 범위의 끝은 제외한다.
 }
 
 func (a petAnimation) frame(t time.Duration) int { return int((t / a.step) % time.Duration(a.frames)) }
@@ -152,23 +151,17 @@ func (p petPack) clipIndex(id string) int {
 
 func readPetManifest(dir, id string) (petPack, error) {
 	p := petPack{dir: dir, id: id}
-	var manifest struct {
-		SchemaVersion int                     `json:"schemaVersion"`
-		ID            string                  `json:"id"`
-		Name          string                  `json:"name"`
-		Animations    map[string]petAnimation `json:"animations"`
-		Behaviors     []petBehavior           `json:"behaviors"`
-	}
+	var manifest petManifest
 	f, err := p.openFile("pet.json", petManifestSize)
 	if err != nil {
 		return p, errors.New("unreadable pet.json")
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // 읽기 전용 파일이라 디코딩 결과를 유지한다.
 	decoder := json.NewDecoder(f)
 	if err = decoder.Decode(&manifest); err != nil {
 		return p, errors.New("unreadable pet.json")
 	}
-	if _, err = decoder.Token(); err != io.EOF {
+	if _, err = decoder.Token(); !errors.Is(err, io.EOF) {
 		return p, errors.New("unreadable pet.json")
 	}
 	if manifest.ID != id {
@@ -181,73 +174,17 @@ func readPetManifest(dir, id string) (petPack, error) {
 	if manifest.SchemaVersion != 2 {
 		return p, errors.New("use schemaVersion 2 with walk, run, fly, land and at least 3 custom animations")
 	}
-	// Packs made before fly was named carry: read their carry strip, and rules that play it, as fly.
-	_, hasFly := manifest.Animations["fly"]
-	if a, ok := manifest.Animations["carry"]; ok && !hasFly {
-		manifest.Animations["fly"] = a
-		delete(manifest.Animations, "carry")
-		for i := range manifest.Behaviors {
-			if manifest.Behaviors[i].Play == "carry" {
-				manifest.Behaviors[i].Play = "fly"
-			}
-		}
+	manifest.migrateCarry()
+	if err := p.prepareClips(manifest); err != nil {
+		return p, err
 	}
-	var missing []string
-	for _, name := range petBaseAnimations {
-		if _, ok := manifest.Animations[name]; !ok {
-			missing = append(missing, name)
-		}
-	}
-	if len(missing) > 0 {
-		return p, fmt.Errorf("missing required animations: %s", strings.Join(missing, ", "))
-	}
-	names := slices.Clone(petBaseAnimations)
-	for _, name := range slices.Sorted(maps.Keys(manifest.Animations)) {
-		if !slices.Contains(petBaseAnimations, name) {
-			names = append(names, name)
-		}
-	}
-	if n := len(names) - len(petBaseAnimations); n < minPetCustomActions {
-		return p, fmt.Errorf("at least %d custom animations required; found %d", minPetCustomActions, n)
-	}
-	for _, name := range names {
-		a := manifest.Animations[name]
-		if err := p.prepareAnimation(name, &a); err != nil {
-			return p, fmt.Errorf("%s: %w", name, err)
-		}
-		p.clips = append(p.clips, a)
-	}
-	for _, rule := range manifest.Behaviors {
-		rule.clip = p.clipIndex(rule.Play)
-		if rule.clip < 0 {
-			return p, fmt.Errorf("behavior references unknown animation %q", rule.Play)
-		}
-		if rule.Movement == "" {
-			rule.Movement = "stop"
-		}
-		if rule.Movement != "stop" && rule.Movement != "continue" {
-			return p, errors.New("movement must be stop or continue")
-		}
-		switch rule.On {
-		case "roaming":
-			v := rule.EverySeconds
-			if len(v) != 2 || v[0] < 1 || v[0] > v[1] || v[1] > 86400 {
-				return p, errors.New("everySeconds must be an ordered pair between 1 and 86400")
-			}
-		case "pane-enter", "land":
-			if len(rule.EverySeconds) != 0 {
-				return p, errors.New("everySeconds applies only to roaming")
-			}
-		default:
-			return p, fmt.Errorf("unknown behavior event %q", rule.On)
-		}
-		p.behaviors = append(p.behaviors, rule)
+	if err := p.prepareBehaviors(manifest.Behaviors); err != nil {
+		return p, err
 	}
 	return p, nil
 }
 
-// A clip can span any number of strips. Index headers at discovery; decode
-// only the strip containing the displayed frame.
+// prepareAnimation 은 여러 이미지에 걸친 클립의 헤더를 미리 읽는다. 표시할 프레임이 있는 이미지만 나중에 디코딩한다.
 func (p *petPack) prepareAnimation(name string, a *petAnimation) error {
 	if !petID.MatchString(name) || !(a.FPS > 0 && a.FPS <= 60) {
 		return errors.New("invalid animation ID or fps")
@@ -261,6 +198,10 @@ func (p *petPack) prepareAnimation(name string, a *petAnimation) error {
 	if strings.IndexFunc(a.Label, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
 		a.Label = ""
 	}
+	return p.prepareStrips(a)
+}
+
+func (p *petPack) prepareStrips(a *petAnimation) error {
 	files, left := a.Files, a.LeftFiles
 	if a.File != "" {
 		if files != nil || left != nil {
@@ -318,7 +259,7 @@ func (p petPack) openFile(name string, limit int64) (fs.File, error) {
 	if !info.Mode().IsRegular() || info.Size() > limit {
 		return nil, errors.New("invalid file type or size")
 	}
-	return os.Open(path)
+	return os.OpenInRoot(p.dir, name)
 }
 
 func (p petPack) readFile(name string, limit int64) ([]byte, error) {
@@ -326,7 +267,7 @@ func (p petPack) readFile(name string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // 읽기 전용 파일이라 디코딩 결과를 유지한다.
 	b, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if int64(len(b)) > limit {
 		return nil, errors.New("file exceeds size limit")
@@ -344,7 +285,7 @@ func (p *petPack) stripFrames(name string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("unreadable %s", name)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // 읽기 전용 파일이라 디코딩 결과를 유지한다.
 	cfg, err := png.DecodeConfig(io.LimitReader(f, petPNGSize))
 	size := cfg.Height
 	if err != nil || size%petPixels != 0 || size < petPixels || size > maxPetPixels || cfg.Width%size != 0 || cfg.Width < size {
@@ -355,15 +296,14 @@ func (p *petPack) stripFrames(name string) (int, error) {
 	} else if size != p.size {
 		return 0, fmt.Errorf("%s has %d-pixel frames; every strip in a pack must use %d", name, size, p.size)
 	}
-	// Bound the decoded memory for a single file, including 16-bit RGBA PNGs.
+	// 16비트 RGBA PNG까지 고려해 파일당 디코딩 메모리를 제한한다.
 	if int64(cfg.Width)*int64(size)*8 > 64<<20 {
 		return 0, fmt.Errorf("%s exceeds the per-PNG decode budget; split it into files", name)
 	}
 	return cfg.Width / size, nil
 }
 
-// Read one strip on demand and mirror each
-// frame separately when the artist supplies only right-facing artwork.
+// strip 은 필요할 때만 이미지 한 장을 읽고 오른쪽 방향만 있으면 프레임마다 따로 반전한다.
 func (p petPack) strip(row, index int) (image.Image, bool, error) {
 	part := p.clips[row/2].parts[index]
 	file := part.file
@@ -388,4 +328,87 @@ func (p petPack) strip(row, index int) (image.Image, bool, error) {
 		return nil, false, fmt.Errorf("damaged %s", file)
 	}
 	return img, flip, nil
+}
+
+type petManifest struct {
+	SchemaVersion int                     `json:"schemaVersion"`
+	ID            string                  `json:"id"`
+	Name          string                  `json:"name"`
+	Animations    map[string]petAnimation `json:"animations"`
+	Behaviors     []petBehavior           `json:"behaviors"`
+}
+
+func (manifest *petManifest) migrateCarry() {
+	// 예전 팩의 carry 이미지와 재생 규칙을 fly로 읽는다.
+	_, hasFly := manifest.Animations["fly"]
+	if a, ok := manifest.Animations["carry"]; ok && !hasFly {
+		manifest.Animations["fly"] = a
+		delete(manifest.Animations, "carry")
+		for i := range manifest.Behaviors {
+			if manifest.Behaviors[i].Play == "carry" {
+				manifest.Behaviors[i].Play = "fly"
+			}
+		}
+	}
+}
+
+func (p *petPack) prepareClips(manifest petManifest) error {
+	var missing []string
+	for _, name := range petBaseAnimations {
+		if _, ok := manifest.Animations[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("missing required animations: %s", strings.Join(missing, ", "))
+	}
+	names := slices.Clone(petBaseAnimations)
+	for _, name := range slices.Sorted(maps.Keys(manifest.Animations)) {
+		if !slices.Contains(petBaseAnimations, name) {
+			names = append(names, name)
+		}
+	}
+	if n := len(names) - len(petBaseAnimations); n < minPetCustomActions {
+		return fmt.Errorf("at least %d custom animations required; found %d", minPetCustomActions, n)
+	}
+	for _, name := range names {
+		a := manifest.Animations[name]
+		if err := p.prepareAnimation(name, &a); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		p.clips = append(p.clips, a)
+	}
+
+	return nil
+}
+
+func (p *petPack) prepareBehaviors(rules []petBehavior) error {
+	for _, rule := range rules {
+		rule.clip = p.clipIndex(rule.Play)
+		if rule.clip < 0 {
+			return fmt.Errorf("behavior references unknown animation %q", rule.Play)
+		}
+		if rule.Movement == "" {
+			rule.Movement = "stop"
+		}
+		if rule.Movement != "stop" && rule.Movement != "continue" {
+			return errors.New("movement must be stop or continue")
+		}
+		switch rule.On {
+		case "roaming":
+			v := rule.EverySeconds
+			if len(v) != 2 || v[0] < 1 || v[0] > v[1] || v[1] > 86400 {
+				return errors.New("everySeconds must be an ordered pair between 1 and 86400")
+			}
+		case "pane-enter", "land":
+			if len(rule.EverySeconds) != 0 {
+				return errors.New("everySeconds applies only to roaming")
+			}
+		default:
+			return fmt.Errorf("unknown behavior event %q", rule.On)
+		}
+		p.behaviors = append(p.behaviors, rule)
+	}
+
+	return nil
 }

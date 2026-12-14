@@ -16,6 +16,7 @@ func TestSearchHighlightsOriginalUnicodeText(t *testing.T) {
 		{"feature/K", "K", "feature/", "K", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			m := &Model{search: &searchState{q: tc.query}}
 			want := style.r(tc.before) + fg(cKey).bold().under().r(tc.match) + style.r(tc.after)
 			if got := m.highlight(tc.name, style); got != want {

@@ -18,24 +18,24 @@ func init() {
 	runs["y"] = (*Model).copyPath
 }
 
-// copyText puts text on the clipboard (tests swap it out).
+// copyText 는 텍스트를 클립보드에 복사하며 테스트에서 교체한다.
 var copyText = copyToClipboard
 
-// newBox is the create dialog for b (branch only) and w (worktree). ↑↓ moves through the fields in fields order.
+// newBox 는 b와 w로 여는 브랜치 및 작업 트리 생성 창이다. 위아래 키로 필드 순서대로 이동한다.
 type newBox struct {
 	kind    byte // 'b' 'w'
 	src     *git.Branch
-	pick    byte // 'n' as a new branch, 'k' keep this branch as is
+	pick    byte // n은 새 브랜치, k는 현재 브랜치 유지
 	opts    []string
 	oi      int
 	name    string
-	err     string // name field error (CheckName, plus the folder check for w)
-	keepErr string // folder check for the 'keep this branch' path
+	err     string // 이름 검증 오류이며 w에서는 폴더도 확인
+	keepErr string // 현재 브랜치를 유지할 때의 폴더 검증 결과
 	fields  []string
 	f, btn  int
 }
 
-// input opens a create dialog that has input fields. The base candidates are the selected branch and the root.
+// input 은 입력란이 있는 생성 창을 연다. 기준 후보는 선택한 브랜치와 루트다.
 func (m *Model) input(kind byte, b *git.Branch) tea.Cmd {
 	nb := &newBox{kind: kind, src: b, pick: 'n', btn: 1, opts: []string{b.Name}}
 	for _, n := range []string{"develop", "release", "main"} {
@@ -77,7 +77,7 @@ func (nb *newBox) path(m *Model) string {
 }
 
 func (nb *newBox) check(m *Model) {
-	nb.err = git.CheckName(m.ctx, git.Runner{Dir: m.dir}, m.d.Snap, nb.name)
+	nb.err = m.checkName(git.Runner{Dir: m.dir}, m.d.Snap, nb.name)
 	if nb.kind != 'w' {
 		return
 	}
@@ -96,7 +96,7 @@ func (nb *newBox) ok() bool {
 	return nb.err == ""
 }
 
-// move moves between fields. Landing on a choice row selects that choice; landing on the base or name field selects 'as a new branch'.
+// move 는 필드를 이동한다. 선택 행에서는 해당 항목을, 기준이나 이름 칸에서는 새 브랜치를 선택한다.
 func (nb *newBox) move(d int) {
 	nb.f = (nb.f + d + len(nb.fields)) % len(nb.fields)
 	switch nb.fields[nb.f] {
@@ -126,9 +126,10 @@ func (nb *newBox) key(m *Model, k string) tea.Cmd {
 		if k == "left" {
 			d = -1
 		}
-		if f == "base" {
+		switch f {
+		case "base":
 			nb.oi = (nb.oi + d + len(nb.opts)) % len(nb.opts)
-		} else if f == "btns" {
+		case "btns":
 			nb.btn = (d + 1) / 2
 		}
 	case "enter":
@@ -151,7 +152,7 @@ func (nb *newBox) paste(m *Model, s string) tea.Cmd {
 	return nil
 }
 
-// create does nothing while blocked.
+// create 는 차단된 동안 아무 작업도 하지 않는다.
 func (nb *newBox) create(m *Model) tea.Cmd {
 	if !nb.ok() {
 		return nil
@@ -171,7 +172,7 @@ func (nb *newBox) create(m *Model) tea.Cmd {
 		created(name, "Created a worktree at "+home(path)))
 }
 
-// created selects the new branch after a re-read (once selected, its tip row lights up).
+// created 는 다시 읽은 뒤 새 브랜치를 선택해 끝 커밋 행을 강조한다.
 func created(name, msg string) func(*Model) tea.Cmd {
 	return func(m *Model) tea.Cmd {
 		m.focus = FocusTree
@@ -227,13 +228,7 @@ func (nb *newBox) view(m *Model) []string {
 		name += fg(cDim).r("feature/what-it-does")
 	}
 	add("name", ind+lab("name  ")+name, focus("name"))
-	note := fg(cMut).r("The base is saved to gh-merge-base")
-	switch {
-	case nb.name == "":
-		note = fg(cMut).r(nb.err + " · the base is saved to gh-merge-base")
-	case nb.err != "":
-		note = fg(cErr).r("✗ " + nb.err)
-	}
+	note := nb.baseNote()
 	add("", ind+"      "+note, nil)
 	if nb.kind == 'w' {
 		p := "feature/…"
@@ -258,31 +253,10 @@ func (nb *newBox) view(m *Model) []string {
 			add("", ind+fg(cDim).r("path  "+home(nb.src.WT.Path)), nil)
 		}
 	}
-	body = append(body, "")
-	title := "New branch"
-	if nb.kind == 'w' {
-		title = "New worktree"
-	}
-	w := dlgWidth(m, append(body, title+"   ↑↓ move    "), 50)
-	for i := range body {
-		body[i] = fit(body[i], w-2)
-	}
-	btn := -1
-	if nb.fields[nb.f] == "btns" {
-		btn = nb.btn
-	}
-	body = append(body, buttons(m, "Create", btn, len(body)+1, func(m *Model, i int) tea.Cmd {
-		if i == 0 {
-			m.closeModal()
-			return nil
-		}
-		return nb.create(m)
-	}))
-	hint := fg(cKey).bold().r("↑↓") + fg(cMut).r(" move")
-	return boxc(Rect{0, 0, w, len(body) + 2}, cFocus, fg(cFg).bold().r(title), hint, "", body)
+	return nb.dialog(m, body)
 }
 
-// left places the dialog to the right of the Branches pane (so the new-branch slot behind it stays visible). If there is no room, it is centered.
+// left 는 새 브랜치 자리가 보이도록 창을 브랜치 목록 오른쪽에 놓고 공간이 부족하면 가운데 놓는다.
 func (nb *newBox) left(m *Model, w int) int {
 	if l := m.p.Tree.X + m.p.Tree.W + 1; !m.p.Narrow && l+w <= m.w {
 		return l
@@ -290,13 +264,13 @@ func (nb *newBox) left(m *Model, w int) int {
 	return max((m.w-w)/2, 0)
 }
 
-// ghostRow is the new-branch slot row to repaint after the area behind the dialog has been dimmed.
+// ghostRow 는 배경을 어둡게 한 뒤 다시 그릴 새 브랜치 자리다.
 type ghostRow struct {
 	x, y int
 	s    string
 }
 
-// ghostOf is the base the new branch will be created on, when the create dialog is open and 'as a new branch' is chosen.
+// ghostOf 는 생성 창에서 새 브랜치를 선택했을 때 생성 기준을 반환한다.
 func (m *Model) ghostOf() (*newBox, string) {
 	if nb, ok := m.mod.(*newBox); ok && nb.pick == 'n' {
 		return nb, nb.opts[nb.oi]
@@ -304,7 +278,7 @@ func (m *Model) ghostOf() (*newBox, string) {
 	return nil, ""
 }
 
-// ghostLine is the new-branch slot row of the branch list.
+// ghostLine 은 브랜치 목록에 표시할 새 브랜치 자리다.
 func (m *Model) ghostLine(w int) string {
 	nb, _ := m.ghostOf()
 	if nb == nil {
@@ -321,7 +295,7 @@ func (m *Model) ghostLine(w int) string {
 	return fit(" "+fg(cConn).r("└┄ ")+"  "+fg(cFg).r(name)+" "+wt+fg(cKey).r("will go here"), w)
 }
 
-// openBase handles B: choosing base again. The selected branch and the branches below it are excluded from the candidates.
+// openBase 는 B로 기준을 다시 고른다. 자신과 하위 브랜치는 후보에서 뺀다.
 func (m *Model) openBase(b *git.Branch) tea.Cmd {
 	cands := m.baseCands(b)
 	if len(cands) == 0 {
@@ -360,7 +334,7 @@ func (m *Model) openBase(b *git.Branch) tea.Cmd {
 	return nil
 }
 
-// copyPath handles y: puts the worktree path on the clipboard.
+// copyPath 는 y로 작업 트리 경로를 클립보드에 복사한다.
 func (m *Model) copyPath(b *git.Branch) tea.Cmd {
 	if m.busyOp != "" {
 		return m.toast(ToastTip, "Already working on it")
@@ -372,4 +346,40 @@ func (m *Model) copyPath(b *git.Branch) tea.Cmd {
 			return m.toast(ToastOK, "Copied the path · "+home(path))
 		}}
 	})
+}
+
+func (nb *newBox) dialog(m *Model, body []string) []string {
+	body = append(body, "")
+	title := "New branch"
+	if nb.kind == 'w' {
+		title = "New worktree"
+	}
+	w := dlgWidth(m, append(body, title+"   ↑↓ move    "), 50)
+	for i := range body {
+		body[i] = fit(body[i], w-2)
+	}
+	btn := -1
+	if nb.fields[nb.f] == "btns" {
+		btn = nb.btn
+	}
+	body = append(body, buttons(m, "Create", btn, len(body)+1, func(m *Model, i int) tea.Cmd {
+		if i == 0 {
+			m.closeModal()
+			return nil
+		}
+		return nb.create(m)
+	}))
+	hint := fg(cKey).bold().r("↑↓") + fg(cMut).r(" move")
+	return boxc(Rect{0, 0, w, len(body) + 2}, cFocus, fg(cFg).bold().r(title), hint, "", body)
+}
+
+func (nb *newBox) baseNote() string {
+	note := fg(cMut).r("The base is saved to gh-merge-base")
+	switch {
+	case nb.name == "":
+		note = fg(cMut).r(nb.err + " · the base is saved to gh-merge-base")
+	case nb.err != "":
+		note = fg(cErr).r("✗ " + nb.err)
+	}
+	return note
 }

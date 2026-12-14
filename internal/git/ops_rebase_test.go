@@ -10,7 +10,7 @@ import (
 	"github.com/yebali/busygit/internal/gittest"
 )
 
-// conflictRepo is a repository where develop and feature/a edited the same line of a.txt differently. feature/a is checked out.
+// conflictRepo 는 develop과 feature/a에서 a.txt의 같은 줄을 다르게 수정하고 feature/a를 체크아웃한다.
 func conflictRepo(t *testing.T) *gittest.Repo {
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "develop")
@@ -90,7 +90,7 @@ func TestRebaseFastForwardWhenBehind(t *testing.T) {
 	}
 }
 
-// mergeRepo creates feature/s (2 commits) branched from develop. With diverge, it adds one more commit to develop as well. develop is checked out.
+// mergeRepo 는 develop에서 커밋 두 개가 있는 feature/s를 만든다. diverge면 develop에도 커밋을 추가하고 develop에서 시작한다.
 func mergeRepo(t *testing.T, diverge bool) *gittest.Repo {
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "-c", "feature/s", "develop")
@@ -106,6 +106,7 @@ func mergeRepo(t *testing.T, diverge bool) *gittest.Repo {
 func TestMergeHows(t *testing.T) {
 	t.Parallel()
 	t.Run("commit", func(t *testing.T) {
+		t.Parallel()
 		r := mergeRepo(t, true)
 		if err := Merge(ctx, r.Dir, "develop", "feature/s", MergeCommit); err != nil {
 			t.Fatal(err)
@@ -115,6 +116,7 @@ func TestMergeHows(t *testing.T) {
 		}
 	})
 	t.Run("ff", func(t *testing.T) {
+		t.Parallel()
 		r := mergeRepo(t, false)
 		if err := Merge(ctx, r.Dir, "develop", "feature/s", MergeFF); err != nil {
 			t.Fatal(err)
@@ -124,6 +126,7 @@ func TestMergeHows(t *testing.T) {
 		}
 	})
 	t.Run("squash", func(t *testing.T) {
+		t.Parallel()
 		r := mergeRepo(t, true)
 		if err := Merge(ctx, r.Dir, "develop", "feature/s", MergeSquash); err != nil {
 			t.Fatal(err)
@@ -137,6 +140,7 @@ func TestMergeHows(t *testing.T) {
 		clean(t, r)
 	})
 	t.Run("pick", func(t *testing.T) {
+		t.Parallel()
 		r := mergeRepo(t, true)
 		before := r.Git("rev-parse", "HEAD")
 		if err := Merge(ctx, r.Dir, "develop", "feature/s", MergePick); err != nil {
@@ -174,7 +178,7 @@ func TestMergeConflictRollsBack(t *testing.T) {
 	}
 }
 
-// Even if restacking stops at an empty commit (no conflict files), no intermediate state is left behind.
+// TestMergePickEmptyRollsBack 에서는 빈 커밋으로 중단돼 충돌 파일이 없어도 중간 상태가 남지 않는다.
 func TestMergePickEmptyRollsBack(t *testing.T) {
 	t.Parallel()
 	r := mergeRepo(t, false)

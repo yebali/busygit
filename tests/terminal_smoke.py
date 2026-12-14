@@ -116,6 +116,7 @@ def exercise(binary, root, color):
     subprocess.run(["git", "worktree", "add", "-qb", "feature/demo", str(tree)],
                    cwd=repo, env=env, check=True)
     terminal = windows_terminal if os.name == "nt" else unix_terminal
+    Path(env["BUSYGIT_CD_FILE"]).touch(mode=0o600, exist_ok=False)
     terminal(binary, repo, env, color)
     assert Path(env["BUSYGIT_CD_FILE"]).read_text(encoding="utf-8") == str(tree)
 

@@ -12,7 +12,7 @@ import (
 	"github.com/yebali/busygit/internal/git"
 )
 
-// withOriginOnly adds feature/refund, a branch that exists only on origin, to the fake repository.
+// withOriginOnly 는 테스트 저장소에 원격에만 있는 feature/refund를 추가한다.
 func withOriginOnly(d *Data) *Data {
 	o := &git.Branch{Name: "feature/refund", Tip: hx("o3"), Origin: hx("o3"), Base: "develop", Date: time.Now().Add(-2 * time.Hour), OriginOnly: true}
 	d.Snap.OriginOnly = []*git.Branch{o}
@@ -42,7 +42,7 @@ func TestOriginOnlyGroupUnderLocal(t *testing.T) {
 			t.Errorf("missing %q", s)
 		}
 	}
-	// Narrow: the short age stays, the author goes first.
+	// 좁을 때는 작성자를 먼저 빼고 짧은 시간 표기를 유지한다.
 	if l := ansi.Strip(m.treeLine(m.d.Snap.OriginOnly[0], 30)); !strings.Contains(l, "refund 2h") || strings.Contains(l, "kim") {
 		t.Errorf("narrow %q", l)
 	}
@@ -61,7 +61,7 @@ func TestOriginOnlyFoldAndSearch(t *testing.T) {
 	if m.sel != "feature/refund" || !strings.Contains(out, "○ feature/refund") {
 		t.Fatalf("search: sel %q\n%s", m.sel, out)
 	}
-	// Leaving the search keeps the found row in view though the group was folded.
+	// 검색 전 접혀 있던 그룹에서도 검색 종료 후 찾은 행을 유지한다.
 	if out = drive(t, m, key("esc")); m.sel != "feature/refund" || !strings.Contains(out, "○ feature/refund") {
 		t.Fatalf("after search: sel %q\n%s", m.sel, out)
 	}
