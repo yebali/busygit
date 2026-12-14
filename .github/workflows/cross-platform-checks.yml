@@ -1,8 +1,5 @@
 name: Cross-platform checks
 on:
-  push:
-    branches: ['**']
-    tags-ignore: ['v*']
   pull_request:
   workflow_call:
 permissions:
