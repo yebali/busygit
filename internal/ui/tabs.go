@@ -232,6 +232,14 @@ func tabsPath(statePath string) string { return filepath.Join(filepath.Dir(state
 // restoreTabs is called by New: it queues the tabs left open last time that are not yet open for reopening (Init reads the queue).
 func (m *Model) restoreTabs() {
 	m.order = state.LoadDirs(tabsPath(m.statePath))
+	// Started in another worktree of a saved tab's repository: this tab takes that tab's place, so the repository does not open twice.
+	if s := m.d.Snap; !slices.ContainsFunc(m.order, func(p string) bool { return sameDir(p, s.Dir) }) {
+		if i := slices.IndexFunc(m.order, func(p string) bool {
+			return slices.ContainsFunc(s.Worktrees, func(w *git.Worktree) bool { return sameDir(w.Path, p) })
+		}); i >= 0 {
+			m.order[i] = s.Dir
+		}
+	}
 	for _, p := range m.order {
 		if m.tabAt(p) < 0 && !slices.ContainsFunc(m.pending, func(dir string) bool { return sameDir(dir, p) }) {
 			m.pending = append(m.pending, p)

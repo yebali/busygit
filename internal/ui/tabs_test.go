@@ -637,6 +637,36 @@ func TestTabsComeBackDropsGone(t *testing.T) {
 	}
 }
 
+// Started in another worktree of a saved tab's repository (the tab had moved into a worktree last time, or the other way round),
+// busygit keeps one tab for that repository, in the saved tab's place.
+func TestTabsComeBackFromAnotherWorktree(t *testing.T) {
+	t.Parallel()
+	r, other, m := twoRepos(t)
+	wt := filepath.Join(r.Root, "wt")
+	r.Git("worktree", "add", "-q", "-b", "side", wt)
+	tp := tabsPath(m.statePath)
+	for _, tc := range []struct{ name, saved, start string }{{"from main", wt, r.Dir}, {"from worktree", r.Dir, wt}} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := state.SaveDirs(tp, []string{tc.saved, other}); err != nil {
+				t.Fatal(err)
+			}
+			m2, err := New(tc.start, m.statePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m2.w, m2.h = 160, 50
+			drive(t, m2)
+			pump(m2, m2.Init()())
+			if dirs := tabDirs(m2); !slices.Equal(dirs, []string{tc.start, other}) || m2.d.Snap.Dir != tc.start {
+				t.Fatalf("tabs %v now %s", dirs, m2.d.Snap.Dir)
+			}
+			if got := state.LoadDirs(tp); !slices.Equal(got, []string{tc.start, other}) {
+				t.Fatalf("saved %v", got)
+			}
+		})
+	}
+}
+
 // If a reopened tab and a directly opened tab overlap, only one remains (whichever comes first).
 func TestReopenAndOpenSameFolder(t *testing.T) {
 	t.Parallel()

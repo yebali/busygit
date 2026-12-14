@@ -25,24 +25,24 @@ And the half-finished change in your other worktree is invisible until you `cd` 
 busygit puts those answers side by side:
 
 - **Branches against their base.** Each branch shows how far it is ahead of / behind the branch it came from (`develop +3`), and merged branches show the PR that merged them (`#41`).
-- **Local vs. origin at a glance.** `↑2` to push, `↓1` to pull, `↑1 ↓2` when diverged, `∅` never pushed, `✗` deleted on the remote. The commit graph marks the very same commits with `↑`/`↓` next to their hashes. busygit fetches by itself every 5 minutes while its window is focused, quietly, so these stay current.
+- **Local vs. origin at a glance.** `↑2` to push, `↓1` to pull, `↑1 ↓2` when diverged, `∅` never pushed, `✗` deleted on the remote. The commit graph marks the very same commits with `↑`/`↓` next to their hashes. busygit fetches by itself every 5 minutes while its window is focused and idle, without a dialog, so these stay current; the top bar shows when origin was last fetched.
 - **Uncommitted work in every worktree.** A `±5` column tells you which branches have changes lying around. Select one to browse them as a folder tree with a diff.
 
 ## Features
 
 - 🌿 **Branch list with one ordering rule** — work in progress first, then branches with nothing of their own, then merged ones; most recent commit first within each group. Branches that exist only on origin sit in their own group, and `[` `]` turns the pane into a list of tags.
-- 🪢 **Commit graph** across all branches, with smooth stems drawn as an image on terminals that support it (box-drawing characters elsewhere). Selecting a branch lights up its tip commit, also for a branch that exists only on origin.
+- 🪢 **Commit graph** across all branches, with smooth stems drawn as an image on terminals that support it, such as iTerm2 (box-drawing characters elsewhere; see [Recommended terminal](#recommended-terminal)). Selecting a branch or a tag lights up its commit, also for a branch that exists only on origin.
 - 📂 **Changes view** — the Files pane keeps the uncommitted files of the folder you are in; the Diff pane shows the files of the selected commit (or another worktree's uncommitted files) as a tree on the left and the diff, with old and new line numbers, on the right. For the uncommitted files the Files pane already lists, the Diff pane shows only the diff. Folders fold with `enter`. Files are colored as in `git status` (green staged, red not staged); mark files (or all of them) to stage, unstage or discard them.
 - **Branch and worktree activity.** A spinner marks the target row while an operation runs. The Branches pane footer names the operation and keeps its latest result, even after a deleted branch disappears. Fetch marks the origin group.
 - ⚡ **Everyday operations** — check out (jumps into the branch's worktree if it has one), rebase, merge (merge commit, fast-forward, squash or cherry-pick), pull (fetches, then fast-forwards; when diverged it asks how: rebase, merge or reset to origin), push (asks before `--force-with-lease`), fetch, new branch, new worktree, change base, delete with a chosen scope.
-- 🔑 **Several GitHub accounts** — when origin refuses fetch, pull, push or a remote branch delete, busygit tries the other accounts logged in to the GitHub CLI (`gh`), for its own commands only, and remembers the one that worked for that repository.
+- 🔑 **Several GitHub accounts** — when an HTTPS origin refuses fetch (also the automatic one), pull, push or a remote branch delete, busygit tries the other accounts logged in to the GitHub CLI (`gh`), for its own commands only, and remembers the one that worked for that origin URL. SSH origins are used as they are.
 - 💬 **Feedback where you look** — notes and results show up as a small chip right next to the row they are about and never take a key; an error is a dialog you close with `enter` or `esc`, so a stray key can't act behind it.
-- 🧭 **Command palette** (`ctrl+p`) with fuzzy search. Commands that can't run right now stay visible and tell you why.
+- 🧭 **Command palette** (`ctrl+p`) with fuzzy search, which also matches Korean names such as 체크아웃 or 펫. Commands that can't run right now stay visible and tell you why.
 - 🗂️ **Tabs** — one per project, reopened the next time you start; drag a tab to reorder.
 - 🖱️ **Mouse support** — click rows and labels, drag pane borders to resize and tabs to reorder.
 - **Window pets** are off by default. Press `:`, search for `pet`, and open **My pet** to enable Cat or an installed pet pack. It walks along the bottoms of panes 2–5 and, after 20–45 seconds of walking in one, flies on to the next visible pane. Drag it into a pane and release it above the floor to watch it fall. You can catch it midair or let it land. The same menu lets you import a pet pack from a folder, change its name, preview its movements, or pause roaming.
 - ⌨️ **Vim keys** (off by default; turn on from `:`) — `hjkl`, `gg`/`G`, page moves, counts like `5j`, `ctrl+w` pane jumps, `dd`/`yy`, and `V` to mark a range of files. See [Vim keys](#vim-keys).
-- ⌨️ **Input-method friendly** — on macOS the keyboard is switched to English while busygit runs and restored on exit; keys also work when a Korean source is active.
+- ⌨️ **Input-method friendly** — on macOS the keyboard is switched to English while busygit's window is focused and restored when it loses focus or busygit exits; keys also work when a Korean source is active.
 
 ## Requirements
 
@@ -51,11 +51,25 @@ busygit puts those answers side by side:
 - Go 1.27.4 or newer when building from source
 - Bash, zsh or Windows PowerShell/PowerShell for the optional shell hook
 - For the `y` clipboard shortcut on Linux, install `wl-clipboard` on Wayland or `xclip`/`xsel` on X11. Other commands work in a text-only terminal.
-- For image stems: a terminal with kitty-graphics Unicode placeholders — detected automatically on iTerm2, kitty and Ghostty (tested on iTerm2 3.7)
+- For the smooth commit graph: a terminal with kitty-graphics Unicode placeholders. See [Recommended terminal](#recommended-terminal).
+
+## Recommended terminal
+
+**On macOS, use [iTerm2](https://iterm2.com).** busygit draws the commit graph's stems as an image with smooth curves, and only terminals that show kitty-graphics Unicode placeholders can display it. Everywhere else the graph falls back to box-drawing characters (`│ ─ ╭ ╯`), which look stiff and, with some fonts or line spacing, show square corners and gaps between rows.
+
+| Terminal | Commit graph |
+|---|---|
+| iTerm2 (tested on 3.7) | Image |
+| Ghostty, kitty | Image |
+| macOS Terminal | Box-drawing characters — it has no image support |
+| Windows Terminal, conhost, WezTerm | Box-drawing characters — no Windows terminal supports kitty-graphics placeholders yet |
+| Any terminal inside tmux | Box-drawing characters unless `BUSYGIT_STEMS=image` is set |
+
+busygit recognizes iTerm2, Ghostty and kitty from `TERM_PROGRAM`, `TERM` and `KITTY_WINDOW_ID`, then asks the terminal whether it accepts an image, and uses box-drawing characters if it refuses. `BUSYGIT_STEMS` overrides the choice; see [Configuration](#configuration).
+
+If you stay with box-drawing characters, set the terminal's line spacing to 1 and use a font that has rounded box-drawing corners, such as SF Mono, Menlo or Cascadia Code. In Windows Terminal, keep `font.builtinGlyphs` on so the terminal draws the lines itself.
 
 ## Install
-
-On Windows and Linux, the release installation commands below require the first cross-platform release. To try the app before that release, build a checkout that includes Windows and Linux support.
 
 After installing with Go, add the directory reported by `go env GOBIN` to your PATH. If `GOBIN` is empty, use the `bin` subdirectory of `go env GOPATH`.
 
@@ -139,7 +153,7 @@ cd path/to/your/repo
 busygit
 ```
 
-The screen has five panes. Jump to any of them with its number, or walk through them with `←` `→`.
+The screen has up to five panes. Jump to any of them with its number, or walk through them with `←` `→`. Pane 5 appears only when there are files to show; on a short window the Folder pane is hidden, and under 80 columns the panes stack.
 
 <img src="assets/screenshot.png" alt="busygit main screen with the Folder, Branches, Uncommitted, Commits and Diff panes" width="100%">
 
@@ -147,9 +161,9 @@ The screen has five panes. Jump to any of them with its number, or walk through 
 |---|---|
 | **1 Folder** | The project in this tab. `enter` opens another project in a new tab. |
 | **2 Branches** | Every branch, its origin state, uncommitted file count and distance from its base; branches only on origin in their own group. `[` `]` switches to the tags, newest first. |
-| **3 Uncommitted** | The uncommitted files of this folder (the ✓ branch), as a folder tree. `enter` on a folder folds it (`▸`, with its file count) or opens it. |
+| **3 Uncommitted** (Files in the key help) | The uncommitted files of this folder (the ✓ branch), as a folder tree. `enter` on a folder folds it (`▸`, with its file count) or opens it. |
 | **4 Commits** | The graph of all branches. Branch labels are clickable; `↑`/`↓` mark commits to push/pull. |
-| **5 Diff** | On the left, the files of the selected commit, of another worktree's uncommitted changes, or (coming from 3) the same tree as 3; on the right, the diff of the file under that tree's cursor. |
+| **5 Changes** (Diff in the key help) | On the left, the files of the selected commit, of another worktree's uncommitted changes, or (coming from 3) the same tree as 3; on the right, the diff of the file under that tree's cursor. |
 
 ## Keys
 
@@ -157,8 +171,8 @@ The screen has five panes. Jump to any of them with its number, or walk through 
 |---|---|
 | `↑` `↓` | Move |
 | `←` `→` `tab`, `1`–`5` | Switch pane |
-| `enter` | Show the selected branch's uncommitted changes (the ✓ branch's in 3, another worktree's in 5) / the selected commit's files in 5 |
-| `space` | Check out (or jump to the branch's worktree) |
+| `enter` | Show the selected branch's uncommitted changes (the ✓ branch's in 3, another worktree's in 5), or move to Commits when it has none / the selected commit's files in 5 / on the `origin only` group title, fold or open the group |
+| `space` | Check out (or jump to the branch's worktree). On a branch only on origin (`○`), choose here or a new worktree |
 | `f` · `p` · `P` | Fetch now · Pull (fetches first; asks how when diverged) · Push |
 | `r` · `m` | Rebase the current branch onto the selected one · Merge the selected branch into the current one |
 | `b` · `w` · `B` | New branch · New worktree · Change base |
@@ -168,12 +182,13 @@ The screen has five panes. Jump to any of them with its number, or walk through 
 | `space` · `a` on uncommitted files | Mark a file (on a folder, its files) · Mark all (or clear) |
 | `s` · `u` · `d` on uncommitted files | Stage · Unstage · Discard (new files are deleted) the marked files, or the file or folder under the cursor |
 | `/` | Search changed file paths in Files (3) or Changes (5), including folded folders. Press `/` right after selecting a commit in Commits (4) to search its files in 5. Use `↑` `↓` to preview, `enter` to select or `esc` to return. Elsewhere, search branches or tags |
-| `[` `]` | Switch the Branches pane between branches and tags |
+| `[` `]` | Switch the Branches pane between branches and tags. Branch operations are off in the tags view |
 | `:` or `ctrl+p` | Command palette |
 | `t` · `{` `}` · `x` | New tab · Previous / next tab · Close tab |
 | `=` | Reset pane sizes |
 | `?` | All keys and the legend |
-| `q` | Quit |
+| `esc` | Cancel · back |
+| `q` · `ctrl+c` | Quit · Quit right away, even while an operation runs |
 
 The bottom line shows the keys of the focused pane. Press `?` any time for the full list and what every symbol means:
 
@@ -181,7 +196,7 @@ The bottom line shows the keys of the focused pane. Press `?` any time for the f
 
 ### Vim keys
 
-Turn them on from the command palette: press `:` and pick **Vim keys: turn on**. The setting is remembered; pick it again to turn it off. While it is on, the right end of the bottom line shows `VIM`, or the keys of a sequence you are typing (`5d`). Arrow keys and every key not listed below work as before.
+Turn them on from the command palette: press `:` and pick **Vim keys: turn on**. The setting is remembered; pick it again to turn it off. While it is on, the right end of the bottom line shows `VIM`, the keys of a sequence you are typing (`5d`), or `-- RANGE --` while you mark a range. Arrow keys and every key not listed below work as before.
 
 | Key | Action |
 |---|---|
@@ -192,8 +207,8 @@ Turn them on from the command palette: press `:` and pick **Vim keys: turn on**.
 | `ctrl+w` then `h` `j` `k` `l` · `w` | Jump to the pane in that direction · next pane |
 | `n` · `N` | Next · previous hit of the last `/` search (the file trees in 3 and 5 keep separate searches per tab) |
 | `dd` · `yy` | Delete (in Files: discard) · Copy the worktree path. A single `d` or `y` waits for the second key |
-| `V` in a file list | In Files or the Diff pane's file tree, mark a range with `j` `k` (a folder row marks its files); it adds to the files marked with `space`, and `s` `u` `dd` act on all of them. Uncommitted changes only. `esc` stops |
-| `za` | Fold or open the `origin only` group |
+| `V` in a file list | In Files or the Diff pane's file tree, mark a range with `j` `k` (a folder row marks its files); it adds to the files marked with `space`, and `s` `u` `dd` act on all of them. Uncommitted changes only. `V` again or `esc` stops |
+| `za` | On the `origin only` group title, fold or open the group |
 | `ctrl+n` `ctrl+p` | Move in lists you can type into (commands, help, new tab); letters there still type |
 
 `{` `}` still switch tabs. A key that doesn't finish a sequence cancels it.
@@ -204,10 +219,23 @@ Turn them on from the command palette: press `:` and pick **Vim keys: turn on**.
 
 `main`, `release` and `develop` are treated as root branches. Every other branch has a **base** — the branch it was created from and will be merged back into.
 
-- busygit records the base in `branch.<name>.gh-merge-base`, the same setting the GitHub CLI reads for `gh pr create`. Branches created with busygit (`b`, `w`) get it automatically; change it any time with `B`.
-- Branches without a record get a best guess from the history and are labelled `guessed`.
+- busygit records the base in `branch.<name>.gh-merge-base`, the same setting the GitHub CLI reads for `gh pr create`, and writes `PR: <base>` to `branch.<name>.description`. Branches created with busygit (`b`, `w`) get it automatically; change it any time with `B`. A rebase that moves a branch onto another base, and a delete that moves child branches onto the deleted branch's base, update it too.
+- Branches without a record, or whose recorded base no longer exists, get a best guess and are labelled `guessed`: the root branch the fewest commits away, ties broken by prefix (`hotfix/` → `main`, `bugfix/` → `release`, `feature/` → `develop`), then `develop`.
 
-Ahead/behind numbers in the right-hand column (`develop +3 ↓1`) are measured against that base, so a stacked branch is compared with the branch below it rather than with `develop`.
+Ahead/behind numbers in the right-hand column (`develop +3 ↓1`) are measured against that base — against `origin/<root>` when the base is a root branch with an origin copy — so a stacked branch is compared with the branch below it rather than with `develop`. A merged branch shows the PR that merged it (`#41`), or the merge commit's short hash when the subject names no PR.
+
+### Branch labels
+
+| Label | Meaning |
+|---|---|
+| `✓` | The branch checked out in this folder |
+| `[W]` | Checked out in another worktree |
+| `guessed` | The base was guessed, not recorded |
+| `merged` | Merged into its base |
+| `no commits` | No commits of its own on top of its base |
+| `rebasing` | A rebase is in progress in its worktree |
+| `○` | Exists only on origin, listed in the `origin only · N` group |
+| `±5` | 5 uncommitted files in its worktree |
 
 ### Origin markers
 
@@ -217,8 +245,10 @@ Ahead/behind numbers in the right-hand column (`develop +3 ↓1`) are measured a
 | `↑2` | 2 commits to push |
 | `↓1` | 1 commit to pull |
 | `↑1 ↓2` | Diverged — `p` asks how: rebase, merge or reset to origin |
-| `∅` | No remote branch yet |
-| `✗` | The remote branch was deleted |
+| `∅` · `no remote` | No remote branch yet (the word shows when the row is wide enough; not shown on merged branches) |
+| `✗` · `remote gone` | The remote branch was deleted |
+
+The markers are hidden while a fetch runs.
 
 In the commit graph, the same commits carry `↑` (blue) or `↓` (orange) before their hash, and `origin/<name>` marks where origin currently is.
 
@@ -226,9 +256,9 @@ In the commit graph, the same commits carry `↑` (blue) or `↓` (orange) befor
 
 | Variable | Effect |
 |---|---|
-| `BUSYGIT_STEMS=image` / `box` | Force image stems or box-drawing stems |
+| `BUSYGIT_STEMS=image` / `box` | Force image stems (skips the terminal check, works inside tmux) or box-drawing stems. Unset, busygit decides as [Recommended terminal](#recommended-terminal) describes |
 
-Tabs, recent projects, pane sizes, pet preferences and the GitHub account each origin was reached with (the login name only, never a token) are stored in `~/Library/Application Support/busygit/` on macOS, `$XDG_CONFIG_HOME/busygit/` (default `~/.config/busygit/`) on Linux, and `%AppData%\busygit\` on Windows.
+Tabs, recent projects, pane sizes, the Vim keys setting, pet preferences and the GitHub account each origin was reached with (the login name only, never a token) are stored in `~/Library/Application Support/busygit/` on macOS, `$XDG_CONFIG_HOME/busygit/` (default `~/.config/busygit/`) on Linux, and `%AppData%\busygit\` on Windows.
 
 ### Pet packs
 
@@ -295,7 +325,7 @@ go vet ./...
 go test -race ./...
 ```
 
-Tests create throwaway Git repositories, so `git` must be on your `PATH`.
+Tests create throwaway Git repositories, so `git` must be on your `PATH`. CI runs the Windows tests without `-race`.
 
 On macOS or Linux, run `go build -o busygit .` and `python3 tests/terminal_smoke.py ./busygit` to check the built app in a pseudo-terminal with color enabled and disabled.
 On Windows, install the test dependency with `python -m pip install pywinpty==3.1.2`, build `busygit.exe`, and run `python tests/terminal_smoke.py .\busygit.exe`.
