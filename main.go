@@ -142,7 +142,7 @@ func main() {
 			panic(r)
 		}
 	}()
-	p := tea.NewProgram(m)
+	p := tea.NewProgram(m, tea.WithOutput(ui.TerminalOutput(os.Stdout)))
 	stopWatching := m.WatchChanges(p.Send)
 	defer stopWatching()
 	sig := make(chan os.Signal, 1)
