@@ -158,13 +158,11 @@ func TestSetBaseDialog(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // 패키지 전역 copyText를 교체한다.
 func TestCopyPath(t *testing.T) {
+	t.Parallel()
 	var got string
-	old := copyText
-	copyText = func(s string) error { got = s; return nil }
-	defer func() { copyText = old }()
 	m := fakeWith(fakeData(), 160, 50)
+	m.copyText = func(s string) error { got = s; return nil }
 	m.choose("feature/cart")
 	out := drive(t, m, key("y"))
 	if got != "/Users/me/code/shop-api-cart" || !strings.Contains(out, "Copied the path") {

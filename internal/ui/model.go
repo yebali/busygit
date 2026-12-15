@@ -141,6 +141,7 @@ type Model struct {
 	ghost                   *ghostRow
 	readFiles               func(ctx context.Context, src chgSource) ([]git.FileChange, error)
 	readDiff                func(ctx context.Context, src chgSource, f git.FileChange) (git.FileDiff, error)
+	copyText                func(string) error
 	rzHover, rzDrag, rzShow rzOn   // 경계에 포인터 올리기, 드래그, 제한 사유 표시
 	rzWhy                   string // 경계에 표시할 제한 사유
 	rzSeq                   int
@@ -243,6 +244,7 @@ func New(dir, statePath string) (*Model, error) {
 func newWith(d *Data, w, h int) *Model {
 	m := &Model{tabState: &tabState{d: d}, w: w, h: h, after: defaultAfter, now: time.Now, focused: true, cellW: 8, cellH: 17, hinted: map[string]bool{}, readFiles: defaultReadFiles, readDiff: defaultReadDiff}
 	m.tabs = []*tabState{m.tabState}
+	m.copyText = copyToClipboard
 	m.pet.art.packs = builtInPets
 	m.pet.offset = .42
 	if d.Snap != nil {
@@ -529,7 +531,8 @@ func (m *Model) handleFocusAndPoll(msg tea.Msg) tea.Cmd {
 
 // press 는 키 입력 하나를 처리한다. 키 안내와 팔레트도 이 경로를 쓴다.
 func (m *Model) press(k string) tea.Cmd {
-	if k == "ctrl+c" {
+	// 커밋 창에서만 Ctrl+C로 복사한다. 종료 대기 중에는 기존 강제 종료를 유지한다.
+	if k == "ctrl+c" && (m.focus != FocusGraph || m.mod != nil || m.typing() || m.quitting) {
 		return m.quit(true)
 	}
 	if m.mod != nil {

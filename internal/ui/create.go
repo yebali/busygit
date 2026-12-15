@@ -18,9 +18,6 @@ func init() {
 	runs["y"] = (*Model).copyPath
 }
 
-// copyText 는 텍스트를 클립보드에 복사하며 테스트에서 교체한다.
-var copyText = copyToClipboard
-
 // newBox 는 b와 w로 여는 브랜치 및 작업 트리 생성 창이다. 위아래 키로 필드 순서대로 이동한다.
 type newBox struct {
 	kind    byte // 'b' 'w'
@@ -332,20 +329,6 @@ func (m *Model) openBase(b *git.Branch) tea.Cmd {
 		})
 	})
 	return nil
-}
-
-// copyPath 는 y로 작업 트리 경로를 클립보드에 복사한다.
-func (m *Model) copyPath(b *git.Branch) tea.Cmd {
-	if m.busyOp != "" {
-		return m.toast(ToastTip, "Already working on it")
-	}
-	path := b.WT.Path
-	spin := m.beginBranch(b.Name, "Copying worktree path for "+b.Name, "Copied worktree path for "+b.Name)
-	return tea.Batch(spin, func() tea.Msg {
-		return opDone{err: copyText(path), noReload: true, done: func(m *Model) tea.Cmd {
-			return m.toast(ToastOK, "Copied the path · "+home(path))
-		}}
-	})
 }
 
 func (nb *newBox) dialog(m *Model, body []string) []string {

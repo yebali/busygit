@@ -53,3 +53,13 @@ jobs:
         env:
           BUSYGIT_TEST_DESKTOP_CLIPBOARD: '1'
         run: go test -v ./internal/ui -run '^TestDesktopClipboardRoundTrip$' -count=1
+      - name: Copy selected commits from pane 4 to the desktop clipboard
+        shell: bash
+        env:
+          BUSYGIT_TEST_DESKTOP_CLIPBOARD: '1'
+        run: |
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 python3 -B tests/commit_copy_e2e.py "$RUNNER_TEMP/busygit" ;;
+            macOS) python3 -B tests/commit_copy_e2e.py "$RUNNER_TEMP/busygit" ;;
+            Windows) python -B tests/commit_copy_e2e.py "$RUNNER_TEMP/busygit.exe" ;;
+          esac
