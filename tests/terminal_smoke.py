@@ -41,12 +41,12 @@ def interact(stream, send, color):
     send("q")
 
 
-def windows_terminal(binary, repo, env, color):
+def windows_terminal(binary, repo, env, interact):
     from winpty import PtyProcess
 
     process = PtyProcess.spawn([str(binary)], cwd=str(repo), env=env, dimensions=(40, 160))
     try:
-        interact(process.fileobj, process.write, color)
+        interact(process.fileobj, process.write)
         deadline = time.monotonic() + 10
         while process.isalive() and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -56,7 +56,7 @@ def windows_terminal(binary, repo, env, color):
         process.close(force=True)
 
 
-def unix_terminal(binary, repo, env, color):
+def unix_terminal(binary, repo, env, interact):
     import fcntl
     import pty
     import struct
@@ -72,7 +72,7 @@ def unix_terminal(binary, repo, env, color):
             os._exit(127)
     try:
         with os.fdopen(fd, "rb", buffering=0, closefd=False) as stream:
-            interact(stream, lambda s: os.write(fd, s.encode()), color)
+            interact(stream, lambda s: os.write(fd, s.encode()))
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             done, status = os.waitpid(pid, os.WNOHANG)
@@ -100,8 +100,10 @@ def unix_terminal(binary, repo, env, color):
         os.close(fd)
 
 
-def exercise(binary, root, color):
-    repo, tree = root / "project", root / "한글 [work tree]"
+terminal = windows_terminal if os.name == "nt" else unix_terminal
+
+
+def terminal_environment(root, color=True):
     env = dict(os.environ, HOME=str(root), APPDATA=str(root / "config"),
                XDG_CONFIG_HOME=str(root / "config"), BUSYGIT_CD_FILE=str(root / "cd"),
                TERM="xterm-256color", COLORTERM="truecolor", GIT_CONFIG_NOSYSTEM="1",
@@ -110,14 +112,19 @@ def exercise(binary, root, color):
         env.pop("NO_COLOR", None)
     else:
         env["NO_COLOR"] = "1"
+    return env
+
+
+def exercise(binary, root, color):
+    repo, tree = root / "project", root / "한글 [work tree]"
+    env = terminal_environment(root, color)
     subprocess.run(["git", "init", "-qb", "main", str(repo)], env=env, check=True)
     subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=t@example.invalid",
                     "commit", "--allow-empty", "-qm", "initial"], cwd=repo, env=env, check=True)
     subprocess.run(["git", "worktree", "add", "-qb", "feature/demo", str(tree)],
                    cwd=repo, env=env, check=True)
-    terminal = windows_terminal if os.name == "nt" else unix_terminal
     Path(env["BUSYGIT_CD_FILE"]).touch(mode=0o600, exist_ok=False)
-    terminal(binary, repo, env, color)
+    terminal(binary, repo, env, lambda stream, send: interact(stream, send, color))
     assert Path(env["BUSYGIT_CD_FILE"]).read_text(encoding="utf-8") == str(tree)
 
 

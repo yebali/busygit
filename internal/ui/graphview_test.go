@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -172,6 +173,70 @@ func TestGraphWheelKeepsCursor(t *testing.T) {
 	drive(t, m, tea.MouseWheelMsg{X: g.X + 5, Y: g.Y + 3, Button: tea.MouseWheelDown})
 	if m.gTop != top+3 || m.gCursor != cur {
 		t.Fatalf("top %d→%d cursor %q→%q", top, m.gTop, cur, m.gCursor)
+	}
+}
+
+func TestCopySelectedCommitID(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		key  tea.KeyPressMsg
+		vim  bool
+	}{
+		{"command", tea.KeyPressMsg{Code: 'c', Mod: tea.ModSuper}, false},
+		{"meta", tea.KeyPressMsg{Code: 'c', Mod: tea.ModMeta}, false},
+		{"control", key("ctrl+c"), false},
+		{"control shift", tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl | tea.ModShift}, false},
+		{"plain", key("c"), false},
+		{"vim", key("ctrl+c"), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			m := fakeWith(fakeData(), 160, 50)
+			m.sizes.Vim = tc.vim
+			var got string
+			m.copyText = func(s string) error { got = s; return nil }
+			drive(t, m)
+			// 브랜치 끝(d9)과 다른 커밋을 마우스로 선택한다.
+			want := hx("d8")
+			x := m.p.Graph.X + m.p.Graph.W - 4
+			y := m.p.Graph.Y + 1 + m.rowOf(want) - m.gTop
+			out := drive(t, m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}, tc.key)
+			if got != want || !strings.Contains(out, "Copied commit ID · "+short(want)) {
+				t.Errorf("copy(%v) = %q, want %q and confirmation", tc.key, got, want)
+			}
+			if m.stopped() || m.focus != FocusGraph || m.gCursor != want || m.busyOp != "" || m.loadSeq != 0 {
+				t.Errorf("copy(%v) changed the selection, quit, or started a reload", tc.key)
+			}
+		})
+	}
+}
+
+func TestCopyCommitWithoutID(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, cursor, why string }{
+		{"uncommitted", "~feature/cart", "Uncommitted changes have no commit ID"},
+		{"missing", hx("gone"), "No commit selected"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			m := fakeWith(fakeData(), 160, 50)
+			m.focus, m.gCursor = FocusGraph, tc.cursor
+			m.copyText = func(s string) error { t.Fatalf("unexpected clipboard write %q", s); return nil }
+			if out := drive(t, m, key("ctrl+c")); m.stopped() || !strings.Contains(out, tc.why) {
+				t.Errorf("copy(%q) should keep the app open and show %q", tc.cursor, tc.why)
+			}
+		})
+	}
+}
+
+func TestCopyCommitClipboardFailure(t *testing.T) {
+	t.Parallel()
+	m := fakeWith(fakeData(), 160, 50)
+	m.copyText = func(string) error { return errors.New("clipboard unavailable") }
+	out := drive(t, m, key("4"), key("down"), key("c"))
+	if !strings.Contains(out, "clipboard unavailable") || strings.Contains(out, "Copied commit ID") || m.busyOp != "" {
+		t.Errorf("clipboard error missing or reported as success: %s", out)
 	}
 }
 

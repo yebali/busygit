@@ -38,5 +38,5 @@ func copyToClipboard(text string) error {
 	if len(failures) > 0 {
 		return errors.Join(failures...)
 	}
-	return errors.New("install wl-clipboard for Wayland or xclip/xsel for X11 to copy a path")
+	return errors.New("install wl-clipboard for Wayland or xclip/xsel for X11 to copy to the clipboard")
 }

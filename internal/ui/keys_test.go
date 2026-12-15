@@ -20,7 +20,7 @@ func TestKeyHintsFollowPane(t *testing.T) {
 		{FocusWD, false, []string{"enter open project", "{ } switch tab", "x close tab"}, []string{"checkout", "push"}},
 		{FocusTree, false, []string{"space checkout", "[ ] tags", "p pull", "d delete", "y copy path"}, []string{"switch tab", "scroll", "discard"}},
 		{FocusTree, true, []string{"[ ] branches", "/ search", "f fetch"}, []string{"checkout", "push"}},
-		{FocusGraph, false, []string{"← branches", "enter files", "space checkout", "m merge"}, []string{"delete", "copy path"}},
+		{FocusGraph, false, []string{"← branches", "enter files", "c copy ID", "space checkout", "m merge"}, []string{"delete", "copy path"}},
 		{FocusDiff, false, []string{"↑↓ scroll  ← files"}, []string{"checkout", "fetch", "discard"}},
 	} {
 		if m.focus = c.focus; m.tagView != c.tags {
@@ -103,6 +103,49 @@ func TestKeyHintClickVim(t *testing.T) {
 	drive(t, m, tea.MouseClickMsg{X: x, Y: 0, Button: tea.MouseLeft})
 	if _, ok := m.mod.(*listBox); !ok {
 		t.Fatalf("click dd delete: %T", m.mod)
+	}
+}
+
+func TestCopyIDHintAfterKeyboardSelection(t *testing.T) {
+	t.Parallel()
+	m := fakeWith(fakeData(), 160, 50)
+	var got string
+	m.copyText = func(s string) error { got = s; return nil }
+	out := drive(t, m, key("4"), key("down"))
+	line := strings.Split(out, "\n")[m.h-1]
+	before, _, ok := strings.Cut(line, "c copy ID")
+	if !ok {
+		t.Fatalf("missing commit copy shortcut in %q", line)
+	}
+	drive(t, m, tea.MouseClickMsg{X: ansi.StringWidth(before), Y: m.h - 1, Button: tea.MouseLeft})
+	if got != hx("d8") {
+		t.Errorf("click copy ID = %q, want %q", got, hx("d8"))
+	}
+}
+
+func TestCtrlCStillQuits(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		focus Focus
+		busy  string
+	}{
+		{"branch pane", FocusTree, ""},
+		{"after q during an operation", FocusGraph, "Rebasing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			m := fakeWith(fakeData(), 160, 50)
+			m.focus, m.busyOp = tc.focus, tc.busy
+			m.copyText = func(s string) error { t.Fatalf("unexpected clipboard write %q", s); return nil }
+			if tc.busy != "" {
+				drive(t, m, key("q"))
+			}
+			drive(t, m, key("ctrl+c"))
+			if !m.stopped() {
+				t.Error("Ctrl+C did not quit")
+			}
+		})
 	}
 }
 

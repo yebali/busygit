@@ -134,9 +134,9 @@ func (m *Model) keyHints() []keyHint {
 		pane = []keyHint{{"", "↑↓→ move"}, {"enter", "files"}, {"space", "checkout"}, {"[ ]", "tags"}, {"/", "search"}, {"f", "fetch"}, {"p", "pull"}, {"P", "push"},
 			{"b", "new branch"}, {"w", "worktree"}, {"d", "delete"}, {"r", "rebase"}, {"m", "merge"}, {"B", "change base"}, {"y", "copy path"}}
 	case FocusGraph: // 브랜치 키는 커서가 마지막으로 닿은 이름표의 브랜치에 적용한다.
-		pane = []keyHint{{"", "↑↓ move  ← branches"}, {"enter", "files"}, {"space", "checkout"}, {"b", "new branch"}, {"w", "worktree"}, {"r", "rebase"}, {"m", "merge"}, {"f", "fetch"}}
+		pane = []keyHint{{"", "↑↓ move  ← branches"}, {"enter", "files"}, {"c", "copy ID"}, {"space", "checkout"}, {"b", "new branch"}, {"w", "worktree"}, {"r", "rebase"}, {"m", "merge"}, {"f", "fetch"}}
 		if m.searchTarget() == FocusDTree {
-			pane = slices.Insert(pane, 2, keyHint{"/", "search files"})
+			pane = slices.Insert(pane, 3, keyHint{"/", "search files"})
 		}
 	case FocusFiles, FocusDTree:
 		v := m.listOf(m.focus)
