@@ -29,11 +29,12 @@ const (
 )
 
 type petPack struct {
-	id, name  string
-	dir       string // 실행 파일에 포함된 이미지면 빈 문자열
-	size      int    // 모든 이미지가 공유하는 프레임 한 변의 픽셀 수
-	clips     []petAnimation
-	behaviors []petBehavior
+	id, name     string
+	dir          string // 실행 파일에 포함된 이미지면 빈 문자열
+	size         int    // 모든 이미지가 공유하는 프레임 한 변의 픽셀 수
+	displayScale int    // 원본 픽셀 크기와 별개로 적용하는 터미널 표시 배율
+	clips        []petAnimation
+	behaviors    []petBehavior
 }
 
 type petCatalog []petPack
@@ -151,7 +152,7 @@ func (p petPack) clipIndex(id string) int {
 
 func readPetManifest(dir, id string) (petPack, error) {
 	p := petPack{dir: dir, id: id}
-	var manifest petManifest
+	manifest := petManifest{DisplayScale: 1}
 	f, err := p.openFile("pet.json", petManifestSize)
 	if err != nil {
 		return p, errors.New("unreadable pet.json")
@@ -174,6 +175,10 @@ func readPetManifest(dir, id string) (petPack, error) {
 	if manifest.SchemaVersion != 2 {
 		return p, errors.New("use schemaVersion 2 with walk, run, fly, land and at least 3 custom animations")
 	}
+	if manifest.DisplayScale != 1 && manifest.DisplayScale != 2 {
+		return p, errors.New("displayScale must be 1 or 2")
+	}
+	p.displayScale = manifest.DisplayScale
 	manifest.migrateCarry()
 	if err := p.prepareClips(manifest); err != nil {
 		return p, err
@@ -334,6 +339,7 @@ type petManifest struct {
 	SchemaVersion int                     `json:"schemaVersion"`
 	ID            string                  `json:"id"`
 	Name          string                  `json:"name"`
+	DisplayScale  int                     `json:"displayScale"`
 	Animations    map[string]petAnimation `json:"animations"`
 	Behaviors     []petBehavior           `json:"behaviors"`
 }
