@@ -38,6 +38,7 @@ type petState struct {
 	background *petBackground
 	prefs      state.Pet
 	pane       Focus
+	manualPane bool    // 직접 놓은 창은 작아도 다음 자동 이동까지 유지한다.
 	offset     float64 // 걸을 수 있는 가로 공간에서의 상대 위치
 	left       bool
 	phase      time.Duration
@@ -69,8 +70,9 @@ func (p *petState) moving() bool {
 	return !p.prefs.Paused || p.held != nil || p.run != nil || p.fall != nil || p.landing != nil
 }
 
-func (f *petFall) height(pane Rect) float64 {
-	return float64(max(0, pane.H-2-petHeight(pane)-f.fromTop))
+func (m *Model) petFallHeight(f *petFall) float64 {
+	pane := m.petPane(m.pet.pane)
+	return float64(max(0, pane.H-2-m.petHeight(pane)-f.fromTop))
 }
 
 func (f *petFall) fallen() float64 {
@@ -92,8 +94,20 @@ func (m *Model) petPane(f Focus) Rect {
 	return Rect{}
 }
 
-func petHeight(r Rect) int {
-	return max(0, min(6, r.H-2, (r.W-2)/2))
+func (m *Model) petHeight(r Rect) int {
+	return max(0, min(6*m.pet.pack().displayScale, r.H-2, (r.W-2)/2))
+}
+
+// petAutoHeight 는 확대된 펫이 짧은 브랜치 목록에서 계속 축소되는 것을 피한다.
+// 기본 크기 팩은 이전과 같이 한 줄 이상인 모든 창을 순회한다.
+func (m *Model) petAutoHeight() int {
+	h := 1
+	if m.pet.pack().displayScale > 1 {
+		for _, f := range petStops {
+			h = max(h, m.petHeight(m.petPane(f)))
+		}
+	}
+	return h
 }
 
 type petPosition struct {
@@ -108,14 +122,14 @@ func placePet(x, y float64, h int) petPosition {
 
 func (m *Model) petGround(f Focus, offset float64) petPosition {
 	r := m.petPane(f)
-	h := petHeight(r)
+	h := m.petHeight(r)
 	return placePet(float64(r.X+1)+offset*float64(r.W-2-2*h), float64(r.Y+r.H-1-h), h)
 }
 
 func (m *Model) petDropTarget(at spot) (Focus, float64, bool) {
 	for _, f := range petStops {
 		pane := m.petPane(f)
-		h := petHeight(pane)
+		h := m.petHeight(pane)
 		if h > 0 && in(pane, at.x, at.y) {
 			space := max(1, pane.W-2-2*h)
 			offset := float64(at.x-pane.X-1-h) / float64(space)
@@ -139,7 +153,7 @@ func (m *Model) petBounds() petPosition {
 		return placePet(float64(x), float64(y), r.H)
 	}
 	if fall := p.fall; fall != nil {
-		above := max(0, fall.height(m.petPane(p.pane))-fall.fallen())
+		above := max(0, m.petFallHeight(fall)-fall.fallen())
 		return placePet(float64(r.X)+float64(r.dx)/petSubsteps, float64(r.Y)-above, r.H)
 	}
 	if run := p.run; run != nil {
@@ -176,14 +190,14 @@ func (m *Model) roamingFrame(r petPosition) petFrameKey {
 	clip := pack.clips[pose]
 	frame := clip.frame(phase)
 	if fall := p.fall; fall != nil {
-		progress := min(1, fall.fallen()/max(1, fall.height(m.petPane(p.pane))))
+		progress := min(1, fall.fallen()/max(1, m.petFallHeight(fall)))
 		frame = min(clip.frames-1, round((.6-.4*progress)*float64(clip.frames)))
 	}
 	return cfg.key(pose, frame)
 }
 
 func (m *Model) petVisible() bool {
-	return m.pet.prefs.Enabled && !m.p.TooSmall && m.mod == nil && petHeight(m.petPane(m.pet.pane)) > 0
+	return m.pet.prefs.Enabled && !m.p.TooSmall && m.mod == nil && m.petHeight(m.petPane(m.pet.pane)) > 0
 }
 
 // syncPet 은 창 크기가 바뀌거나 변경 내용 창이 사라지면 위치를 맞추고 타이머를 최대 하나만 유지한다.
@@ -230,7 +244,7 @@ func (m *Model) stepPet() {
 		return
 	}
 	if fall := p.fall; fall != nil {
-		duration := time.Duration(math.Sqrt(2*fall.height(m.petPane(p.pane))/petGravity) * float64(time.Second))
+		duration := time.Duration(math.Sqrt(2*m.petFallHeight(fall)/petGravity) * float64(time.Second))
 		dt := min(elapsed, max(0, duration-fall.elapsed))
 		fall.elapsed += dt
 		if fall.elapsed < duration {
@@ -275,14 +289,20 @@ func (m *Model) walkPet(dt time.Duration) {
 func (m *Model) startPetRun() {
 	p := &m.pet
 	i := slices.Index(petStops[:], p.pane)
-	for n := 1; n < len(petStops); n++ {
+	minHeight := m.petAutoHeight()
+	// 확대할 공간이 한 창뿐이면 같은 창의 반대편으로 날아가서 고유 동작을 이어 간다.
+	stops := len(petStops) - 1
+	if p.pack().displayScale > 1 {
+		stops++
+	}
+	for n := 1; n <= stops; n++ {
 		to := petStops[(i+n)%len(petStops)]
-		if petHeight(m.petPane(to)) == 0 {
+		if m.petHeight(m.petPane(to)) < minHeight {
 			continue
 		}
 		from := m.petGround(p.pane, p.offset)
 		offset := .30
-		if p.left {
+		if (to != p.pane && p.left) || (to == p.pane && p.offset < .5) {
 			offset = .70
 		}
 		end := m.petGround(to, offset)
@@ -393,11 +413,11 @@ func (m *Model) releasePet(at spot) {
 	p := &m.pet
 	p.held, p.stay = nil, 0
 	if f, offset, ok := m.petDropTarget(at); ok {
-		p.pane, p.offset = f, offset
+		p.pane, p.offset, p.manualPane = f, offset, true
 		pane := m.petPane(f)
 		fall := &petFall{fromTop: max(0, at.y-pane.Y-1)}
 		p.last = m.now()
-		if fall.height(pane) > 0 {
+		if m.petFallHeight(fall) > 0 {
 			p.fall = fall
 		} else {
 			p.landing, p.phase = &petPlayback{}, 0
@@ -441,7 +461,7 @@ func (m *Model) syncPetImage(preview *petSettings, active bool) tea.Cmd {
 	if !m.p.TooSmall && (active || preview != nil) {
 		p.art.fitCells(m.cellW, m.cellH)
 		if preview != nil {
-			tile = p.art.tile(preview.previewFrame(true))
+			tile = preview.previewTile(m)
 		} else {
 			r := m.petBounds()
 			tile = m.mixStems(p.art.tile(m.roamingFrame(r)), spot{r.X, r.Y})
@@ -473,6 +493,7 @@ func (m *Model) roamPet(elapsed time.Duration) {
 			elapsed -= dt
 			if run.elapsed >= petRunTime {
 				p.pane, p.offset, p.run, p.stay = run.to, run.offset, nil, 0
+				p.manualPane = false
 				p.onPetEvent("pane-enter")
 			}
 		} else {
@@ -497,16 +518,19 @@ func (m *Model) reconcilePetPane() {
 	if !p.prefs.Enabled || m.mod != nil || m.p.TooSmall || !m.focused {
 		p.held = nil
 	}
-	if petHeight(m.petPane(p.pane)) == 0 {
+	minHeight := m.petAutoHeight()
+	height := m.petHeight(m.petPane(p.pane))
+	if height == 0 || (!p.manualPane && p.held == nil && p.run == nil && height < minHeight) {
+		p.manualPane = false
 		p.run, p.held, p.fall, p.landing, p.stay = nil, nil, nil, nil, 0
 		for _, f := range petStops {
-			if petHeight(m.petPane(f)) > 0 {
+			if m.petHeight(m.petPane(f)) >= minHeight {
 				p.pane = f
 				break
 			}
 		}
 	}
-	if p.run != nil && petHeight(m.petPane(p.run.to)) == 0 {
+	if p.run != nil && m.petHeight(m.petPane(p.run.to)) == 0 {
 		p.run, p.stay = nil, 0
 	}
 }

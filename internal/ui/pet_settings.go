@@ -89,6 +89,9 @@ func (s *petSettings) save(m *Model) tea.Cmd {
 			return m.toast(ToastErr, "Couldn't save pet settings", err.Error())
 		}
 	}
+	if m.pet.prefs.Kind != s.prefs.Kind {
+		m.pet.manualPane = false
+	}
 	m.pet.prefs = s.prefs
 	m.pet.resetBehaviors()
 	m.pet.run, m.pet.held, m.pet.fall, m.pet.stay = nil, nil, nil, 0
@@ -312,10 +315,18 @@ func (s *petSettings) previewFrame(graphics bool) petFrameKey {
 	return petFrameKey{kind: s.kind, row: s.pose * 2, frame: s.playback.frame, height: petPreviewHeight, graphics: graphics}
 }
 
+func (s *petSettings) previewTile(m *Model) *petTile {
+	key := s.previewFrame(m.img)
+	// 저장 전에도 선택 중인 팩의 배율을 쓰고, 좁은 화면에서는 입력란과 안내 공간을 남긴다.
+	scale := m.pet.art.packs[s.kind].displayScale
+	key.height = max(petPreviewHeight, min(petPreviewHeight*scale, (m.w-TooSmallW)/2, m.h-TooSmallH))
+	return m.pet.art.tile(key)
+}
+
 func (s *petSettings) view(m *Model) []string {
 	w := min(60, m.w-2)
 	pack := m.pet.art.packs[s.kind]
-	preview := m.pet.art.tile(s.previewFrame(m.img))
+	preview := s.previewTile(m)
 	name := s.prefs.Name
 	if name == "" && s.row != 2 {
 		name = petDisplayName(s.prefs, pack)
@@ -325,7 +336,7 @@ func (s *petSettings) view(m *Model) []string {
 	}
 	previewLabel := fmt.Sprintf("%d/%d · %s", s.pose+1, len(pack.clips), pack.clips[s.pose].displayName())
 	values := []string{onOff(s.prefs.Enabled), pack.name, name, onOff(!s.prefs.Paused), previewLabel}
-	body := s.fields(m, w, values)
+	body := s.fields(m, w, preview.rows, values)
 	addNote := func(msg, color string) {
 		for _, line := range strings.Split(ansi.Wrap(msg, w-4, ""), "\n") {
 			body = append(body, " "+fg(color).r(line))
@@ -351,7 +362,7 @@ func (s *petSettings) view(m *Model) []string {
 	})
 	s.notes(m, pack, addNote)
 	rows := boxc(Rect{0, 0, w, len(body) + 2}, cFocus, fg(cFg).bold().r("My pet"), fg(cMut).r("esc cancel"), "", body)
-	r := Rect{w - 13, 1, petPreviewHeight * 2, petPreviewHeight}
+	r := Rect{w - 3 - preview.columns, 1, preview.columns, preview.rows}
 	return drawPetSpans(rows, r, preview.spans)
 }
 
@@ -409,12 +420,15 @@ func (s *petSettings) notes(m *Model, pack petPack, addNote func(string, string)
 	}
 }
 
-func (s *petSettings) fields(m *Model, w int, values []string) []string {
+func (s *petSettings) fields(m *Model, w, previewHeight int, values []string) []string {
 	labels := []string{"Enabled", "Companion", "Name", "Auto-roam", "Preview", "Import"}
 	var body []string
 	for i, label := range labels {
-		width := w - 16 // 처음 다섯 행 오른쪽에 미리보기를 그린다.
+		width := w - 6 - 2*previewHeight
 		if i == petImportRow {
+			for len(body) < previewHeight {
+				body = append(body, "")
+			}
 			width = w - 3
 		}
 		var value string
@@ -437,7 +451,7 @@ func (s *petSettings) fields(m *Model, w int, values []string) []string {
 			line = paint(line, cSel)
 		}
 		body = append(body, line)
-		m.hit(Rect{1, i + 1, width, 1}, func(m *Model) tea.Cmd { s.row = i; s.change(m, 1); return nil })
+		m.hit(Rect{1, len(body), width, 1}, func(m *Model) tea.Cmd { s.row = i; s.change(m, 1); return nil })
 	}
 	return body
 }
