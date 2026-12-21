@@ -30,7 +30,7 @@ func TestDeleteRemoteRetriesAsOtherAccount(t *testing.T) {
 	ghAccounts = func(context.Context, string) []string { return []string{"first", "second"} }
 	ghToken = func(_ context.Context, _, l string) (string, error) { return "token-" + l, nil }
 
-	used, origin, err := Delete(ctx, s, p, nil)
+	_, used, origin, err := Delete(ctx, s, p, nil)
 	if err != nil || used != "second" || origin != "https://example.com/o/r.git" {
 		t.Fatalf("used %q origin %q err %v", used, origin, err)
 	}

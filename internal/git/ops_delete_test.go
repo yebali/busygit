@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/yebali/busygit/internal/gittest"
 )
 
 func planFor(t *testing.T, dir, name string, sc Scope) (*Snapshot, DeletePlan) {
@@ -16,8 +18,9 @@ func planFor(t *testing.T, dir, name string, sc Scope) (*Snapshot, DeletePlan) {
 	return s, PlanDelete(s, rels, s.Get(name), sc)
 }
 
-func TestDeleteRewritesChildren(t *testing.T) {
-	t.Parallel()
+// parentChild 는 develop 위의 feature/p와 그 위의 feature/c를 만들고 둘의 기준을 기록한다.
+func parentChild(t *testing.T) *gittest.Repo {
+	t.Helper()
 	r := mainDevelop(t)
 	r.Git("switch", "-q", "-c", "feature/p", "develop")
 	r.CommitFile("p.txt", "p\n", "p1")
@@ -27,11 +30,17 @@ func TestDeleteRewritesChildren(t *testing.T) {
 	r.Git("config", "branch.feature/p.gh-merge-base", "develop")
 	r.Git("config", "branch.feature/c.gh-merge-base", "feature/p")
 	r.Git("config", "branch.feature/c.description", "PR: feature/p")
+	return r
+}
+
+func TestDeleteRewritesChildren(t *testing.T) {
+	t.Parallel()
+	r := parentChild(t)
 	s, p := planFor(t, r.Dir, "feature/p", ScopeLocal)
 	if len(p.Children) != 1 || p.Children[0] != "feature/c" || p.NewBase != "develop" || !p.Force {
 		t.Fatalf("plan %+v", p)
 	}
-	if _, _, err := Delete(ctx, s, p, nil); err != nil {
+	if _, _, _, err := Delete(ctx, s, p, nil); err != nil {
 		t.Fatal(err)
 	}
 	if r.Git("branch", "--list", "feature/p") != "" {
@@ -51,7 +60,7 @@ func TestDeleteWorktreeOnly(t *testing.T) {
 	if len(p.Children) != 0 {
 		t.Fatalf("plan %+v", p)
 	}
-	if _, _, err := Delete(ctx, s, p, nil); err != nil {
+	if _, _, _, err := Delete(ctx, s, p, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(wt); !os.IsNotExist(err) {
@@ -68,7 +77,7 @@ func TestDeleteRemote(t *testing.T) {
 	r.Git("branch", "feature/r", "develop")
 	r.Git("push", "-q", "origin", "feature/r")
 	s, p := planFor(t, r.Dir, "feature/r", ScopeRemote)
-	if _, _, err := Delete(ctx, s, p, nil); err != nil {
+	if _, _, _, err := Delete(ctx, s, p, nil); err != nil {
 		t.Fatal(err)
 	}
 	if out := r.GitIn(r.Origin, "branch", "--list", "feature/r"); out != "" {
@@ -89,7 +98,7 @@ func TestDeleteUnmergedForces(t *testing.T) {
 	if !p.Force {
 		t.Fatalf("plan %+v", p)
 	}
-	if _, _, err := Delete(ctx, s, p, nil); err != nil {
+	if _, _, _, err := Delete(ctx, s, p, nil); err != nil {
 		t.Fatal(err)
 	}
 	if r.Git("branch", "--list", "feature/u") != "" {
@@ -112,7 +121,7 @@ func TestDeleteMergedIntoBaseNotHead(t *testing.T) {
 	if p.Force {
 		t.Fatalf("merged branch planned as force: %+v", p)
 	}
-	if _, _, err := Delete(ctx, s, p, nil); err != nil {
+	if _, _, _, err := Delete(ctx, s, p, nil); err != nil {
 		t.Fatal(err)
 	}
 }

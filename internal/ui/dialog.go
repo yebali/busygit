@@ -210,7 +210,8 @@ type opDone struct {
 	noReload bool
 	err      error
 	done     func(*Model) tea.Cmd
-	light    bool // 참조가 바뀌지 않아 작업 후 상태만 갱신한다.
+	keep     func(*Model) // 실패해도 남는 작업 결과를 성공 여부와 관계없이 먼저 반영한다.
+	light    bool         // 참조가 바뀌지 않아 작업 후 상태만 갱신한다.
 }
 
 type spinTick struct{}
@@ -238,6 +239,9 @@ func (m *Model) startOp(label string, op func(ctx context.Context) error, done f
 }
 
 func (m *Model) applyOp(msg opDone) tea.Cmd {
+	if msg.keep != nil {
+		msg.keep(m)
+	}
 	if m.activity.running {
 		if msg.err == nil && !msg.noReload && !m.quitting {
 			return m.load(dataMsg{branchRefresh: true, then: msg.done})

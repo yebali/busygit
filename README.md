@@ -179,7 +179,7 @@ The screen has up to five panes. Jump to any of them with its number, or walk th
 | `f` · `p` · `P` | Fetch now · Pull (fetches first; asks how when diverged) · Push |
 | `r` · `m` | Rebase the current branch onto the selected one · Merge the selected branch into the current one |
 | `b` · `w` · `B` | New branch · New worktree · Change base |
-| `d` | Delete — choose how far (worktree, local branch, remote branch). On an `origin only` branch, confirm to delete it directly from origin |
+| `d` | Delete — choose how far (worktree, local branch, remote branch). On an `origin only` branch, confirm to delete it directly from origin. The result shows the deleted branch's last commit; **Restore deleted branch** in the palette brings a local branch back with its base, description and upstream, and moves its child branches back under it, while the tab stays open. Worktrees and remote branches are not restored |
 | `y` | Copy the worktree path |
 | `c` in Commits (4) | Copy the selected commit's full ID. You can also use `⌘C`, `Ctrl+C` or `Ctrl+Shift+C` if your terminal forwards the shortcut. The uncommitted changes row has no commit ID. |
 | `enter` on a file tree | Show the diff · on a folder, fold or open it (folds stay while you move between commits) |
