@@ -23,13 +23,21 @@ func treeNames(m *Model) []string {
 
 func TestTreeRowTags(t *testing.T) {
 	t.Parallel()
-	out := drive(t, fakeWith(fakeData(), 160, 50))
+	m := fakeWith(fakeData(), 160, 50)
+	out := drive(t, m)
 	if strings.Contains(out, "● feature/cart") {
 		t.Error("a branch in another worktree is marked by [W] only, not also by a dot")
 	}
-	for _, s := range []string{"feature/cart [W]", "±3", "+3", "↓2", "guessed", "merged", "#12", "remote gone", "↓1"} {
-		if !strings.Contains(out, s) {
-			t.Errorf("missing %q", s)
+	text := branchPane(m)
+	// 행에는 변경 파일 수, 원격 차이, 기준보다 뒤처졌을 때의 기준과 뒤처진 수만 남는다.
+	for _, s := range []string{"feature/cart [W]", "±3 develop    ↓2", "develop   ↓39", "feature/signup ✗", "bugfix/stock-count ↓1"} {
+		if !strings.Contains(text, s) {
+			t.Errorf("missing %q:\n%s", s, text)
+		}
+	}
+	for _, s := range []string{"+3", "guessed", "merged", "no commits", "#12", "remote gone", "release  +1"} {
+		if strings.Contains(text, s) {
+			t.Errorf("removed text %q:\n%s", s, text)
 		}
 	}
 	for _, s := range []string{"to pull 1", "= origin", "⊙"} { // 이전 원격 표시
@@ -39,8 +47,8 @@ func TestTreeRowTags(t *testing.T) {
 	}
 }
 
-// TestTreeOriginShortForms 에서는 좁아도 원격 표시는 짧은 형태로 유지한다.
-func TestTreeOriginShortForms(t *testing.T) {
+// TestTreeOriginSymbols 에서는 너비와 관계없이 원격 없음과 원격 삭제를 기호로만 표시한다.
+func TestTreeOriginSymbols(t *testing.T) {
 	t.Parallel()
 	d := fakeData()
 	d.Snap.Get("feature/old-report").Origin = ""
@@ -48,7 +56,7 @@ func TestTreeOriginShortForms(t *testing.T) {
 	m := fakeWith(d, 160, 50)
 	drive(t, m)
 	line := func(name string, w int) string { return ansi.Strip(m.treeLine(d.Snap.Get(name), w)) }
-	if l := line("feature/old-report", 60); !strings.Contains(l, "no remote") {
+	if l := line("feature/old-report", 60); !strings.Contains(l, "feature/old-report ∅") || strings.Contains(l, "no remote") {
 		t.Errorf("wide %q", l)
 	}
 	if l := line("feature/old-report", 20); !strings.Contains(l, " ∅") || strings.Contains(l, "no remote") {
@@ -57,9 +65,46 @@ func TestTreeOriginShortForms(t *testing.T) {
 	if l := line("feature/signup", 24); !strings.Contains(l, " ✗") {
 		t.Errorf("narrow gone %q", l)
 	}
+	if l := line("feature/signup", 60); !strings.Contains(l, "feature/signup ✗") || strings.Contains(l, "remote gone") {
+		t.Errorf("wide gone %q", l)
+	}
 }
 
-// TestTreeDirtyColumnKeepsName 에서는 변경 수는 이름을 줄이지 않도록 오른쪽 열에 두고 이름이 다 들어갈 때만 긴 원격 표기를 쓴다.
+// TestTreeBehindColumn 에서는 오른쪽 열에 기준보다 뒤처졌을 때만 기준 이름과 뒤처진 수를 표시한다.
+func TestTreeBehindColumn(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, branch string
+		w            int
+		has, hasNot  []string
+	}{
+		{"behind shows base and count", "feature/old-report", 60, []string{"develop   ↓39"}, []string{"+4"}},
+		{"ahead only leaves it blank", "bugfix/stock-count", 60, nil, []string{"release", "+1"}},
+		{"root leaves it blank", "develop", 60, nil, []string{"↓"}},
+		{"narrow drops the base name", "feature/old-report", 34, []string{"↓39"}, []string{"develop"}},
+		{"too narrow drops the column", "feature/old-report", 28, nil, []string{"↓39"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			m := fakeWith(fakeData(), 160, 50)
+			drive(t, m)
+			l := ansi.Strip(m.treeLine(m.d.Snap.Get(tt.branch), tt.w))
+			for _, s := range tt.has {
+				if !strings.Contains(l, s) {
+					t.Errorf("treeLine(%s, %d) = %q, want %q in it", tt.branch, tt.w, l, s)
+				}
+			}
+			for _, s := range tt.hasNot {
+				if strings.Contains(l, s) {
+					t.Errorf("treeLine(%s, %d) = %q, want no %q", tt.branch, tt.w, l, s)
+				}
+			}
+		})
+	}
+}
+
+// TestTreeDirtyColumnKeepsName 에서는 변경 수는 이름을 줄이지 않도록 오른쪽 열에 둔다.
 func TestTreeDirtyColumnKeepsName(t *testing.T) {
 	t.Parallel()
 	d := fakeData()
@@ -67,7 +112,7 @@ func TestTreeDirtyColumnKeepsName(t *testing.T) {
 	d.Ori["feature/cart"] = git.OriRel{Kind: git.OriNone}
 	m := fakeWith(d, 160, 50)
 	drive(t, m)
-	l := ansi.Strip(m.treeLine(d.Snap.Get("feature/cart"), 38)) // 이름을 10칸으로 줄여야 no remote가 들어가는 너비
+	l := ansi.Strip(m.treeLine(d.Snap.Get("feature/cart"), 38)) // 이름과 꼬리표가 꼭 맞게 들어가는 너비
 	if !strings.Contains(l, " feature/cart [W] ∅ ") || !strings.Contains(l, "±3") || strings.Contains(l, "changed") || strings.Contains(l, "no remote") {
 		t.Errorf("dirty row %q", l)
 	}

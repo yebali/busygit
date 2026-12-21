@@ -104,13 +104,14 @@ type tabState struct {
 	pick             fileList        // 파일 창에 없는 변경을 위한 별도 목록
 	diffWant         string
 	diffWantGen      int
-	fEdits           int       // Git 처리 전에 화면에 반영한 스테이징과 해제 횟수
-	loading          bool      // 갱신 중
-	loadSeq, applied int       // 마지막으로 시작한 읽기와 적용한 읽기의 순번
-	sig              git.Sig   // 마지막으로 읽은 상태의 서명
-	bgFetch          bool      // 백그라운드에서 가져오는 중
-	bgFetchAt        time.Time // 실패한 시도도 간격을 두기 위한 마지막 시작 시각
-	fetchFailed      bool      // 마지막 자동 가져오기 실패 여부
+	fEdits           int           // Git 처리 전에 화면에 반영한 스테이징과 해제 횟수
+	loading          bool          // 갱신 중
+	loadSeq, applied int           // 마지막으로 시작한 읽기와 적용한 읽기의 순번
+	sig              git.Sig       // 마지막으로 읽은 상태의 서명
+	bgFetch          bool          // 백그라운드에서 가져오는 중
+	bgFetchAt        time.Time     // 실패한 시도도 간격을 두기 위한 마지막 시작 시각
+	fetchFailed      bool          // 마지막 자동 가져오기 실패 여부
+	deleted          []git.Deleted // 이 탭에서 지운 로컬 브랜치로 최근 것이 앞이다.
 }
 
 // Model 은 탭별 저장소 상태와 화면 상태를 관리한다.

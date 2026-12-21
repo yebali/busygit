@@ -239,7 +239,7 @@ type DeletePlan struct {
 func PlanDelete(s *Snapshot, rels map[string]Rel, b *Branch, sc Scope) DeletePlan {
 	r := rels[b.Name]
 	p := DeletePlan{Branch: b.Name, Scope: sc, NewBase: b.Base, Against: r.Against}
-	p.Force = r.Kind != KindMerged && r.Kind != KindBehind && r.Kind != KindSame
+	p.Force = r.Kind != KindBehind && r.Kind != KindSame
 	if sc >= ScopeLocal && b.Base != "" {
 		for _, c := range s.Branches {
 			if !c.Root && c.Base == b.Name {
@@ -251,12 +251,19 @@ func PlanDelete(s *Snapshot, rels map[string]Rel, b *Branch, sc Scope) DeletePla
 }
 
 // Delete 는 작업 트리와 로컬 브랜치를 삭제하고 자식의 기준을 고친 뒤 원격 브랜치를 삭제한다. 첫 실패에서 중단한다.
+// 로컬 브랜치를 지웠으면 되살릴 정보를 반환하며, 그 뒤 단계가 실패해도 오류와 함께 반환한다.
 // 계정 재시도로 로컬 단계를 반복하지 않도록 원격 삭제에만 WithAccount를 쓴다.
-func Delete(ctx context.Context, s *Snapshot, p DeletePlan, known map[string]string) (used, origin string, err error) {
+func Delete(ctx context.Context, s *Snapshot, p DeletePlan, known map[string]string) (d Deleted, used, origin string, err error) {
 	r := Runner{Dir: s.Top}
+	var saved Deleted
+	if p.Scope >= ScopeLocal {
+		if saved, err = readDeleted(ctx, r, p); err != nil {
+			return d, "", "", err
+		}
+	}
 	if b := s.Get(p.Branch); b != nil && b.WT != nil {
 		if _, err := r.Out(ctx, "worktree", "remove", b.WT.Path); err != nil {
-			return "", "", err
+			return d, "", "", err
 		}
 	}
 	if p.Scope >= ScopeLocal {
@@ -266,18 +273,22 @@ func Delete(ctx context.Context, s *Snapshot, p DeletePlan, known map[string]str
 			flag = "-D"
 		}
 		if _, err := r.Out(ctx, "branch", flag, p.Branch); err != nil {
-			return "", "", err
+			return d, "", "", err
 		}
+		d = saved
 		for _, c := range p.Children {
 			if err := SetBase(ctx, r, c, p.NewBase); err != nil {
-				return "", "", err
+				return d, "", "", fmt.Errorf("after deleting branch %s: %w", p.Branch, err)
 			}
 		}
 	}
 	if p.Scope == ScopeRemote {
-		return WithAccount(ctx, s.Top, known, func(r Runner) error { return DeleteRemoteBranch(ctx, r, p.Branch) })
+		used, origin, err = WithAccount(ctx, s.Top, known, func(r Runner) error { return DeleteRemoteBranch(ctx, r, p.Branch) })
+		if err != nil {
+			err = fmt.Errorf("after deleting branch %s: %w", p.Branch, err)
+		}
 	}
-	return "", "", nil
+	return d, used, origin, err
 }
 
 // DeleteRemoteBranch 는 origin에서 지정한 브랜치의 삭제를 요청한다.

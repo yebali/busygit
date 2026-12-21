@@ -78,7 +78,7 @@ func TestMergeDialogDisablesFF(t *testing.T) {
 		}
 	}
 	out = drive(t, m, key("down"), key("down"))
-	if !strings.Contains(out, "won't show as merged · delete it with d when done") {
+	if !strings.Contains(out, "keeps commits of its own · delete it with d when done") {
 		t.Fatalf("squash note:\n%s", out)
 	}
 	drive(t, m, key("up"), key("up"))

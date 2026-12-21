@@ -43,21 +43,14 @@ func (m *Model) foldOrigin() {
 // age 는 경과 시간에서 ago를 뺀 짧은 표기다.
 func (m *Model) age(t time.Time) string { return strings.TrimSuffix(ago(m.now(), t), " ago") }
 
-// originTags 는 병합 여부나 커밋 없음과 경과 시간을 표시하고 공간이 충분하면 작성자도 표시한다.
+// originTags 는 경과 시간을 표시하고 공간이 충분하면 작성자도 표시한다.
 func (m *Model) originTags(b *git.Branch) []tag {
-	var t []tag
-	switch m.d.Rels[b.Name].Kind {
-	case git.KindMerged:
-		t = append(t, tag{s: fg(cMut).r("merged"), must: true})
-	case git.KindBehind:
-		t = append(t, tag{s: fg(cBehind).r("no commits"), must: true})
-	}
 	age := fg(cMut).r(m.age(b.Date))
 	long := age
 	if c := m.commit(b.Tip); c != nil && strings.TrimSpace(c.Author) != "" {
 		long = fg(cDim).r(strings.Fields(c.Author)[0]+" · ") + age
 	}
-	return append(t, tag{long, true, age})
+	return []tag{{long, age}}
 }
 
 // groupLine 은 원격 전용 그룹의 제목 행이다. 접으면 최신 브랜치를, 비어 있으면 none을 표시한다.
@@ -133,10 +126,7 @@ func (m *Model) checkoutOrigin(o *git.Branch) {
 		sel = 1
 	}
 	top := fg(cMut).r("Only on origin")
-	switch r := m.d.Rels[name]; {
-	case r.Kind == git.KindMerged:
-		top += fg(cMut).r(" · already merged into " + o.Base)
-	case r.Kind == git.KindAhead && o.Base != "":
+	if r := m.d.Rels[name]; r.Kind == git.KindAhead && o.Base != "" {
 		top += fg(cMut).r(" · ") + fg(cAhead).r(count(r.Ahead, "commit")) + fg(cMut).r(" not in "+o.Base)
 	}
 	foot := func(int) []string { return []string{fg(cMut).r("Tracks origin/" + name)} }

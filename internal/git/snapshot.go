@@ -71,6 +71,7 @@ type Snapshot struct {
 	Tags       []*Tag    // 최신순
 	Worktrees  []*Worktree
 	FetchedAt  time.Time
+	pc         pairCounts // Load가 한 번에 읽은 앞섬·뒤처짐이며 직접 만든 Snapshot에서는 nil이다.
 }
 
 // Get 은 이름이 일치하는 로컬 브랜치를 반환하며 없으면 nil을 반환한다.
@@ -127,9 +128,13 @@ func Load(ctx context.Context, dir string) (*Snapshot, error) {
 	if err := s.readRecords(ctx, r); err != nil {
 		return nil, err
 	}
+	// 앞섬·뒤처짐 일괄 비교는 작업 트리를 읽는 동안 함께 실행한다.
+	batch := make(chan pairCounts, 1)
+	go func(bases []string) { batch <- batchCounts(ctx, r, bases) }(s.baseTips())
 	if err := s.readWorktrees(ctx, r); err != nil {
 		return nil, err
 	}
+	s.pc = <-batch
 	if err := s.resolveBases(ctx, r); err != nil {
 		return nil, err
 	}
@@ -174,15 +179,31 @@ func (s *Snapshot) readRefs(ctx context.Context, r Runner) error {
 	return nil
 }
 
+// configEntries 는 pattern에 맞는 설정을 키와 값으로 읽는다. 맞는 설정이 없으면 빈 목록이다.
+func configEntries(ctx context.Context, r Runner, pattern string) ([][2]string, error) {
+	out, err := r.raw(ctx, "config", "-z", "--get-regexp", pattern)
+	var ge *Error
+	if err != nil && (!errors.As(err, &ge) || ge.Code != 1) { // 종료 코드 1은 맞는 설정이 없다는 뜻이다.
+		return nil, err
+	}
+	var kv [][2]string
+	for _, ent := range strings.Split(string(out), "\x00") {
+		if ent != "" {
+			k, v, _ := strings.Cut(ent, "\n")
+			kv = append(kv, [2]string{k, v})
+		}
+	}
+	return kv, nil
+}
+
 // readRecords 는 gh-merge-base와 설명을 읽는다. 사라진 기준은 비워 두고 resolveBases에서 추정한다.
 func (s *Snapshot) readRecords(ctx context.Context, r Runner) error {
-	out, err := r.raw(ctx, "config", "-z", "--get-regexp", `^branch\..*\.(gh-merge-base|description)$`)
-	var ge *Error
-	if err != nil && (!errors.As(err, &ge) || ge.Code != 1) { // 종료 코드 1은 기록이 없다는 뜻이다.
+	kv, err := configEntries(ctx, r, `^branch\..*\.(gh-merge-base|description)$`)
+	if err != nil {
 		return err
 	}
-	for _, ent := range strings.Split(string(out), "\x00") {
-		k, v, _ := strings.Cut(ent, "\n")
+	for _, e := range kv {
+		k, v := e[0], e[1]
 		name, ok := strings.CutPrefix(k, "branch.")
 		if !ok {
 			continue

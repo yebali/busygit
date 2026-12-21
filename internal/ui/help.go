@@ -28,7 +28,7 @@ var helpKeys = [][2]string{
 	{"=", "Reset pane sizes · drag the borders between panes to resize"}, {"?", "All keys"}, {"esc", "Cancel · back"}, {"q", "Quit"},
 	{"Legend", "✓ current branch  [W] in another worktree  ● commit  ◉ merge  ◌ uncommitted changes  ±3 uncommitted files  ○ only on origin  ◆ tag"},
 	{"", "origin after a name: origin has the same commit  origin/name where origin is  ↑ to push  ↓ to pull (before the hash)  ∅ no remote  ✗ remote gone"},
-	{"", "dim chip merged  gray deleted branch  M modified  A added  D deleted  R renamed"},
+	{"", "gray deleted branch  M modified  A added  D deleted  R renamed"},
 	{"", "uncommitted files, colored as in git status: green staged (added for the next commit)  red not staged (changed or new)  violet marked"},
 }
 

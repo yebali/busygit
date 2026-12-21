@@ -33,11 +33,16 @@ func (m *Model) beginBranch(row, label, result string) tea.Cmd {
 }
 
 func (m *Model) runBranch(row, label, result string, op func(context.Context) error, done func(*Model) tea.Cmd) tea.Cmd {
+	return m.runBranchKeep(row, label, result, op, done, nil)
+}
+
+// runBranchKeep 은 runBranch처럼 실행하고, 실패해도 남는 결과는 keep으로 먼저 반영한다.
+func (m *Model) runBranchKeep(row, label, result string, op func(context.Context) error, done func(*Model) tea.Cmd, keep func(*Model)) tea.Cmd {
 	if m.busyOp != "" {
 		return m.toast(ToastTip, "Already working on it")
 	}
 	spin := m.beginBranch(row, label, result)
-	return tea.Batch(spin, m.command(func(ctx context.Context) tea.Msg { return opDone{err: op(ctx), done: done} }))
+	return tea.Batch(spin, m.command(func(ctx context.Context) tea.Msg { return opDone{err: op(ctx), done: done, keep: keep} }))
 }
 
 var okMark = fg(cWt).r("✓")

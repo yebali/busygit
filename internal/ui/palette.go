@@ -127,6 +127,12 @@ func commandList() []Cmd {
 		{Key: "w", Label: label("New worktree (new branch / this branch)"), En: "worktree", Aliases: []string{"wt", "워크트리", "worktree add"}, Why: noWhy, Run: pressKey("w")},
 		{Key: "y", Label: label("Copy path"), En: "copy path", Aliases: []string{"cp", "복사"}, Why: whyKey("y"), Run: pressKey("y")},
 		{Key: "d", Label: label("Delete"), En: "delete", Aliases: []string{"del", "삭제", "브랜치 지우기"}, Why: whyKey("d"), Run: pressKey("d")},
+		{Any: true, Label: label("Restore deleted branch"), En: "restore undelete undo deleted branch", Aliases: []string{"복구", "되살리기", "되돌리기", "삭제 취소"}, Why: func(m *Model, _ *git.Branch) string {
+			if len(m.deleted) == 0 {
+				return "No branch deleted in this tab"
+			}
+			return ""
+		}, Run: func(m *Model, _ *git.Branch) tea.Cmd { return m.openRestore() }},
 		{Key: "t", Any: true, Label: label("Open another project in a new tab"), En: "new tab · open project", Aliases: []string{"탭", "새 탭", "프로젝트", "열기", "폴더", "cd", "tabnew"}, Why: noWhy, Run: pressKey("t")},
 		{Key: "}", Any: true, Label: label("Next tab"), En: "tab next", Aliases: []string{"탭", "옮기기"}, Why: noWhy, Run: pressKey("}")},
 		{Key: "{", Any: true, Label: label("Previous tab"), En: "tab previous", Aliases: []string{"탭", "옮기기"}, Why: noWhy, Run: pressKey("{")},

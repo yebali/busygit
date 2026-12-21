@@ -65,10 +65,11 @@ func (m *Model) applyBgFetch(msg bgFetchDone) {
 const fetchBusy = "Fetching in the background · try again in a moment"
 
 // accountOp 는 원격별로 기억한 gh 계정을 WithAccount에 전달한다. 성공한 계정은 저장하고 완료 알림에 표시한다.
-func (m *Model) accountOp(row, label, result string, op func(ctx context.Context, known map[string]string) (used, origin string, err error), done func(*Model) string) tea.Cmd {
+// keep은 runBranchKeep과 같이 실패해도 먼저 실행한다.
+func (m *Model) accountOp(row, label, result string, op func(ctx context.Context, known map[string]string) (used, origin string, err error), done func(*Model) string, keep func(*Model)) tea.Cmd {
 	known := maps.Clone(m.accounts)
 	var used, origin string // 작업이 결과를 보내기 전에 기록하고 done에서 읽는다.
-	return m.runBranch(row, label, result, func(ctx context.Context) (err error) {
+	return m.runBranchKeep(row, label, result, func(ctx context.Context) (err error) {
 		used, origin, err = op(ctx, known)
 		return err
 	}, func(m *Model) tea.Cmd {
@@ -78,7 +79,7 @@ func (m *Model) accountOp(row, label, result string, op func(ctx context.Context
 			msg += " · as " + used
 		}
 		return m.toast(ToastOK, msg)
-	})
+	}, keep)
 }
 
 // remoteOp 는 원격 작업을 실행하고 접근이 거부되면 WithAccount로 다른 gh 계정을 시도한다.
@@ -89,7 +90,7 @@ func (m *Model) remoteOp(row, label, result string, run func(context.Context, gi
 	dir := m.d.Snap.Top
 	return m.accountOp(row, label, result, func(ctx context.Context, known map[string]string) (string, string, error) {
 		return git.WithAccount(ctx, dir, known, func(r git.Runner) error { return run(ctx, r) })
-	}, done)
+	}, done, nil)
 }
 
 // rememberAccount 는 성공한 gh 계정을 기억하고 기본 인증이 성공하면 잊는다.

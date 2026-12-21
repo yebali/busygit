@@ -170,7 +170,7 @@ func TestStaleReloadDropped(t *testing.T) {
 	}
 }
 
-// TestRootWithoutOriginShowsNoRemote 에서는 M5 원격이 없는 루트는 no remote로 표시한다.
+// TestRootWithoutOriginShowsNoRemote 에서는 M5 원격이 없는 루트는 ∅로 표시한다.
 func TestRootWithoutOriginShowsNoRemote(t *testing.T) {
 	t.Parallel()
 	d := fakeData()
@@ -180,7 +180,7 @@ func TestRootWithoutOriginShowsNoRemote(t *testing.T) {
 	drive(t, m)
 	for _, l := range m.renderTree(m.p.Tree) {
 		if l = ansi.Strip(l); strings.Contains(l, " main ") {
-			if strings.Contains(l, "= origin") || !strings.Contains(l, "no remote") {
+			if strings.Contains(l, "= origin") || !strings.Contains(l, " main ∅") {
 				t.Fatalf("root row: %q", l)
 			}
 			return
