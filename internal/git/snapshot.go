@@ -71,6 +71,7 @@ type Snapshot struct {
 	Tags       []*Tag    // 최신순
 	Worktrees  []*Worktree
 	FetchedAt  time.Time
+	pc         pairCounts // Load가 한 번에 읽은 앞섬·뒤처짐이며 직접 만든 Snapshot에서는 nil이다.
 }
 
 // Get 은 이름이 일치하는 로컬 브랜치를 반환하며 없으면 nil을 반환한다.
@@ -127,9 +128,13 @@ func Load(ctx context.Context, dir string) (*Snapshot, error) {
 	if err := s.readRecords(ctx, r); err != nil {
 		return nil, err
 	}
+	// 앞섬·뒤처짐 일괄 비교는 작업 트리를 읽는 동안 함께 실행한다.
+	batch := make(chan pairCounts, 1)
+	go func(bases []string) { batch <- batchCounts(ctx, r, bases) }(s.baseTips())
 	if err := s.readWorktrees(ctx, r); err != nil {
 		return nil, err
 	}
+	s.pc = <-batch
 	if err := s.resolveBases(ctx, r); err != nil {
 		return nil, err
 	}

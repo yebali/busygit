@@ -1,8 +1,10 @@
 package git
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/yebali/busygit/internal/gittest"
@@ -209,5 +211,135 @@ func checkStackAndRoot(t *testing.T, rel map[string]Rel) {
 	}
 	if got := rel["develop"]; got.Kind != KindRoot || got.Against != "origin/develop" || got.Ahead != 0 || got.Behind != 0 {
 		t.Errorf("develop=%+v", got)
+	}
+}
+
+func TestBatchCounts(t *testing.T) {
+	t.Parallel()
+	k := classifyRepo(t)
+	k.r.Git("switch", "-q", "-c", "feature/remote-only", "develop")
+	k.r.Commit("o1")
+	k.r.Git("push", "-q", "origin", "feature/remote-only")
+	k.r.Git("switch", "-q", "main")
+	k.r.Git("branch", "-q", "-D", "feature/remote-only")
+	r := Runner{Dir: k.r.Dir}
+	tip := func(ref string) string { return k.r.Git("rev-parse", ref) }
+	dev, ahead := tip("origin/develop"), tip("feature/ahead")
+	tests := []struct {
+		name    string
+		bases   []string
+		a, b    string
+		batched bool   // Git을 다시 실행하지 않고 미리 읽은 값으로 답하는지
+		want    [2]int // a에만, b에만
+	}{
+		{"diverged from base", []string{dev}, dev, ahead, true, [2]int{3, 2}},
+		{"stacked on a local branch", []string{dev, ahead}, ahead, tip("feature/stack"), true, [2]int{0, 1}},
+		{"ref only on origin", []string{dev}, dev, tip("origin/feature/remote-only"), true, [2]int{0, 1}},
+		{"duplicate and empty bases", []string{"", dev, dev}, dev, ahead, true, [2]int{3, 2}},
+		{"pair outside the batch", []string{ahead}, dev, ahead, false, [2]int{3, 2}},
+		{"no bases", nil, dev, ahead, false, [2]int{3, 2}},
+		{"unknown base falls back", []string{strings.Repeat("0", 40)}, dev, ahead, false, [2]int{3, 2}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pc := batchCounts(ctx, r, tt.bases)
+			if _, ok := pc[[2]string{tt.a, tt.b}]; ok != tt.batched {
+				t.Errorf("batchCounts(%d bases) holds the pair = %v, want %v", len(tt.bases), ok, tt.batched)
+			}
+			x, y, err := pc.counts(ctx, r, tt.a, tt.b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := [2]int{x, y}; got != tt.want {
+				t.Errorf("counts(%.7s...%.7s) = %v, want %v", tt.a, tt.b, got, tt.want)
+			}
+		})
+	}
+}
+
+var parseAheadBehindTests = []struct {
+	name  string
+	out   string
+	bases []string
+	want  pairCounts
+}{
+	{"two bases", "h1 2 3 0 1\nh2 0 0 4 5", []string{"b1", "b2"}, pairCounts{
+		{"b1", "h1"}: {3, 2}, {"b2", "h1"}: {1, 0}, {"b1", "h2"}: {0, 0}, {"b2", "h2"}: {5, 4},
+	}},
+	{"field count does not match bases", "h1 2 3 4", []string{"b1"}, pairCounts{}},
+	{"one bad pair keeps the other", "h1 x 3 1 2", []string{"b1", "b2"}, pairCounts{{"b2", "h1"}: {2, 1}}},
+}
+
+func TestParseAheadBehind(t *testing.T) {
+	t.Parallel()
+	for _, tt := range parseAheadBehindTests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := parseAheadBehind(tt.out, tt.bases); !maps.Equal(got, tt.want) {
+				t.Errorf("parseAheadBehind(%q, %v) = %v, want %v", tt.out, tt.bases, got, tt.want)
+			}
+		})
+	}
+}
+
+func FuzzParseAheadBehind(f *testing.F) {
+	for _, tt := range parseAheadBehindTests {
+		f.Add(tt.out, len(tt.bases))
+	}
+	f.Fuzz(func(t *testing.T, out string, n int) {
+		bases := []string{"b0", "b1", "b2", "b3"}[:(n%5+5)%5]
+		pc := parseAheadBehind(out, bases)
+		if limit := len(lines(out)) * len(bases); len(pc) > limit {
+			t.Fatalf("parseAheadBehind(%q, %d bases) = %d pairs, want at most %d", out, len(bases), len(pc), limit)
+		}
+		for k, v := range pc {
+			if !slices.Contains(bases, k[0]) {
+				t.Fatalf("parseAheadBehind(%q, %v) holds %v = %v", out, bases, k, v)
+			}
+		}
+	})
+}
+
+// TestLoadBatchesEveryComparison 는 Load가 한 번에 읽은 비교가 기준 추정과 Classify의 비교를 모두 담는지 확인한다.
+// 빠진 비교도 rev-list로 맞게 계산되므로, 이 테스트만이 일괄 비교에서 빠지는 것을 잡는다.
+func TestLoadBatchesEveryComparison(t *testing.T) {
+	t.Parallel()
+	k := classifyRepo(t)
+	k.r.Git("switch", "-q", "-c", "feature/remote-only", "develop")
+	k.r.Commit("o1")
+	k.r.Git("push", "-q", "origin", "feature/remote-only")
+	k.r.Git("push", "-q", "origin", "feature/ahead")
+	k.r.Git("switch", "-q", "feature/ahead")
+	k.r.Commit("a3")
+	k.r.Git("switch", "-q", "main")
+	k.r.Git("branch", "-q", "-D", "feature/remote-only")
+	s := mustLoad(t, k.r.Dir)
+	need := map[string][2]string{}
+	for _, b := range s.All() {
+		switch {
+		case b.Root:
+			need[b.Name+" against origin"] = [2]string{b.Origin, b.Tip}
+		case againstTip(s, b) != b.Tip:
+			need[b.Name+" against base"] = [2]string{againstTip(s, b), b.Tip}
+		}
+		if !b.Root && !b.Recorded {
+			for _, n := range RootNames {
+				if root := s.Get(n); root != nil {
+					need[b.Name+" guessing "+n] = [2]string{root.Tip, b.Tip}
+				}
+			}
+		}
+		if b.Origin != "" && b.Origin != b.Tip {
+			need[b.Name+" against its origin"] = [2]string{b.Origin, b.Tip}
+		}
+	}
+	if _, ok := need["feature/ahead against its origin"]; !ok {
+		t.Fatal("fixture has no branch that diverged from its origin")
+	}
+	for what, pair := range need {
+		if _, ok := s.pc[pair]; !ok {
+			t.Errorf("Load batch misses %s (%.7s...%.7s)", what, pair[0], pair[1])
+		}
 	}
 }

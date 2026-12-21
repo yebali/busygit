@@ -72,8 +72,53 @@ func againstTip(s *Snapshot, b *Branch) string {
 	return base.Tip
 }
 
-// counts 는 a와 b에만 있는 커밋 수를 각각 반환한다.
-func counts(ctx context.Context, r Runner, a, b string) (int, int, error) {
+// pairCounts 는 a...b 비교에서 a에만, b에만 있는 커밋 수를 {a, b} 해시 쌍으로 담는다.
+type pairCounts map[[2]string][2]int
+
+// batchCounts 는 refs/heads와 refs/remotes/origin의 모든 끝 커밋을 bases의 각 커밋과 Git 한 번으로 비교한다.
+// %(ahead-behind)가 없는 Git 2.41 미만이거나 실행이 실패하면 nil을 반환하며, 그때 counts는 비교마다 rev-list를 실행한다.
+func batchCounts(ctx context.Context, r Runner, bases []string) pairCounts {
+	bases = slices.DeleteFunc(slices.Compact(slices.Sorted(slices.Values(bases))), func(b string) bool { return b == "" })
+	if len(bases) == 0 {
+		return nil
+	}
+	var f strings.Builder
+	f.WriteString("%(objectname)")
+	for _, b := range bases {
+		f.WriteString(" %(ahead-behind:" + b + ")")
+	}
+	out, err := r.Out(ctx, "for-each-ref", "--format="+f.String(), "refs/heads", "refs/remotes/origin")
+	if err != nil {
+		return nil
+	}
+	return parseAheadBehind(out, bases)
+}
+
+// parseAheadBehind 는 끝 커밋 해시 뒤에 bases 순서대로 "앞섬 뒤처짐"이 이어지는 줄을 읽는다. 형식이 맞지 않는 값은 건너뛴다.
+func parseAheadBehind(out string, bases []string) pairCounts {
+	pc := pairCounts{}
+	for _, l := range lines(out) {
+		f := strings.Fields(l)
+		if len(f) != 1+2*len(bases) {
+			continue
+		}
+		for i, base := range bases {
+			ahead, aerr := strconv.Atoi(f[1+2*i])
+			behind, berr := strconv.Atoi(f[2+2*i])
+			if aerr != nil || berr != nil {
+				continue
+			}
+			pc[[2]string{base, f[0]}] = [2]int{behind, ahead}
+		}
+	}
+	return pc
+}
+
+// counts 는 a와 b에만 있는 커밋 수를 각각 반환한다. 미리 읽은 비교가 없으면 rev-list를 실행한다.
+func (pc pairCounts) counts(ctx context.Context, r Runner, a, b string) (int, int, error) {
+	if c, ok := pc[[2]string{a, b}]; ok {
+		return c[0], c[1], nil
+	}
 	out, err := r.Out(ctx, "rev-list", "--left-right", "--count", a+"..."+b)
 	if err != nil {
 		return 0, 0, err
@@ -82,6 +127,23 @@ func counts(ctx context.Context, r Runner, a, b string) (int, int, error) {
 	x, _ := strconv.Atoi(l)
 	y, _ := strconv.Atoi(rt)
 	return x, y, nil
+}
+
+// baseTips 는 기준 추정과 Classify가 비교할 상대 커밋을 모은다. 추정 기준은 언제나 루트라서 readRecords 직후에 정할 수 있다.
+// 루트의 끝과 origin, origin과 다른 브랜치의 origin, 기록된 기준 브랜치의 끝이다.
+func (s *Snapshot) baseTips() []string {
+	var tips []string
+	for _, b := range s.Branches {
+		if b.Origin != b.Tip {
+			tips = append(tips, b.Origin)
+		}
+		if b.Root {
+			tips = append(tips, b.Tip)
+		} else if b.Recorded {
+			tips = append(tips, s.Get(b.Base).Tip)
+		}
+	}
+	return tips
 }
 
 // resolveBases 는 기록이 없거나 기록된 브랜치가 사라졌을 때 기준을 추정한다.
@@ -105,7 +167,7 @@ func (s *Snapshot) resolveBases(ctx context.Context, r Runner) error {
 		var tied []string
 		best := -1
 		for _, root := range roots {
-			_, n, err := counts(ctx, r, root.Tip, b.Tip)
+			_, n, err := s.pc.counts(ctx, r, root.Tip, b.Tip)
 			if err != nil {
 				return err
 			}
@@ -143,13 +205,13 @@ func Classify(ctx context.Context, s *Snapshot) (map[string]Rel, map[string]OriR
 	r := Runner{Dir: s.Dir}
 	rels, oris := map[string]Rel{}, map[string]OriRel{}
 	var mu sync.Mutex
-	// 원격 전용 브랜치도 하나씩 분류한다. 수백 개라서 느리면 Git 2.41 이상의 for-each-ref %(ahead-behind:…)로 묶을 수 있다.
+	// 앞섬·뒤처짐은 Load가 한 번에 읽어 둔 값을 쓰고, 합쳐짐 판정만 브랜치마다 Git을 실행한다.
 	err := each(s.All(), func(b *Branch) error {
 		rel, err := classifyOne(ctx, r, s, b)
 		if err != nil {
 			return err
 		}
-		ori, err := originRel(ctx, r, b)
+		ori, err := originRel(ctx, r, s.pc, b)
 		if err != nil {
 			return err
 		}
@@ -167,7 +229,7 @@ func classifyOne(ctx context.Context, r Runner, s *Snapshot, b *Branch) (Rel, er
 		if b.Origin != "" {
 			rel.Against = "origin/" + b.Name
 			var err error
-			rel.Behind, rel.Ahead, err = counts(ctx, r, b.Origin, b.Tip)
+			rel.Behind, rel.Ahead, err = s.pc.counts(ctx, r, b.Origin, b.Tip)
 			return rel, err
 		}
 		return rel, nil
@@ -183,7 +245,7 @@ func classifyOne(ctx context.Context, r Runner, s *Snapshot, b *Branch) (Rel, er
 		return rel, nil
 	}
 	var err error
-	if rel.Behind, rel.Ahead, err = counts(ctx, r, at, b.Tip); err != nil {
+	if rel.Behind, rel.Ahead, err = s.pc.counts(ctx, r, at, b.Tip); err != nil {
 		return rel, err
 	}
 	if rel.Ahead > 0 {
@@ -193,7 +255,7 @@ func classifyOne(ctx context.Context, r Runner, s *Snapshot, b *Branch) (Rel, er
 	return classifyAncestor(ctx, r, b, at, rel)
 }
 
-func originRel(ctx context.Context, r Runner, b *Branch) (OriRel, error) {
+func originRel(ctx context.Context, r Runner, pc pairCounts, b *Branch) (OriRel, error) {
 	switch {
 	case b.Origin == "" && b.Gone:
 		return OriRel{Kind: OriGone}, nil
@@ -202,7 +264,7 @@ func originRel(ctx context.Context, r Runner, b *Branch) (OriRel, error) {
 	case b.Origin == b.Tip:
 		return OriRel{Kind: OriSame}, nil
 	}
-	behind, ahead, err := counts(ctx, r, b.Origin, b.Tip)
+	behind, ahead, err := pc.counts(ctx, r, b.Origin, b.Tip)
 	o := OriRel{Ahead: ahead, Behind: behind}
 	switch {
 	case ahead == 0:
