@@ -37,7 +37,7 @@ func TestOriginOnlyGroupUnderLocal(t *testing.T) {
 	if n := len(ids); n < 2 || ids[n-2] != originGroup || ids[n-1] != "feature/refund" {
 		t.Fatalf("rows %v", ids)
 	}
-	for _, s := range []string{"▾ origin only · 1", "○ feature/refund kim · 2h", "develop  +2", "origin/feature/refund"} {
+	for _, s := range []string{"▾ origin only · 1", "○ feature/refund kim · 2h", "develop    ↓5", "origin/feature/refund"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("missing %q", s)
 		}
@@ -51,6 +51,7 @@ func TestOriginOnlyGroupUnderLocal(t *testing.T) {
 func TestOriginOnlyFoldAndSearch(t *testing.T) {
 	t.Parallel()
 	m := fakeWith(withOriginOnly(fakeData()), 160, 50)
+	m.sizes.Left = 0.35 // 접힌 그룹의 요약 줄이 다 들어가는 너비
 	drive(t, m)
 	m.choose("feature/refund")
 	out := drive(t, m, key("up"), key("enter"))

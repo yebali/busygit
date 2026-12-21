@@ -3,6 +3,8 @@ package ui
 import (
 	"strings"
 	"testing"
+
+	"github.com/yebali/busygit/internal/git"
 )
 
 func delList(t *testing.T, m *Model) *listBox {
@@ -16,11 +18,14 @@ func delList(t *testing.T, m *Model) *listBox {
 
 func TestDeleteDefaultScope(t *testing.T) {
 	t.Parallel()
-	m := fakeWith(fakeData(), 160, 50)
+	d := fakeData()
+	// 자기 커밋이 없는 브랜치는 worktree가 있어도 브랜치까지 지우는 범위를 먼저 고른다.
+	d.Snap.Get("feature/signup").WT = &git.Worktree{Path: d.Snap.Top + "-signup", Branch: "feature/signup"}
+	m := fakeWith(d, 160, 50)
 	m.choose("feature/signup")
 	out := drive(t, m, key("d"))
-	if lb := delList(t, m); lb.items[lb.i].Label != "Local branch too" || !strings.Contains(out, "Delete feature/signup · how far?") {
-		t.Fatalf("merged default %+v\n%s", lb.items, out)
+	if lb := delList(t, m); lb.items[0].Label != "Worktree only" || lb.items[lb.i].Label != "Local branch too" || !strings.Contains(out, "Delete feature/signup · how far?") {
+		t.Fatalf("no own commits default %+v\n%s", lb.items, out)
 	}
 	if strings.Contains(out, "Remote branch too") {
 		t.Fatal("no origin → no remote scope")

@@ -18,20 +18,20 @@ and the uncommitted work sitting in each worktree — on one screen.
 
 ## Why busygit
 
-`git branch -vv` tells you a branch is "ahead 2", but not ahead of *what* it was cut from.
+`git branch -vv` tells you a branch is "behind 2", but not behind *what* it was cut from.
 `git log --graph` shows history, but not which commits are still only on your machine.
 And the half-finished change in your other worktree is invisible until you `cd` there.
 
 busygit puts those answers side by side:
 
-- **Branches against their base.** Each branch shows how far it is ahead of / behind the branch it came from (`develop +3`), and merged branches show the PR that merged them (`#41`).
+- **Branches against their base.** A branch that has fallen behind the branch it came from shows by how much (`develop ↓3`), so you can tell which ones need a rebase.
 - **Local changes in another terminal.** The active tab watches the Git metadata and worktree root, even while another pane has focus. A check every 3 seconds catches missed events and edits in nested folders.
 - **Local vs. origin at a glance.** `↑2` to push, `↓1` to pull, `↑1 ↓2` when diverged, `∅` never pushed, `✗` deleted on the remote. The commit graph marks the very same commits with `↑`/`↓` next to their hashes. busygit fetches by itself every 5 minutes while its window is focused and idle, without a dialog, so these stay current; the top bar shows when origin was last fetched.
 - **Uncommitted work in every worktree.** A `±5` column tells you which branches have changes lying around. Select one to browse them as a folder tree with a diff.
 
 ## Features
 
-- 🌿 **Branch list with one ordering rule** — work in progress first, then branches with nothing of their own, then merged ones; most recent commit first within each group. Branches that exist only on origin sit in their own group, and `[` `]` turns the pane into a list of tags.
+- 🌿 **Branch list with one ordering rule** — work in progress first, then branches with nothing of their own, such as merged ones; most recent commit first within each group. Branches that exist only on origin sit in their own group, and `[` `]` turns the pane into a list of tags.
 - 🪢 **Commit graph** across all branches, with smooth stems drawn as an image on terminals that support it, such as iTerm2 (box-drawing characters elsewhere; see [Recommended terminal](#recommended-terminal)). Selecting a branch or a tag lights up its commit, also for a branch that exists only on origin.
 - 📂 **Changes view** — the Files pane keeps the uncommitted files of the folder you are in; the Diff pane shows the files of the selected commit (or another worktree's uncommitted files) as a tree on the left and the diff, with old and new line numbers, on the right. For the uncommitted files the Files pane already lists, the Diff pane shows only the diff. Folders fold with `enter`. Files are colored as in `git status` (green staged, red not staged); mark files (or all of them) to stage, unstage or discard them.
 - **Branch and worktree activity.** A spinner marks the target row while an operation runs. The Branches pane footer names the operation and keeps its latest result, even after a deleted branch disappears. Fetch marks the origin group.
@@ -225,9 +225,9 @@ Turn them on from the command palette: press `:` and pick **Vim keys: turn on**.
 `main`, `release` and `develop` are treated as root branches. Every other branch has a **base** — the branch it was created from and will be merged back into.
 
 - busygit records the base in `branch.<name>.gh-merge-base`, the same setting the GitHub CLI reads for `gh pr create`, and writes `PR: <base>` to `branch.<name>.description`. Branches created with busygit (`b`, `w`) get it automatically; change it any time with `B`. A rebase that moves a branch onto another base, and a delete that moves child branches onto the deleted branch's base, update it too.
-- Branches without a record, or whose recorded base no longer exists, get a best guess and are labelled `guessed`: the root branch the fewest commits away, ties broken by prefix (`hotfix/` → `main`, `bugfix/` → `release`, `feature/` → `develop`), then `develop`.
+- Branches without a record, or whose recorded base no longer exists, get a best guess: the root branch the fewest commits away, ties broken by prefix (`hotfix/` → `main`, `bugfix/` → `release`, `feature/` → `develop`), then `develop`. `B` shows whether the current base is saved or guessed.
 
-Ahead/behind numbers in the right-hand column (`develop +3 ↓1`) are measured against that base — against `origin/<root>` when the base is a root branch with an origin copy — so a stacked branch is compared with the branch below it rather than with `develop`. A merged branch shows the PR that merged it (`#41`), or the merge commit's short hash when the subject names no PR.
+The right-hand column shows how many commits a branch is behind that base (`develop ↓1`) and stays empty when it is not behind. It is measured against `origin/<root>` when the base is a root branch with an origin copy, so a stacked branch is compared with the branch below it rather than with `develop`. A branch whose commits are all in its base, such as a merged one, has nothing of its own and sorts below the branches in progress.
 
 ### Branch labels
 
@@ -235,9 +235,6 @@ Ahead/behind numbers in the right-hand column (`develop +3 ↓1`) are measured a
 |---|---|
 | `✓` | The branch checked out in this folder |
 | `[W]` | Checked out in another worktree |
-| `guessed` | The base was guessed, not recorded |
-| `merged` | Merged into its base |
-| `no commits` | No commits of its own on top of its base |
 | `rebasing` | A rebase is in progress in its worktree |
 | `○` | Exists only on origin, listed in the `origin only · N` group |
 | `±5` | 5 uncommitted files in its worktree |
@@ -250,8 +247,8 @@ Ahead/behind numbers in the right-hand column (`develop +3 ↓1`) are measured a
 | `↑2` | 2 commits to push |
 | `↓1` | 1 commit to pull |
 | `↑1 ↓2` | Diverged — `p` asks how: rebase, merge or reset to origin |
-| `∅` · `no remote` | No remote branch yet (the word shows when the row is wide enough; not shown on merged branches) |
-| `✗` · `remote gone` | The remote branch was deleted |
+| `∅` | No remote branch yet |
+| `✗` | The remote branch was deleted |
 
 The markers are hidden while a fetch runs.
 

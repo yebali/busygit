@@ -26,7 +26,6 @@ const (
 	cKey     = "#F5C451"
 	cOwn     = "#1D2330"
 	cInk     = "#111318"
-	cChip    = "#262A33" // 병합 브랜치와 원격 이름표의 어두운 배경
 	cFocus   = "#8FA3C8"
 	cUnnamed = "#6E7480"
 	cMark    = "#D7A6FF" // 파일 상태 문자와 겹치지 않는 선택 파일명 색상

@@ -239,7 +239,7 @@ type DeletePlan struct {
 func PlanDelete(s *Snapshot, rels map[string]Rel, b *Branch, sc Scope) DeletePlan {
 	r := rels[b.Name]
 	p := DeletePlan{Branch: b.Name, Scope: sc, NewBase: b.Base, Against: r.Against}
-	p.Force = r.Kind != KindMerged && r.Kind != KindBehind && r.Kind != KindSame
+	p.Force = r.Kind != KindBehind && r.Kind != KindSame
 	if sc >= ScopeLocal && b.Base != "" {
 		for _, c := range s.Branches {
 			if !c.Root && c.Base == b.Name {

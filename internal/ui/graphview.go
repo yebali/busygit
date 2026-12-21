@@ -100,14 +100,8 @@ func (m *Model) refHash(ref string) string {
 
 // ownFrom 은 브랜치 고유 커밋의 경계 해시를 반환한다. 없으면 빈 문자열이다.
 func (m *Model) ownFrom(b *git.Branch) string {
-	r := m.d.Rels[b.Name]
-	switch r.Kind {
-	case git.KindAhead:
+	if r := m.d.Rels[b.Name]; r.Kind == git.KindAhead {
 		return m.refHash(r.Against)
-	case git.KindMerged:
-		if c := m.commit(r.MergeHash); c != nil && len(c.Parents) > 0 {
-			return c.Parents[0]
-		}
 	}
 	return ""
 }
@@ -468,16 +462,13 @@ func (m *Model) branchChip(b *git.Branch, h string) string {
 	}
 	text += " "
 	s := fg(cInk).on(c)
-	if r.Kind == git.KindMerged && !at {
-		s = fg(c).on(cChip)
-	}
 	if at {
 		s = s.bold().under()
 	}
 	chip := s.r(text)
 	if b.Origin == h { // 원격이 같은 커밋이면 이름 뒤에 origin을 붙인다.
 		chip += fg(mix(c, cMut, .55)).r(" origin")
-	} else if _, s := m.noRemote(b); s != "" {
+	} else if s := m.noRemote(b); s != "" {
 		chip += " " + s
 	}
 

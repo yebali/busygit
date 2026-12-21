@@ -10,27 +10,6 @@ import (
 	"github.com/yebali/busygit/internal/gittest"
 )
 
-// TestClassifyIndirectMerge 에서는 I-1 다른 사람이 PR에 커밋을 추가해 로컬 끝 커밋이 병합의 두 번째 부모와 달라도 병합으로 판단한다.
-func TestClassifyIndirectMerge(t *testing.T) {
-	t.Parallel()
-	r := mainDevelop(t)
-	r.Git("switch", "-q", "-c", "feature/a", "develop")
-	r.CommitFile("a.txt", "a\n", "a1")
-	r.Git("switch", "-q", "-c", "tmp")
-	r.CommitFile("fix.txt", "f\n", "review fix")
-	r.Git("switch", "-q", "develop")
-	r.GitAt(r.Dir, "merge", "-q", "--no-ff", "-m", "Merge pull request #9 from feature/a", "tmp")
-	m := r.Git("rev-parse", "HEAD")
-	r.Git("push", "-q", "origin", "develop")
-	r.Git("branch", "-D", "tmp")
-	r.Git("switch", "-q", "main")
-	r.Git("config", "branch.feature/a.gh-merge-base", "develop")
-	_, rel, _ := classify(t, r.Dir)
-	if got := rel["feature/a"]; got.Kind != KindMerged || got.MergeHash != m || got.PR != "#9" {
-		t.Fatalf("rel %+v (merge %s)", got, m)
-	}
-}
-
 // TestLoadBusyRebaseOtherWorktree 에서는 I-4 다른 작업 트리가 리베이스 중이면 HEAD가 분리돼도 해당 브랜치에 작업 트리와 진행 상태를 연결한다.
 func TestLoadBusyRebaseOtherWorktree(t *testing.T) {
 	t.Parallel()

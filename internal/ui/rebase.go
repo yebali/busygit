@@ -136,7 +136,7 @@ func (m *Model) openMerge(b *git.Branch) tea.Cmd {
 	foot := func(i int) []string {
 		out := []string{"", fg(cMut).r(hows[i].cmd)}
 		if hows[i].h == git.MergeSquash || hows[i].h == git.MergePick {
-			out = append(out, fg(cBehind).r("! New hashes, so "+src+" won't show as merged · delete it with d when done"))
+			out = append(out, fg(cBehind).r("! New hashes, so "+src+" keeps commits of its own · delete it with d when done"))
 		}
 		return append(out, fg(cMut).r("On a conflict it's undone right away and the conflicting files are listed"))
 	}

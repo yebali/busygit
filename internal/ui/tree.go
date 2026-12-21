@@ -135,72 +135,41 @@ func (m *Model) treeKey(k string) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// abText 는 오른쪽 열에 기준과 앞섬·뒤처짐을 각각 8칸으로 표시한다. 병합된 경우 PR이나 커밋을 표시하고 루트는 비운다. bare이면 기준명을 생략한다.
+// abW 는 오른쪽 열의 너비로 기준명 8칸, 공백, 뒤처진 수 4칸이다. bare이면 뒤처진 수 4칸만 쓴다.
+const abW = 13
+
+// abText 는 기준보다 뒤처졌을 때만 오른쪽 열에 기준 이름과 뒤처진 수를 표시하고, 그 외에는 같은 너비로 비운다. bare이면 기준명을 생략한다.
 func (m *Model) abText(b *git.Branch, bare bool) string {
-	r := m.d.Rels[b.Name]
-	pad := strings.Repeat(" ", 8)
+	r, w := m.d.Rels[b.Name], abW
 	if bare {
-		pad = ""
+		w = 4
 	}
-	num := func(a, bh int, ac string) string {
-		as, bs := "", ""
-		if a > 0 || ac == cMut {
-			as = fmt.Sprintf("+%d", a)
-		}
-		if bh > 0 {
-			bs = fmt.Sprintf("↓%d", bh)
-		}
-		return fg(ac).r(fmt.Sprintf("%3s", as)) + " " + fg(cBehind).r(fmt.Sprintf("%4s", bs))
+	if b.Root || r.Behind == 0 { // 기준이 없으면 Behind도 0이다.
+		return strings.Repeat(" ", w)
 	}
-	if b.Root {
-		return pad + strings.Repeat(" ", 8)
+	behind := fg(cBehind).r(fmt.Sprintf("%4s", fmt.Sprintf("↓%d", r.Behind)))
+	if bare {
+		return behind
 	}
-	base := m.d.Snap.Get(b.Base)
-	if base == nil {
-		return ""
-	}
-	left := ""
-	if !bare {
-		left = fg(mix(m.color(base.Name), cBg, .6)).r(fit(base.Name, 8))
-	}
-	if r.Kind == git.KindMerged {
-		return left + fg(cMut).r(fmt.Sprintf("%8s", r.PR))
-	}
-	ac := cMut
-	if r.Ahead > 0 {
-		ac = cAhead
-	}
-	return left + num(r.Ahead, r.Behind, ac)
+	return fg(mix(m.color(b.Base), cBg, .6)).r(fit(b.Base, 8)) + " " + behind
 }
 
-// tag 는 이름 뒤의 꼬리표다. must이면 이름을 줄여서라도 표시한다. 원격의 짧은 표기를 먼저 확보하고 이름이 다 들어가면 긴 표기로 확장한다.
+// tag 는 이름 뒤의 꼬리표로 이름을 줄여서라도 표시한다. short가 있으면 짧은 표기를 먼저 확보하고 이름이 다 들어가면 긴 표기로 확장한다.
 type tag struct {
-	s     string
-	must  bool
-	short string
+	s, short string
 }
 
 func (m *Model) tags(b *git.Branch) []tag {
 	if b.OriginOnly {
 		return m.originTags(b)
 	}
-	r, o := m.d.Rels[b.Name], m.d.Ori[b.Name]
-	opt := fg(cMut)
+	o := m.d.Ori[b.Name]
 	var t []tag
 	if busy(b) {
-		t = append(t, tag{s: fg(cErr).r("rebasing"), must: true})
+		t = append(t, tag{s: fg(cErr).r("rebasing")})
 	}
 	if b.WT != nil && !m.isHere(b) {
-		t = append(t, tag{s: wtMark, must: true})
-	}
-	switch r.Kind {
-	case git.KindMerged:
-		t = append(t, tag{s: fg(cMut).r("merged"), must: true})
-	case git.KindBehind:
-		t = append(t, tag{s: fg(cBehind).r("no commits"), must: true})
-	}
-	if !b.Root && !b.Recorded {
-		t = append(t, tag{s: opt.r("guessed"), must: false})
+		t = append(t, tag{s: wtMark})
 	}
 	if m.fetching { // 가져오는 중에는 원격 위치가 바뀌므로 비교를 숨긴다.
 		return t
@@ -217,26 +186,23 @@ func (m *Model) tags(b *git.Branch) []tag {
 		s = up + " " + dn
 	}
 	if s != "" {
-		t = append(t, tag{s, true, s})
+		t = append(t, tag{s, s})
 	}
-	if l, s := m.noRemote(b); s != "" {
-		t = append(t, tag{l, true, s})
+	if s := m.noRemote(b); s != "" {
+		t = append(t, tag{s, s})
 	}
 	return t
 }
 
-// noRemote 는 원격 없음(∅)과 원격 삭제(✗)의 긴 표기와 짧은 표기를 반환한다. 그 외에는 빈 문자열이다.
-func (m *Model) noRemote(b *git.Branch) (long, short string) {
-	opt := fg(cMut)
+// noRemote 는 원격 없음(∅)과 원격 삭제(✗) 기호를 반환한다. 그 외에는 빈 문자열이다.
+func (m *Model) noRemote(b *git.Branch) string {
 	switch m.d.Ori[b.Name].Kind {
 	case git.OriNone:
-		if m.d.Rels[b.Name].Kind != git.KindMerged {
-			return opt.r("no remote"), opt.r("∅")
-		}
+		return fg(cMut).r("∅")
 	case git.OriGone:
-		return opt.r("remote gone"), opt.r("✗")
+		return fg(cMut).r("✗")
 	}
-	return "", ""
+	return ""
 }
 
 // nameText 는 이름을 칠하고 검색 중에는 일치 부분에 밑줄을 긋는다.
@@ -263,7 +229,8 @@ func (m *Model) color(name string) string {
 func (m *Model) treeFit() int {
 	w, cw := 0, m.dirtyW()
 	for _, b := range m.d.Snap.Branches {
-		n := 3 + ansi.StringWidth(b.Name) + 17 + cw
+		// 오른쪽 열과 앞 공백에 3칸을 더 두어 원격 전용 행의 작성자와 창 아래 진행 문구가 잘리지 않게 한다.
+		n := 3 + ansi.StringWidth(b.Name) + abW + 1 + 3 + cw
 		for _, t := range m.tags(b) {
 			n += ansi.StringWidth(t.s) + 1
 		}
@@ -301,7 +268,7 @@ func (m *Model) treeLine(b *git.Branch, w int) string {
 	}
 	ab := ""
 	if w >= 30 {
-		ab = m.abText(b, w < 46)
+		ab = m.abText(b, w < 36)
 	}
 	cw := m.dirtyW()
 	avail := w - 1 - ansi.StringWidth(dot) - cw
@@ -428,14 +395,14 @@ func fitBranchTags(tags []tag, nw, avail int) ([]string, int) {
 	fits := func(n, keep int) bool { return used+n <= avail-keep }
 	minimum := min(nw, 10)
 	take := func(i int, s string) { use[i], used = s, used+ansi.StringWidth(s)+1 }
-	// 짧은 원격 표시, 상태 표시, 이름이 다 들어갈 때 긴 원격 표시, 나머지 순으로 공간을 배정한다.
+	// 짧은 표기, 나머지 표시, 이름이 다 들어갈 때 긴 표기 순으로 공간을 배정한다.
 	for i, t := range tags {
 		if t.short != "" && fits(ansi.StringWidth(t.short)+1, minimum) {
 			take(i, t.short)
 		}
 	}
 	for i, t := range tags {
-		if t.short == "" && t.must && fits(ansi.StringWidth(t.s)+1, minimum) {
+		if t.short == "" && fits(ansi.StringWidth(t.s)+1, minimum) {
 			take(i, t.s)
 		}
 	}
@@ -444,12 +411,6 @@ func fitBranchTags(tags []tag, nw, avail int) ([]string, int) {
 			use[i], used = t.s, used+d
 		}
 	}
-	for i, t := range tags {
-		if !t.must && fits(ansi.StringWidth(t.s)+1, nw) {
-			take(i, t.s)
-		}
-	}
-
 	return use, used
 }
 

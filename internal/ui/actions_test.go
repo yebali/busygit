@@ -37,8 +37,9 @@ func TestWhyRebaseAndDelete(t *testing.T) {
 		t.Fatalf("r dirty: %q", got)
 	}
 	cart.WT.Dirty = 0
-	if got := m.Why("r", d.Snap.Get("feature/signup")); got != "Already merged" {
-		t.Fatalf("r merged: %q", got)
+	// 자기 커밋이 없는 브랜치 위로 옮기는 것도 막지 않고 확인 창에 맡긴다.
+	if got := m.Why("r", d.Snap.Get("feature/signup")); got != "" {
+		t.Fatalf("r onto a branch without own commits: %q", got)
 	}
 	if got := m.Why("r", d.Snap.Get("feature/old-report")); got != "" {
 		t.Fatalf("r ok: %q", got)

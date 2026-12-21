@@ -33,10 +33,6 @@ func busy(b *git.Branch) bool { return b != nil && b.WT != nil && b.WT.Busy }
 
 func (m *Model) isHere(b *git.Branch) bool { return b != nil && b.Name == m.d.Snap.Here }
 
-func (m *Model) isMerged(b *git.Branch) bool {
-	return !b.Root && b.WT == nil && m.d.Rels[b.Name].Kind == git.KindMerged
-}
-
 // shortBase 는 한 줄에 맞추기 위해 루트가 아닌 기준을 base로 줄여 표시한다.
 func shortBase(b *git.Branch) string {
 	if git.IsRoot(b.Base) {
@@ -56,7 +52,7 @@ func (m *Model) upToDate(b *git.Branch) string {
 	return ""
 }
 
-// baseCands 는 b와 그 후손, 병합된 브랜치를 제외한 기준 후보를 반환한다.
+// baseCands 는 b와 그 후손을 제외한 기준 후보를 반환한다.
 func (m *Model) baseCands(b *git.Branch) []*git.Branch {
 	bad := map[string]bool{b.Name: true}
 	for grow := true; grow; {
@@ -69,7 +65,7 @@ func (m *Model) baseCands(b *git.Branch) []*git.Branch {
 	}
 	var out []*git.Branch
 	for _, x := range m.d.Snap.Branches {
-		if !bad[x.Name] && !m.isMerged(x) {
+		if !bad[x.Name] {
 			out = append(out, x)
 		}
 	}
@@ -113,8 +109,6 @@ func (m *Model) whyRebase(b *git.Branch) string {
 		return "✓ is a root branch · press space first"
 	case busy(h) || busy(b):
 		return whyBusy
-	case m.d.Rels[h.Name].Kind == git.KindMerged:
-		return fmt.Sprintf("The current branch is already merged into %s", shortBase(h))
 	case dirty(h) > 0:
 		return uncommitted(dirty(h)) + " · commit first"
 	}
@@ -124,9 +118,6 @@ func (m *Model) whyRebase(b *git.Branch) string {
 	}
 	if to == h.Base {
 		return m.upToDate(h)
-	}
-	if m.isMerged(b) {
-		return "Already merged"
 	}
 	for _, x := range m.baseCands(h) {
 		if x == b {
@@ -320,11 +311,7 @@ func (m *Model) Actions(b *git.Branch) []Action {
 	if b.Root {
 		bl = "New branch from " + b.Name
 	}
-	dl := "Delete"
-	if m.d.Rels[b.Name].Kind == git.KindMerged {
-		dl = "Clean up"
-	}
-	out = append(out, act("b", bl), act("w", "New worktree"), act("d", dl), act("P", "Push"))
+	out = append(out, act("b", bl), act("w", "New worktree"), act("d", "Delete"), act("P", "Push"))
 	if !b.Root {
 		out = append(out, act("B", "Change base"))
 	}

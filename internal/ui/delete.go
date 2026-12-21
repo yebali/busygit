@@ -28,10 +28,6 @@ func (m *Model) openDelete(b *git.Branch) tea.Cmd {
 		items = append(items, ListItem{Label: "Remote branch too", Desc: "Also deletes origin/" + b.Name})
 	}
 	s, r := m.d.Snap, m.d.Rels[b.Name]
-	want := git.ScopeLocal
-	if b.WT != nil && r.Kind != git.KindMerged {
-		want = git.ScopeWorktree
-	}
 	var top []string
 	if r.Kind == git.KindAhead && r.Ahead > 0 {
 		top = append(top, fg(cBehind).r(fmt.Sprintf("%s not in %s", count(r.Ahead, "commit"), b.Base)))
@@ -39,6 +35,11 @@ func (m *Model) openDelete(b *git.Branch) tea.Cmd {
 	plans := make([]git.DeletePlan, len(scopes))
 	for i, sc := range scopes {
 		plans[i] = git.PlanDelete(s, m.d.Rels, b, sc)
+	}
+	// 자기 커밋이 없어 -d로 지워지는 브랜치는 잃는 커밋이 없으므로 브랜치까지 지우는 범위를 먼저 고른다.
+	want := git.ScopeLocal
+	if b.WT != nil && plans[0].Force {
+		want = git.ScopeWorktree
 	}
 	foot := func(i int) []string {
 		p := plans[i]

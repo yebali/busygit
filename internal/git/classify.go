@@ -2,7 +2,6 @@ package git
 
 import (
 	"context"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,8 +15,7 @@ type Kind int
 const (
 	KindRoot   Kind = iota // 루트는 origin과 비교
 	KindSame               // 기준과 끝 커밋이 같음
-	KindBehind             // 추가 커밋 없이 기준의 첫 부모 경로에서 뒤처짐
-	KindMerged             // 병합으로 합류한 브랜치
+	KindBehind             // 추가 커밋 없이 기준에 들어 있고 뒤처짐
 	KindAhead              // 자체 커밋이 있고 갈라짐
 )
 
@@ -26,8 +24,6 @@ type Rel struct {
 	Kind          Kind
 	Against       string // 비교 대상은 원격 루트, 로컬 상위 브랜치 또는 원격이 없는 로컬 루트
 	Ahead, Behind int
-	PR            string // 병합 시 PR 번호 또는 짧은 병합 커밋 해시
-	MergeHash     string // 기준의 첫 부모 경로에서 이 브랜치를 합친 커밋
 }
 
 // OriKind 는 로컬과 같은 이름의 원격 브랜치 간 관계다.
@@ -130,7 +126,7 @@ func (pc pairCounts) counts(ctx context.Context, r Runner, a, b string) (int, in
 }
 
 // baseTips 는 기준 추정과 Classify가 비교할 상대 커밋을 모은다. 추정 기준은 언제나 루트라서 readRecords 직후에 정할 수 있다.
-// 루트의 끝과 origin, origin과 다른 브랜치의 origin, 기록된 기준 브랜치의 끝이다.
+// 루트의 끝과 origin, origin과 다른 브랜치의 origin, 기록된 기준에서 againstTip이 고르는 커밋이다.
 func (s *Snapshot) baseTips() []string {
 	var tips []string
 	for _, b := range s.Branches {
@@ -140,7 +136,7 @@ func (s *Snapshot) baseTips() []string {
 		if b.Root {
 			tips = append(tips, b.Tip)
 		} else if b.Recorded {
-			tips = append(tips, s.Get(b.Base).Tip)
+			tips = append(tips, againstTip(s, b))
 		}
 	}
 	return tips
@@ -198,14 +194,12 @@ func pickRoot(tied []string, name string) string {
 	return tied[0]
 }
 
-var prRe = regexp.MustCompile(`#\d+`)
-
 // Classify 는 각 브랜치와 기준 및 원격 브랜치의 관계를 계산한다.
 func Classify(ctx context.Context, s *Snapshot) (map[string]Rel, map[string]OriRel, error) {
 	r := Runner{Dir: s.Dir}
 	rels, oris := map[string]Rel{}, map[string]OriRel{}
 	var mu sync.Mutex
-	// 앞섬·뒤처짐은 Load가 한 번에 읽어 둔 값을 쓰고, 합쳐짐 판정만 브랜치마다 Git을 실행한다.
+	// 앞섬·뒤처짐은 Load가 한 번에 읽어 둔 값을 쓴다. 미리 읽지 못한 비교만 브랜치마다 Git을 실행한다.
 	err := each(s.All(), func(b *Branch) error {
 		rel, err := classifyOne(ctx, r, s, b)
 		if err != nil {
@@ -248,11 +242,11 @@ func classifyOne(ctx context.Context, r Runner, s *Snapshot, b *Branch) (Rel, er
 	if rel.Behind, rel.Ahead, err = s.pc.counts(ctx, r, at, b.Tip); err != nil {
 		return rel, err
 	}
+	rel.Kind = KindBehind
 	if rel.Ahead > 0 {
 		rel.Kind = KindAhead
-		return rel, nil
 	}
-	return classifyAncestor(ctx, r, b, at, rel)
+	return rel, nil
 }
 
 func originRel(ctx context.Context, r Runner, pc pairCounts, b *Branch) (OriRel, error) {
@@ -277,14 +271,11 @@ func originRel(ctx context.Context, r Runner, pc pairCounts, b *Branch) (OriRel,
 	return o, err
 }
 
-// Ordered 는 루트를 따로 묶지 않고 진행 중, 추가 커밋 없이 뒤처짐, 병합 완료 순으로 정렬한다. 각 그룹에서는 최신 커밋이 먼저 온다.
+// Ordered 는 루트를 따로 묶지 않고 진행 중, 추가 커밋 없이 뒤처짐 순으로 정렬한다. 작업 트리가 있으면 진행 중으로 본다. 각 그룹에서는 최신 커밋이 먼저 온다.
 func Ordered(bs []*Branch, rels map[string]Rel) []*Branch {
 	out := slices.Clone(bs)
 	group := func(b *Branch) int {
-		switch k := rels[b.Name].Kind; {
-		case k == KindMerged:
-			return 2
-		case k == KindBehind && b.WT == nil:
+		if rels[b.Name].Kind == KindBehind && b.WT == nil {
 			return 1
 		}
 		return 0
@@ -296,59 +287,4 @@ func Ordered(bs []*Branch, rels map[string]Rel) []*Branch {
 		return y.Date.Compare(x.Date)
 	})
 	return out
-}
-
-// firstParentsContaining 은 at의 첫 부모 경로 중 tip의 후손을 해시와 부모 목록으로 최신순 반환한다.
-func firstParentsContaining(ctx context.Context, r Runner, tip, at string) ([]string, error) {
-	fp, err := r.Out(ctx, "rev-list", "--first-parent", "--parents", tip+".."+at)
-	if err != nil {
-		return nil, err
-	}
-	anc, err := r.Out(ctx, "rev-list", "--ancestry-path", tip+".."+at)
-	if err != nil {
-		return nil, err
-	}
-	desc := map[string]bool{}
-	for _, h := range lines(anc) {
-		desc[h] = true
-	}
-	var out []string
-	for _, l := range lines(fp) {
-		if desc[strings.Fields(l)[0]] {
-			out = append(out, l)
-		}
-	}
-	return out, nil
-}
-
-func classifyAncestor(ctx context.Context, r Runner, b *Branch, at string, rel Rel) (Rel, error) {
-	// 끝 커밋을 포함하는 기준의 첫 부모 경로에서 가장 오래된 후손을 찾는다. 끝 커밋이 그 행의 첫 부모면 뒤처진 상태이고, 아니면 그 행이 병합 지점이다.
-	out, err := r.Out(ctx, "rev-list", "--first-parent", "--ancestry-path", "--parents", b.Tip+".."+at)
-	if err != nil {
-		return rel, err
-	}
-	ls := lines(out)
-	if len(ls) == 0 {
-		// PR에 커밋이 더해지면 끝 커밋이 병합의 두 번째 부모와 다를 수 있다. 기준의 첫 부모 경로에서 가장 오래된 후손을 찾는다.
-		if ls, err = firstParentsContaining(ctx, r, b.Tip, at); err != nil || len(ls) == 0 {
-			return rel, err
-		}
-	}
-	f := strings.Fields(ls[len(ls)-1])
-	if len(f) > 1 && f[1] == b.Tip {
-		rel.Kind = KindBehind
-		return rel, nil
-	}
-	rel.Kind, rel.MergeHash = KindMerged, f[0]
-	if b.OriginOnly { // 원격 전용 브랜치는 PR을 표시하지 않으므로 Git 호출을 생략한다.
-		return rel, nil
-	}
-	subj, err := r.Out(ctx, "log", "-1", "--format=%s", f[0])
-	if err != nil {
-		return rel, err
-	}
-	if rel.PR = prRe.FindString(subj); rel.PR == "" {
-		rel.PR = f[0][:7]
-	}
-	return rel, nil
 }

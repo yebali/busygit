@@ -142,7 +142,7 @@ func fakeData() *Data {
 		"main": {Kind: git.KindRoot}, "release": {Kind: git.KindRoot}, "develop": {Kind: git.KindRoot},
 		"feature/cart":       {Kind: git.KindAhead, Against: "origin/develop", Ahead: 3, Behind: 2},
 		"feature/old-report": {Kind: git.KindAhead, Against: "origin/develop", Ahead: 4, Behind: 39},
-		"feature/signup":     {Kind: git.KindMerged, Against: "origin/develop", PR: "#12", MergeHash: hx("d7")},
+		"feature/signup":     {Kind: git.KindBehind, Against: "origin/develop", Behind: 4}, // PR #12로 합쳐져 자기 커밋이 없고 d6~d9만큼 뒤처졌다.
 		"bugfix/stock-count": {Kind: git.KindAhead, Against: "origin/release", Ahead: 1},
 	}
 	ori := map[string]git.OriRel{
