@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yebali/busygit/internal/gittest"
 )
 
 // TestDeleteWorktreeWithJunction 에서는 pnpm처럼 정션을 쓰는 작업 트리의 폴더를 남기지 않고, 정션이 가리키는 폴더는 건드리지 않는지 확인한다.
@@ -48,5 +50,17 @@ func TestDeleteWorktreeInUse(t *testing.T) {
 	}
 	if r.Git("branch", "--list", "feature/w") == "" {
 		t.Error("the branch is gone after the worktree step failed")
+	}
+}
+
+// TestSSHFailsInsteadOfPrompting 에서는 Windows OpenSSH가 숨은 콘솔에서 답을 기다리지 않도록 하는 환경을 원격 작업에 넘기는지 확인한다.
+func TestSSHFailsInsteadOfPrompting(t *testing.T) {
+	t.Parallel()
+	r := gittest.New(t)
+	r.Git("remote", "set-url", "origin", "ssh://git@example.invalid/x.git")
+	r.Git("config", "core.sshCommand", `echo "ask=$SSH_ASKPASS_REQUIRE" >&2; exit 1 #`)
+	_, _, err := WithAccount(ctx, r.Dir, nil, func(r Runner) error { return Fetch(ctx, r) })
+	if err == nil || !strings.Contains(err.Error(), "ask=force") {
+		t.Fatalf("fetch over ssh = %v, want SSH_ASKPASS_REQUIRE=force", err)
 	}
 }
