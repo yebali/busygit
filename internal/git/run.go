@@ -37,6 +37,8 @@ func (r Runner) cmd(ctx context.Context, args ...string) *exec.Cmd {
 	if r.as != nil {
 		args = append([]string{"-c", "credential.helper=", "-c", "credential.helper=" + tokenHelper}, args...)
 	}
+	// Windows의 Git은 이 설정이 없으면 260자를 넘는 경로를 읽거나 지우지 못한다. 다른 OS에서는 무시된다.
+	args = append([]string{"-c", "core.longpaths=true"}, args...)
 	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // G204 실행 파일은 git으로 고정하고 인자는 셸을 거치지 않는다.
 	cmd.Dir = r.Dir
 	// 비밀번호 요청이 화면과 키 입력을 가로채지 않도록 한다. authErr와 UI에 맞춰 메시지는 영어로 고정한다.

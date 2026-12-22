@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -262,7 +263,7 @@ func Delete(ctx context.Context, s *Snapshot, p DeletePlan, known map[string]str
 		}
 	}
 	if b := s.Get(p.Branch); b != nil && b.WT != nil {
-		if _, err := r.Out(ctx, "worktree", "remove", b.WT.Path); err != nil {
+		if err := removeWorktree(ctx, r, b.WT.Path); err != nil {
 			return d, "", "", err
 		}
 	}
@@ -289,6 +290,30 @@ func Delete(ctx context.Context, s *Snapshot, p DeletePlan, known map[string]str
 		}
 	}
 	return d, used, origin, err
+}
+
+// removeWorktree 는 작업 트리의 등록과 폴더를 지운다. Git이 거절해 등록이 남으면 폴더를 건드리지 않는다.
+// Windows의 Git은 정션이 있거나 사용 중인 파일이 있으면 등록만 지우고 폴더를 남기므로 남은 폴더도 지운다.
+func removeWorktree(ctx context.Context, r Runner, path string) error {
+	// Windows는 프로세스의 작업 폴더를 지우지 못하므로 그 안에서 시작했다면 먼저 나온다.
+	wd, _ := os.Getwd() // 실패하면 빈 문자열이라 Rel이 오류를 반환한다.
+	if rel, err := filepath.Rel(path, wd); err == nil && filepath.IsLocal(rel) {
+		if err := os.Chdir(r.Dir); err != nil {
+			return err
+		}
+	}
+	_, err := r.Out(ctx, "worktree", "remove", path)
+	if _, serr := os.Lstat(path); serr != nil {
+		return err
+	}
+	list, lerr := r.Out(ctx, "worktree", "list", "--porcelain")
+	if lerr != nil || slices.Contains(lines(list), "worktree "+filepath.ToSlash(path)) {
+		return err
+	}
+	if err := os.RemoveAll(path); err != nil {
+		return fmt.Errorf("the worktree is removed, but its folder %s could not be deleted: %w", path, err)
+	}
+	return nil
 }
 
 // DeleteRemoteBranch 는 origin에서 지정한 브랜치의 삭제를 요청한다.
