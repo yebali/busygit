@@ -79,6 +79,7 @@ func WithAccount(ctx context.Context, dir string, known map[string]string, run f
 	r := Runner{Dir: dir}
 	host, origin := httpsOrigin(ctx, r)
 	if host == "" {
+		r.ssh = true
 		return "", "", run(r)
 	}
 	order := []string{""} // 빈 문자열은 기본 인증이며 한 번만 시도한다.

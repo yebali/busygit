@@ -4,4 +4,4 @@ package git
 
 import "os/exec"
 
-func noTerminal(*exec.Cmd) {}
+func noTerminal(*exec.Cmd, bool) {}

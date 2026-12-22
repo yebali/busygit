@@ -52,7 +52,7 @@ jobs:
         if: runner.os != 'Linux'
         env:
           BUSYGIT_TEST_DESKTOP_CLIPBOARD: '1'
-        run: go test -v ./internal/ui -run '^TestDesktopClipboardRoundTrip$' -count=1
+        run: go test -v ./internal/ui -run '^TestDesktopClipboard' -count=1
       - name: Copy selected commits from pane 4 to the desktop clipboard
         shell: bash
         env:

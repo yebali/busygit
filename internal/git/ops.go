@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -18,16 +19,38 @@ func Fetch(ctx context.Context, r Runner) error {
 	return err
 }
 
+// maxPathArgs 는 Git을 한 번 실행할 때 넘기는 경로의 최대 바이트 수다. Windows의 명령줄은 32,767자를 넘을 수 없다.
+const maxPathArgs = 30_000
+
+// withPaths 는 args 뒤에 paths를 문자 그대로 붙여 Git을 실행한다. 명령줄에 다 들어가지 않으면 나눠 실행하고 첫 실패에서 중단한다.
+func withPaths(ctx context.Context, r Runner, paths []string, args ...string) error {
+	args = slices.Concat([]string{"--literal-pathspecs"}, args, []string{"--"})
+	for len(paths) > 0 {
+		n, size := 0, 0
+		for n < len(paths) {
+			size += len(paths[n]) + len(` ""`)
+			if n > 0 && size > maxPathArgs {
+				break
+			}
+			n++
+		}
+		if _, err := r.Out(ctx, slices.Concat(args, paths[:n])...); err != nil {
+			return err
+		}
+		paths = paths[n:]
+	}
+	return nil
+}
+
 // Stage 는 지정한 경로의 수정, 추가, 삭제를 그대로 인덱스에 반영한다. 이름 변경이 이미 스테이징됐다면 새 경로만, 해제 직후라면 두 경로를 모두 전달한다.
 func Stage(ctx context.Context, r Runner, fs []FileChange) error {
-	args := []string{"--literal-pathspecs", "add", "-A", "--"}
+	var paths []string
 	for _, f := range fs {
-		if args = append(args, f.Path); f.From != "" && !f.Staged {
-			args = append(args, f.From)
+		if paths = append(paths, f.Path); f.From != "" && !f.Staged {
+			paths = append(paths, f.From)
 		}
 	}
-	_, err := r.Out(ctx, args...)
-	return err
+	return withPaths(ctx, r, paths, "add", "-A")
 }
 
 // Unstage 는 작업 트리를 유지하고 스테이징된 파일의 인덱스를 HEAD로 되돌린다. 커밋이 없으면 Git 오류를 반환한다.
@@ -37,14 +60,13 @@ func Unstage(ctx context.Context, r Runner, fs []FileChange) error {
 
 // restore 는 경로를 문자 그대로 git restore에 전달한다. 이름 변경이면 이전 경로도 복원한다.
 func restore(ctx context.Context, r Runner, fs []FileChange, flags ...string) error {
-	args := append(append([]string{"--literal-pathspecs", "restore"}, flags...), "--")
+	var paths []string
 	for _, f := range fs {
-		if args = append(args, f.Path); f.From != "" {
-			args = append(args, f.From)
+		if paths = append(paths, f.Path); f.From != "" {
+			paths = append(paths, f.From)
 		}
 	}
-	_, err := r.Out(ctx, args...)
-	return err
+	return withPaths(ctx, r, paths, append([]string{"restore"}, flags...)...)
 }
 
 // Discard 는 지정한 경로의 변경을 HEAD로 되돌리고 미추적 파일을 삭제한다. 와일드카드를 해석하지 않으며 빈 폴더는 남긴다. HEAD가 필요하다.
@@ -58,16 +80,10 @@ func Discard(ctx context.Context, r Runner, fs []FileChange) error {
 			tracked = append(tracked, f)
 		}
 	}
-	if len(tracked) > 0 {
-		if err := restore(ctx, r, tracked, "--source=HEAD", "--staged", "--worktree"); err != nil {
-			return err
-		}
-	}
-	if len(untracked) > 0 {
-		_, err := r.Out(ctx, append([]string{"--literal-pathspecs", "clean", "-f", "--"}, untracked...)...)
+	if err := restore(ctx, r, tracked, "--source=HEAD", "--staged", "--worktree"); err != nil {
 		return err
 	}
-	return nil
+	return withPaths(ctx, r, untracked, "clean", "-f")
 }
 
 func hasUpstream(ctx context.Context, r Runner, b string) bool {
@@ -262,7 +278,7 @@ func Delete(ctx context.Context, s *Snapshot, p DeletePlan, known map[string]str
 		}
 	}
 	if b := s.Get(p.Branch); b != nil && b.WT != nil {
-		if _, err := r.Out(ctx, "worktree", "remove", b.WT.Path); err != nil {
+		if err := removeWorktree(ctx, r, b.WT.Path); err != nil {
 			return d, "", "", err
 		}
 	}
@@ -289,6 +305,30 @@ func Delete(ctx context.Context, s *Snapshot, p DeletePlan, known map[string]str
 		}
 	}
 	return d, used, origin, err
+}
+
+// removeWorktree 는 작업 트리의 등록과 폴더를 지운다. Git이 거절해 등록이 남으면 폴더를 건드리지 않는다.
+// Windows의 Git은 정션이 있거나 사용 중인 파일이 있으면 등록만 지우고 폴더를 남기므로 남은 폴더도 지운다.
+func removeWorktree(ctx context.Context, r Runner, path string) error {
+	// Windows는 프로세스의 작업 폴더를 지우지 못하므로 그 안에서 시작했다면 먼저 나온다.
+	wd, _ := os.Getwd() // 실패하면 빈 문자열이라 Rel이 오류를 반환한다.
+	if rel, err := filepath.Rel(path, wd); err == nil && filepath.IsLocal(rel) {
+		if err := os.Chdir(r.Dir); err != nil {
+			return err
+		}
+	}
+	_, err := r.Out(ctx, "worktree", "remove", path)
+	if _, serr := os.Lstat(path); serr != nil {
+		return err
+	}
+	list, lerr := r.Out(ctx, "worktree", "list", "--porcelain")
+	if lerr != nil || slices.Contains(lines(list), "worktree "+filepath.ToSlash(path)) {
+		return err
+	}
+	if err := os.RemoveAll(path); err != nil {
+		return fmt.Errorf("the worktree is removed, but its folder %s could not be deleted: %w", path, err)
+	}
+	return nil
 }
 
 // DeleteRemoteBranch 는 origin에서 지정한 브랜치의 삭제를 요청한다.

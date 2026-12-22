@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -117,5 +118,40 @@ func TestStageUnstagedRenameRow(t *testing.T) {
 	}
 	if got := r.Git("status", "--porcelain"); got != "R  old.txt -> renamed.txt" {
 		t.Fatalf("status %q", got)
+	}
+}
+
+// TestManyFiles 에서는 경로를 모두 합친 길이가 Windows의 명령줄 제한인 32,767자를 넘어도 모든 파일을 처리하는지 확인한다.
+func TestManyFiles(t *testing.T) {
+	t.Parallel()
+	const n = 110
+	r := mainDevelop(t)
+	for i := range n {
+		r.Write(r.Dir, fmt.Sprintf("%sFile%04d.java", longDir, i), "x\n")
+	}
+	run := Runner{Dir: r.Dir}
+	fs, err := WorktreeFiles(ctx, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		name       string
+		do         func(context.Context, Runner, []FileChange) error
+		left       int
+		wantStaged bool
+	}{
+		{"Stage", Stage, n, true},
+		{"Unstage", Unstage, n, false},
+		{"Discard", Discard, 0, false},
+	} {
+		if err := step.do(ctx, run, fs); err != nil {
+			t.Fatalf("%s(%d files) = %v, want nil", step.name, len(fs), err)
+		}
+		if fs, err = WorktreeFiles(ctx, run); err != nil {
+			t.Fatal(err)
+		}
+		if len(fs) != step.left || slices.ContainsFunc(fs, func(f FileChange) bool { return f.Staged != step.wantStaged }) {
+			t.Fatalf("after %s: %d files, want %d with Staged=%v", step.name, len(fs), step.left, step.wantStaged)
+		}
 	}
 }
