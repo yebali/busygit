@@ -342,7 +342,7 @@ On Windows, install the test dependency with `python -m pip install pywinpty==3.
 
 The clipboard tests **overwrite the desktop clipboard**. CI runs them on disposable desktops. To opt in locally, set `BUSYGIT_TEST_DESKTOP_CLIPBOARD=1` and run either of these tests.
 
-- `go test ./internal/ui -run '^TestDesktopClipboardRoundTrip$' -count=1` checks the native clipboard with a worktree path.
+- `go test ./internal/ui -run '^TestDesktopClipboard' -count=1` checks the native clipboard with a worktree path and, on Windows, that copying keeps the console's code page.
 - `python3 -B tests/commit_copy_e2e.py ./busygit` (Windows uses `python -B tests/commit_copy_e2e.py .\busygit.exe`) selects commits in pane 4, compares the clipboard with Git's full IDs and checks that copying the uncommitted row leaves it unchanged. Unix tests also send mouse clicks and the terminal sequences for `⌘C` and `Ctrl+Shift+C`.
 
 On Linux with `xvfb`, `xauth` and `xclip` installed, run the end-to-end test on an isolated X11 desktop with this command.
