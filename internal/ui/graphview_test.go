@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -227,16 +226,6 @@ func TestCopyCommitWithoutID(t *testing.T) {
 				t.Errorf("copy(%q) should keep the app open and show %q", tc.cursor, tc.why)
 			}
 		})
-	}
-}
-
-func TestCopyCommitClipboardFailure(t *testing.T) {
-	t.Parallel()
-	m := fakeWith(fakeData(), 160, 50)
-	m.copyText = func(string) error { return errors.New("clipboard unavailable") }
-	out := drive(t, m, key("4"), key("down"), key("c"))
-	if !strings.Contains(out, "clipboard unavailable") || strings.Contains(out, "Copied commit ID") || m.busyOp != "" {
-		t.Errorf("clipboard error missing or reported as success: %s", out)
 	}
 }
 

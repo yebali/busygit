@@ -18,8 +18,8 @@ func TestKeyHintsFollowPane(t *testing.T) {
 		has, nots []string
 	}{
 		{FocusWD, false, []string{"enter open project", "{ } switch tab", "x close tab"}, []string{"checkout", "push"}},
-		{FocusTree, false, []string{"space checkout", "[ ] tags", "p pull", "d delete", "y copy path"}, []string{"switch tab", "scroll", "discard"}},
-		{FocusTree, true, []string{"[ ] branches", "/ search", "f fetch"}, []string{"checkout", "push"}},
+		{FocusTree, false, []string{"space checkout", "[ ] tags", "p pull", "d delete", "y copy path", "c copy name"}, []string{"switch tab", "scroll", "discard"}},
+		{FocusTree, true, []string{"[ ] branches", "/ search", "c copy name", "f fetch"}, []string{"checkout", "push"}},
 		{FocusGraph, false, []string{"← branches", "enter files", "c copy ID", "space checkout", "m merge"}, []string{"delete", "copy path"}},
 		{FocusDiff, false, []string{"↑↓ scroll  ← files"}, []string{"checkout", "fetch", "discard"}},
 	} {
@@ -126,22 +126,28 @@ func TestCopyIDHintAfterKeyboardSelection(t *testing.T) {
 func TestCtrlCStillQuits(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name  string
-		focus Focus
-		busy  string
+		name   string
+		focus  Focus
+		busy   string
+		before string
 	}{
-		{"branch pane", FocusTree, ""},
-		{"after q during an operation", FocusGraph, "Rebasing"},
+		{"folder pane", FocusWD, "", ""},
+		{"files pane", FocusFiles, "", ""},
+		{"diff tree", FocusDTree, "", ""},
+		{"diff pane", FocusDiff, "", ""},
+		{"searching branches", FocusTree, "", "/"},
+		{"dialog with a text field over the branches", FocusTree, "", "?"},
+		{"dialog without a text field over the branches", FocusTree, "", "B"},
+		{"after q in the branches during an operation", FocusTree, "Rebasing", "q"},
+		{"after q in the commits during an operation", FocusGraph, "Rebasing", "q"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			m := fakeWith(fakeData(), 160, 50)
+			m.choose("feature/old-report")
 			m.focus, m.busyOp = tc.focus, tc.busy
 			m.copyText = func(s string) error { t.Fatalf("unexpected clipboard write %q", s); return nil }
-			if tc.busy != "" {
-				drive(t, m, key("q"))
-			}
-			drive(t, m, key("ctrl+c"))
+			drive(t, m, append(keys(tc.before), key("ctrl+c"))...)
 			if !m.stopped() {
 				t.Error("Ctrl+C did not quit")
 			}

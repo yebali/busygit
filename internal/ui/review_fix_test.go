@@ -25,7 +25,7 @@ func TestQuitWaitsForRunningOp(t *testing.T) {
 	t.Parallel()
 	for _, k := range []string{"q", "ctrl+c"} {
 		m := fakeWith(fakeData(), 160, 50)
-		m.busyOp = "Rebasing"
+		m.focus, m.busyOp = FocusWD, "Rebasing" // 브랜치와 커밋 창의 Ctrl+C는 복사다.
 		_, cmd := m.Update(key(k))
 		if _, quit := run(cmd).(tea.QuitMsg); quit || m.stopped() {
 			t.Fatalf("%s quit during op", k)
@@ -40,7 +40,7 @@ func TestQuitWaitsForRunningOp(t *testing.T) {
 	}
 	// 작업이 끝나지 않아도 Ctrl+C를 두 번 누르면 즉시 종료한다.
 	m := fakeWith(fakeData(), 160, 50)
-	m.busyOp = "Pushing"
+	m.focus, m.busyOp = FocusWD, "Pushing"
 	m.Update(key("ctrl+c"))
 	_, cmd := m.Update(key("ctrl+c"))
 	if _, quit := run(cmd).(tea.QuitMsg); !quit {
