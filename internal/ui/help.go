@@ -22,7 +22,7 @@ var helpKeys = [][2]string{
 	{"a", "On uncommitted files: mark them all, or clear the marks"},
 	{"s", "On uncommitted files: stage the marked ones, or the file or folder under the cursor"}, {"u", "On uncommitted files: unstage the marked ones, or the file or folder under the cursor"},
 	{"w", "New worktree · on a new branch, or for this branch"}, {"y", "Copy the worktree path"},
-	{"c", "Copy the full commit ID in Commits (4) · also ⌘C, Ctrl+C or Ctrl+Shift+C"},
+	{"c", "Copy the branch or tag name, or full commit ID · also ⌘C, Ctrl+C or Ctrl+Shift+C"},
 	{"t", "New tab · open another project from recent, same folder or worktrees, or type a path starting with ~/"}, {"{  }", "Previous · next tab · drag a tab to move it"}, {"x", "Close tab"},
 	{"Folder", "↑ at the top of Branches · enter opens a project in a new tab"},
 	{"=", "Reset pane sizes · drag the borders between panes to resize"}, {"?", "All keys"}, {"esc", "Cancel · back"}, {"q", "Quit"},

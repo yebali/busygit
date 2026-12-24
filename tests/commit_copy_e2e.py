@@ -1,4 +1,4 @@
-"""Drive pane 4 in the built app and check the desktop clipboard byte for byte."""
+"""Drive panes 2 and 4 in the built app and check the desktop clipboard byte for byte."""
 
 import os
 from pathlib import Path
@@ -58,9 +58,16 @@ def check_copy(stream, send, commits):
         if clipboard() != commits[depth]:
             raise AssertionError("copying an uncommitted row changed the clipboard")
         print(f"{name} passed (HEAD~{depth}, clipboard preserved on uncommitted row)")
-    # Outside pane 4 Ctrl+C must still exit. The terminal driver checks that
-    # the process quits normally within the timeout.
-    send("2\x03")
+
+    # Pane 2 copies the name of the selected branch instead of quitting.
+    send("2/feature/copy\r\x03")
+    read_until(stream, b"Copied branch name")
+    if clipboard() != b"feature/copy-me":
+        raise AssertionError("Ctrl+C in the Branches pane did not copy the branch name")
+    print("Ctrl+C copied the branch name")
+    # Outside panes 2 and 4 Ctrl+C must still exit. The terminal driver checks
+    # that the process quits normally within the timeout.
+    send("3\x03")
 
 
 def exercise(binary, root):
@@ -80,9 +87,10 @@ def exercise(binary, root):
         git("add", "notes.txt")
         git("commit", "-qm", f"revision {i}")
     commits = git("rev-list", "HEAD").splitlines()
+    git("branch", "feature/copy-me", "HEAD~4")
     (repo / "notes.txt").write_text("uncommitted\n", encoding="utf-8")
     terminal(binary, repo, env, lambda stream, send: check_copy(stream, send, commits))
-    print("Ctrl+C quit from the Branches pane")
+    print("Ctrl+C quit from the Files pane")
 
 
 if __name__ == "__main__":

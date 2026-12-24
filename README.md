@@ -51,7 +51,7 @@ busygit puts those answers side by side:
 - Git on your PATH (Git for Windows on Windows)
 - Go 1.27.4 or newer when building from source
 - Bash, zsh or Windows PowerShell/PowerShell for the optional shell hook
-- To copy commit IDs or worktree paths on Linux, install `wl-clipboard` on Wayland or `xclip`/`xsel` on X11. Other commands work in a text-only terminal.
+- To copy branch names, commit IDs or worktree paths on Linux, install `wl-clipboard` on Wayland or `xclip`/`xsel` on X11. Other commands work in a text-only terminal.
 - For the smooth commit graph: a terminal with kitty-graphics Unicode placeholders. See [Recommended terminal](#recommended-terminal).
 
 ## Recommended terminal
@@ -181,7 +181,7 @@ The screen has up to five panes. Jump to any of them with its number, or walk th
 | `b` · `w` · `B` | New branch · New worktree · Change base |
 | `d` | Delete — choose how far (worktree, local branch, remote branch). On an `origin only` branch, confirm to delete it directly from origin. The result shows the deleted branch's last commit; **Restore deleted branch** in the palette brings a local branch back with its base, description and upstream, and moves its child branches back under it, while the tab stays open. Worktrees and remote branches are not restored |
 | `y` | Copy the worktree path |
-| `c` in Commits (4) | Copy the selected commit's full ID. You can also use `⌘C`, `Ctrl+C` or `Ctrl+Shift+C` if your terminal forwards the shortcut. The uncommitted changes row has no commit ID. |
+| `c` | In Branches (2), copy the selected branch's name (without `origin/`) or, in the tags view, the tag's name. In Commits (4), copy the selected commit's full ID; the uncommitted changes row has none. You can also use `⌘C`, `Ctrl+C` or `Ctrl+Shift+C` if your terminal forwards the shortcut. |
 | `enter` on a file tree | Show the diff · on a folder, fold or open it (folds stay while you move between commits) |
 | `space` · `a` on uncommitted files | Mark a file (on a folder, its files) · Mark all (or clear) |
 | `s` · `u` · `d` on uncommitted files | Stage · Unstage · Discard (new files are deleted) the marked files, or the file or folder under the cursor |
@@ -193,7 +193,7 @@ The screen has up to five panes. Jump to any of them with its number, or walk th
 | `?` | All keys and the legend |
 | `esc` | Cancel · back |
 | `q` | Quit from any pane. If an operation is running, press `Ctrl+C` after `q` to quit immediately. |
-| `Ctrl+C` outside Commits (4) | Quit. Press again to quit immediately while an operation is running. |
+| `Ctrl+C` outside Branches (2) and Commits (4) | Quit. Press again to quit immediately while an operation is running. |
 
 The bottom line shows the keys of the focused pane. Press `?` any time for the full list and what every symbol means:
 
@@ -343,7 +343,7 @@ On Windows, install the test dependency with `python -m pip install pywinpty==3.
 The clipboard tests **overwrite the desktop clipboard**. CI runs them on disposable desktops. To opt in locally, set `BUSYGIT_TEST_DESKTOP_CLIPBOARD=1` and run either of these tests.
 
 - `go test ./internal/ui -run '^TestDesktopClipboard' -count=1` checks the native clipboard with a worktree path and, on Windows, that copying keeps the console's code page.
-- `python3 -B tests/commit_copy_e2e.py ./busygit` (Windows uses `python -B tests/commit_copy_e2e.py .\busygit.exe`) selects commits in pane 4, compares the clipboard with Git's full IDs and checks that copying the uncommitted row leaves it unchanged. Unix tests also send mouse clicks and the terminal sequences for `⌘C` and `Ctrl+Shift+C`.
+- `python3 -B tests/commit_copy_e2e.py ./busygit` (Windows uses `python -B tests/commit_copy_e2e.py .\busygit.exe`) selects commits in pane 4, compares the clipboard with Git's full IDs and checks that copying the uncommitted row leaves it unchanged. It also copies a branch name in pane 2. Unix tests also send mouse clicks and the terminal sequences for `⌘C` and `Ctrl+Shift+C`.
 
 On Linux with `xvfb`, `xauth` and `xclip` installed, run the end-to-end test on an isolated X11 desktop with this command.
 

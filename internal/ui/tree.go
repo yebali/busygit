@@ -107,6 +107,9 @@ func (m *Model) choose(name string) {
 }
 
 func (m *Model) treeKey(k string) (tea.Cmd, bool) {
+	if isCopyKey(k) {
+		return m.copyName(), true
+	}
 	switch k {
 	case "up": // 첫 행에서 위로 가면 폴더 창으로 이동한다.
 		if !m.treeMove(-1) && m.p.WD.H > 0 {

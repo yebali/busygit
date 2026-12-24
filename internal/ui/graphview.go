@@ -314,6 +314,9 @@ func (m *Model) gTo(h string) {
 }
 
 func (m *Model) graphKey(k string) (tea.Cmd, bool) {
+	if isCopyKey(k) {
+		return m.copyCommitID(), true
+	}
 	switch k {
 	case "up":
 		m.gMove(-1)
@@ -323,8 +326,6 @@ func (m *Model) graphKey(k string) (tea.Cmd, bool) {
 		m.focus, m.srcBranch = FocusTree, true
 	case "right", "enter": // 커서가 가리키는 커밋의 파일 트리로 들어간다.
 		return m.toList(FocusDTree), true
-	case "c", "super+c", "meta+c", "ctrl+c", "ctrl+shift+c":
-		return m.copyCommitID(), true
 	default:
 		return nil, false
 	}

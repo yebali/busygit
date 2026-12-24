@@ -532,8 +532,8 @@ func (m *Model) handleFocusAndPoll(msg tea.Msg) tea.Cmd {
 
 // press 는 키 입력 하나를 처리한다. 키 안내와 팔레트도 이 경로를 쓴다.
 func (m *Model) press(k string) tea.Cmd {
-	// 커밋 창에서만 Ctrl+C로 복사한다. 종료 대기 중에는 기존 강제 종료를 유지한다.
-	if k == "ctrl+c" && (m.focus != FocusGraph || m.mod != nil || m.typing() || m.quitting) {
+	// Ctrl+C는 창이 복사 키로 쓰지 않으면 paneKey에서 종료한다. 대화상자, 입력, 종료 대기 중에는 창에 넘기지 않고 바로 종료한다.
+	if k == "ctrl+c" && (m.mod != nil || m.typing() || m.quitting) {
 		return m.quit(true)
 	}
 	if m.mod != nil {
@@ -612,6 +612,9 @@ func (m *Model) paneKey(k string) tea.Cmd {
 	}
 	if cmd, ok := m.runAction(k); ok {
 		return cmd
+	}
+	if k == "ctrl+c" {
+		return m.quit(true)
 	}
 	return nil
 }
