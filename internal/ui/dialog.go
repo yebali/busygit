@@ -2,10 +2,12 @@ package ui
 
 import (
 	"context"
+	"regexp"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/ansi/kitty"
 )
 
 // buttons 는 좌우 키로 취소(0)와 실행(1)을 고르고 Enter로 누르는 하단 버튼 행이다.
@@ -197,11 +199,34 @@ func (l *listBox) view(m *Model) []string {
 	return boxc(Rect{0, 0, w, len(body) + 2}, cFocus, fg(cFg).bold().r(l.title), "", "", body)
 }
 
-// dim 은 대화상자 뒤의 텍스트를 흐리게 표시한다.
+// imgRun 은 Kitty 이미지 ID를 담은 전경색이거나 이어진 자리 문자다.
+var imgRun = regexp.MustCompile(`\x1b\[38;5;(\d+)m|(?:` + stemCell.String() + `)+`)
+
+// dim 은 대화상자 뒤의 텍스트를 흐리게 표시한다. 자리 문자에는 앞의 이미지 ID 색을 다시 붙여 그림이 끊기지 않게 한다.
 func dim(screen []string) []string {
+	on := fg(cDim).sgr()
 	out := make([]string, len(screen))
 	for i, l := range screen {
-		out[i] = fg(cDim).r(ansi.Strip(l))
+		if !strings.ContainsRune(l, kitty.Placeholder) {
+			out[i] = fg(cDim).r(ansi.Strip(l))
+			continue
+		}
+		var b strings.Builder
+		id, at := "", 0
+		for _, s := range imgRun.FindAllStringSubmatchIndex(l, -1) {
+			b.WriteString(ansi.Strip(l[at:s[0]]))
+			at = s[1]
+			switch {
+			case s[2] >= 0:
+				id = l[s[2]:s[3]]
+			case id != "":
+				b.WriteString("\x1b[38;5;" + id + "m" + l[s[0]:s[1]] + on)
+			default:
+				b.WriteString(l[s[0]:s[1]])
+			}
+		}
+		b.WriteString(ansi.Strip(l[at:]))
+		out[i] = fg(cDim).r(b.String())
 	}
 	return out
 }
