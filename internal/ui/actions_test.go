@@ -18,7 +18,7 @@ func TestActionsOrder(t *testing.T) {
 	d := fakeData()
 	m := fakeWith(d, 160, 50)
 	got := actionKeys(m.Actions(d.Snap.Get("feature/cart")))
-	if want := []string{"space", "r", "m", "b", "w", "d", "P", "B", "y"}; !slices.Equal(got, want) {
+	if want := []string{"space", "p", "r", "m", "b", "w", "d", "P", "B", "y"}; !slices.Equal(got, want) { // p는 먼저 가져온 뒤 판단하므로 원격이 있으면 표시한다.
 		t.Fatalf("cart %v", got)
 	}
 	got = actionKeys(m.Actions(d.Snap.Get("bugfix/stock-count")))

@@ -22,8 +22,8 @@ func TestDivergenceProtectsBothHistories(t *testing.T) {
 	if err := Fetch(ctx, runner); err != nil {
 		t.Fatal(err)
 	}
-	if err := FastForward(ctx, b); err == nil {
-		t.Fatal("fast-forward accepted diverged histories")
+	if moved, err := PullFetched(ctx, runner, b); moved || err != nil {
+		t.Fatalf("pull fast-forwarded diverged histories: moved %v, err %v", moved, err)
 	}
 	if r.Git("rev-parse", "HEAD") != local || r.GitIn(r.Origin, "rev-parse", "develop") != remote {
 		t.Fatal("a rejected operation moved a branch tip")
@@ -41,15 +41,16 @@ func TestPullFastForwardCheckedOut(t *testing.T) {
 	r.Git("switch", "-q", "develop")
 	r.Git("fetch", "-q", "origin")
 	s := mustLoad(t, r.Dir)
-	if err := FastForward(ctx, s.Get("develop")); err != nil {
-		t.Fatal(err)
+	if moved, err := PullFetched(ctx, Runner{Dir: r.Dir}, s.Get("develop")); !moved || err != nil {
+		t.Fatalf("moved %v, err %v", moved, err)
 	}
 	if got, want := r.Git("rev-parse", "develop"), r.Git("rev-parse", "origin/develop"); got != want {
 		t.Fatalf("develop %s origin %s", got, want)
 	}
 }
 
-func TestPullNotCheckedOut(t *testing.T) {
+// TestPullFetchedNotCheckedOut 에서는 가져온 뒤 체크아웃하지 않은 브랜치를 원격에 다시 접속하지 않고 빨리 감는다.
+func TestPullFetchedNotCheckedOut(t *testing.T) {
 	t.Parallel()
 	r := mainDevelop(t)
 	r.Git("branch", "feature/x")
@@ -59,11 +60,37 @@ func TestPullNotCheckedOut(t *testing.T) {
 	want := r.CommitIn(c, "x2")
 	r.GitIn(c, "push", "-q", "origin", "feature/x")
 	s := mustLoad(t, r.Dir)
-	if err := Pull(ctx, Runner{Dir: s.Top}, s.Get("feature/x")); err != nil {
+	runner := Runner{Dir: s.Top}
+	if err := Fetch(ctx, runner); err != nil {
 		t.Fatal(err)
+	}
+	if moved, err := PullFetched(ctx, runner, s.Get("feature/x")); !moved || err != nil {
+		t.Fatalf("moved %v, err %v", moved, err)
 	}
 	if got := r.Git("rev-parse", "feature/x"); got != want {
 		t.Fatalf("feature/x %s want %s", got, want)
+	}
+}
+
+// TestPullFetchedLeavesOthers 에서는 이미 같거나 로컬에만 있는 커밋이 있으면 브랜치를 옮기지 않는다.
+func TestPullFetchedLeavesOthers(t *testing.T) {
+	t.Parallel()
+	r := mainDevelop(t)
+	runner := Runner{Dir: r.Dir}
+	if moved, err := PullFetched(ctx, runner, mustLoad(t, r.Dir).Get("develop")); moved || err != nil {
+		t.Fatalf("in sync: moved %v, err %v", moved, err)
+	}
+	r.Git("switch", "-q", "develop")
+	local := r.Commit("local only")
+	if moved, err := PullFetched(ctx, runner, mustLoad(t, r.Dir).Get("develop")); moved || err != nil {
+		t.Fatalf("ahead: moved %v, err %v", moved, err)
+	}
+	if got := r.Git("rev-parse", "develop"); got != local {
+		t.Fatalf("develop moved to %s", got)
+	}
+	r.Git("switch", "-q", "-c", "feature/never-pushed")
+	if _, err := PullFetched(ctx, runner, mustLoad(t, r.Dir).Get("feature/never-pushed")); err == nil {
+		t.Fatal("pulled a branch origin doesn't have")
 	}
 }
 

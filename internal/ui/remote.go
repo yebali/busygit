@@ -140,19 +140,33 @@ func (m *Model) fetch() tea.Cmd {
 	return cmd
 }
 
+// pull 은 git pull처럼 먼저 가져온다. 빨리 감을 수 있으면 빨리 감고, 로컬에만 있는 커밋이 있으면 가져온 상태로 방식을 묻는다.
 func (m *Model) pull(b *git.Branch) tea.Cmd {
-	if m.d.Ori[b.Name].Ahead > 0 { // 원격에 없는 로컬 커밋이 있어 빨리 감을 수 없으므로 방식을 묻는다.
-		return m.openPull(b)
-	}
-	return m.remoteOp(b.Name, "Pulling "+b.Name, "Pulled "+b.Name, func(ctx context.Context, r git.Runner) error {
-		if b.WT == nil {
-			return git.Pull(ctx, r, b)
-		}
-		if err := git.Fetch(ctx, r); err != nil { // git pull처럼 원격을 갱신한 뒤 작업 트리에서 빨리 감는다.
+	name := b.Name
+	moved := false // 작업이 결과를 보내기 전에 기록하고 done에서 읽는다.
+	return m.remoteOp(name, "Pulling "+name, "Pulled "+name, func(ctx context.Context, r git.Runner) (err error) {
+		if err = git.Fetch(ctx, r); err != nil {
 			return err
 		}
-		return git.FastForward(ctx, b)
-	}, func(*Model) string { return "Pulled" })
+		moved, err = git.PullFetched(ctx, r, b)
+		return err
+	}, func(m *Model) string {
+		m.fetchFailed = false
+		fb, o := m.d.Snap.Get(name), m.d.Ori[name]
+		switch {
+		case moved:
+			return "Pulled"
+		case fb == nil || o.Ahead == 0:
+			m.activity.result = "Already up to date"
+			return m.activity.result
+		}
+		m.activity.result = "Fetched origin"
+		if !pullAsks(o, fb.Root) {
+			return "Nothing to pull · push with P"
+		}
+		m.openPull(fb)
+		return "Fetched origin · pick how to pull"
+	})
 }
 
 func (m *Model) push(b *git.Branch) tea.Cmd {

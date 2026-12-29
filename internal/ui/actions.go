@@ -168,20 +168,20 @@ func (m *Model) whyDelete(b *git.Branch) string {
 	return ""
 }
 
+// whyPull 은 마지막으로 가져온 상태로 막지 않는다. p가 먼저 가져온 뒤 빨리 감을지 방식을 물을지 정한다.
 func (m *Model) whyPull(b *git.Branch) string {
 	switch {
 	case busy(b):
 		return whyBusy
 	case b.Origin == "":
 		return "No remote"
-	case b.Origin == b.Tip:
-		return "Already in sync with origin"
-	}
-	// 갈라진 브랜치와 원격보다 앞선 루트에서는 p로 방식을 묻는다. 루트의 실수 커밋을 초기화할 수 있다.
-	if m.d.Ori[b.Name].Kind == git.OriOut && !b.Root {
-		return "Nothing to pull. Push with P"
 	}
 	return ""
+}
+
+// pullAsks 는 가져온 뒤 빨리 감을 수 없을 때 p가 방식을 묻는지 반환한다. 앞서기만 한 루트는 실수 커밋을 초기화할 수 있게 묻는다.
+func pullAsks(o git.OriRel, root bool) bool {
+	return o.Kind == git.OriDiv || o.Kind == git.OriOut && root
 }
 
 func (m *Model) whyPush(b *git.Branch) string {

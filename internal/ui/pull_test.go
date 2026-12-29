@@ -92,16 +92,24 @@ func TestPullRootAheadOffersReset(t *testing.T) {
 	}
 }
 
-func TestPullNonRootAheadPointsAtPush(t *testing.T) {
+// TestPullAheadAsksOnlyWithNewCommits 에서는 앞서기만 한 브랜치에서 p가 먼저 가져온다.
+// 원격에 새 커밋이 없으면 묻지 않고 푸시를 안내하고, 있으면 방식을 묻는다.
+func TestPullAheadAsksOnlyWithNewCommits(t *testing.T) {
 	t.Parallel()
-	d := fakeData()
-	d.Snap.Get("feature/cart").Origin = hx("c2")
-	d.Ori["feature/cart"] = git.OriRel{Kind: git.OriOut, Ahead: 1}
-	m := fakeWith(d, 160, 50)
-	m.choose("feature/cart")
-	if out := drive(t, m, key("p")); !strings.Contains(out, "Nothing to pull. Push with P") || m.mod != nil {
+	r := mainDevelopRepo(t)
+	r.Git("switch", "-q", "-c", "feature/x")
+	r.Git("push", "-q", "-u", "origin", "feature/x")
+	mine := r.Commit("mine")
+	m := repoModel(t, r, r.Dir)
+	m.choose("feature/x")
+	if out := drive(t, m, key("p")); !strings.Contains(out, "Nothing to pull · push with P") || m.mod != nil || r.Git("rev-parse", "feature/x") != mine {
 		t.Fatalf("p on a non-root that is only ahead:\n%s", out)
 	}
+	c := r.Clone()
+	r.GitIn(c, "switch", "-q", "feature/x")
+	r.CommitIn(c, "theirs")
+	r.GitIn(c, "push", "-q", "origin", "feature/x")
+	wantAll(t, drive(t, m, key("p")), "Pull · how?", "↓1", "to pull", "Rebase", "Merge")
 }
 
 // TestPullDivergedNeedsWorktree 에서는 리베이스와 병합에는 깨끗한 작업 트리가 필요하지만 초기화는 작업 트리 없이도 update-ref로 실행한다.
@@ -114,8 +122,10 @@ func TestPullDivergedNeedsWorktree(t *testing.T) {
 	d.Ori["feature/cart"] = git.OriRel{Kind: git.OriDiv, Ahead: 1, Behind: 1}
 	m := fakeWith(d, 160, 50)
 
+	// p는 먼저 가져오므로 창 내용은 openPull로 직접 확인한다.
 	m.choose("feature/old-report")
-	out := drive(t, m, key("p"))
+	m.openPull(d.Snap.Get("feature/old-report"))
+	out := drive(t, m)
 	wantAll(t, out, "Not checked out · check it out with space first", "Rebased it yourself? Push with P instead")
 	out = drive(t, m, key("down"), key("down"))
 	wantAll(t, out, "git update-ref refs/heads/feature/old-report origin/feature/old-report", "! Drops "+short(hx("o4"))+" 리포트 차트")
@@ -125,7 +135,8 @@ func TestPullDivergedNeedsWorktree(t *testing.T) {
 	drive(t, m, key("esc"))
 
 	m.choose("feature/cart")
-	out = drive(t, m, key("p"))
+	m.openPull(d.Snap.Get("feature/cart"))
+	out = drive(t, m)
 	wantAll(t, out, "3 uncommitted files · commit first")
 	drive(t, m, key("esc"))
 }

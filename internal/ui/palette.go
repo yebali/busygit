@@ -405,7 +405,7 @@ func pullLabel(m *Model, b *git.Branch) string {
 	switch {
 	case b == nil:
 		return "Pull"
-	case m.d.Ori[b.Name].Ahead > 0 && m.whyPull(b) == "": // p는 초기화를 포함한 가져오기 방식을 묻는다.
+	case pullAsks(m.d.Ori[b.Name], b.Root) && m.whyPull(b) == "": // p는 초기화를 포함한 가져오기 방식을 묻는다.
 		return "Pull " + b.Name + " · rebase, merge or reset to origin"
 	}
 	return "Pull " + b.Name

@@ -135,23 +135,27 @@ func TestBackgroundFetchHoldsRemoteOps(t *testing.T) {
 	}
 }
 
-// TestPullFetchesFirst 에서는 체크아웃한 브랜치에서 p는 git pull처럼 먼저 가져와 직전 갱신 이후의 원격 커밋도 반영한다.
-func TestPullFetchesFirst(t *testing.T) {
+// TestPullFetchesWhenLooksInSync 에서는 마지막으로 가져온 상태로는 원격과 같아 보여도 p가 먼저 가져와 새 커밋을 받는다.
+// 체크아웃하지 않은 브랜치도 같고, 받을 것이 없으면 그렇게 알린다.
+func TestPullFetchesWhenLooksInSync(t *testing.T) {
 	t.Parallel()
 	m, r := realModel(t)
 	c := r.Clone()
-	r.CommitIn(c, "seen")
-	r.GitIn(c, "push", "-q", "origin", "main")
-	r.Git("fetch", "-q", "origin")
-	drive(t, m, tea.FocusMsg{}) // 다시 읽으면 main에 ↓1 표시
-	newest := r.CommitIn(c, "not fetched yet")
-	r.GitIn(c, "push", "-q", "origin", "main")
-	m.choose("main")
-	if out := drive(t, m, key("p")); !strings.Contains(out, "Pulled") {
-		t.Fatalf("no pull:\n%s", out)
+	newMain := r.CommitIn(c, "main not fetched yet")
+	r.GitIn(c, "switch", "-q", "develop")
+	newDevelop := r.CommitIn(c, "develop not fetched yet")
+	r.GitIn(c, "push", "-q", "origin", "main", "develop")
+	for name, want := range map[string]string{"main": newMain, "develop": newDevelop} {
+		m.choose(name)
+		if out := drive(t, m, key("p")); !strings.Contains(out, "Pulled") {
+			t.Fatalf("%s: no pull:\n%s", name, out)
+		}
+		if got := r.Git("rev-parse", name); got != want {
+			t.Fatalf("%s at %s, want %s", name, got, want)
+		}
 	}
-	if got := r.Git("rev-parse", "main"); got != newest {
-		t.Fatalf("main at %s, want %s", got, newest)
+	if out := drive(t, m, key("p")); !strings.Contains(out, "Already up to date") {
+		t.Fatalf("p with nothing new:\n%s", out)
 	}
 }
 

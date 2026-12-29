@@ -91,21 +91,23 @@ func hasUpstream(ctx context.Context, r Runner, b string) bool {
 	return err == nil
 }
 
-// FastForward 는 해당 작업 트리에서 상위 브랜치로 빨리 감기만 한다. 상위 설정이 없으면 origin/<name>을 쓰며 원격에 접속하지 않는다.
-func FastForward(ctx context.Context, b *Branch) error {
-	wt := Runner{Dir: b.WT.Path}
-	up := "@{u}"
-	if !hasUpstream(ctx, wt, b.Name) {
-		up = "origin/" + b.Name
+// PullFetched 는 Fetch로 받은 origin/<name>이 b보다 앞서기만 하면 빨리 감고 true를 반환한다. 원격에 접속하지 않는다.
+// 이미 같거나 로컬에만 있는 커밋이 있으면 그대로 두고 false를 반환해 호출한 쪽이 방식을 묻게 한다.
+func PullFetched(ctx context.Context, r Runner, b *Branch) (bool, error) {
+	src := "refs/remotes/origin/" + b.Name
+	tip, err := r.Out(ctx, "rev-parse", "--verify", "-q", src)
+	if err != nil {
+		return false, fmt.Errorf("origin no longer has %s", b.Name)
 	}
-	_, err := wt.Out(ctx, "merge", "--ff-only", up)
-	return err
-}
-
-// Pull 은 체크아웃되지 않은 브랜치를 기본 폴더에서 fetch origin b:b로 빨리 감는다.
-func Pull(ctx context.Context, r Runner, b *Branch) error {
-	_, err := r.Out(ctx, "fetch", "origin", b.Name+":"+b.Name)
-	return err
+	if tip == b.Tip || !isAncestor(ctx, r, b.Name, src) {
+		return false, nil
+	}
+	if b.WT != nil {
+		_, err = Runner{Dir: b.WT.Path}.Out(ctx, "merge", "--ff-only", tip)
+	} else { // 확인한 끝 커밋이 그사이 바뀌었으면 update-ref가 거부한다.
+		_, err = r.Out(ctx, "update-ref", "-m", "busygit: pull origin/"+b.Name, "refs/heads/"+b.Name, tip, b.Tip)
+	}
+	return true, err
 }
 
 // ResetToOrigin 은 브랜치를 origin/<name>으로 옮긴다. 체크아웃된 경우 reset --keep으로 미커밋 변경을 보호하고 다른 경우 update-ref를 쓴다.
