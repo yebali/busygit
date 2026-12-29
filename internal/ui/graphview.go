@@ -495,7 +495,13 @@ func (m *Model) graphStem(i, sw int, img bool) (string, int) {
 	var g strings.Builder
 	gw := sw
 	if img {
-		g.WriteString(stemCells(m.stemOn().id, i-m.gTop, sw))
+		// 새 이미지를 그리는 동안에는 이전 이미지를 그 이미지의 행 번호로 표시해 겹치는 행을 맞춘다.
+		on, n := m.stemOn(), 0
+		if row := i - on.key.top; row >= 0 && row < on.key.rows {
+			n = min(sw, on.key.cols)
+			g.WriteString(stemCells(on.id, row, n))
+		}
+		g.WriteString(strings.Repeat(" ", sw-n))
 	} else {
 		gw = len(m.lay.Cells[i])
 		for _, cell := range m.lay.Cells[i] {

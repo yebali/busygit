@@ -369,7 +369,7 @@ type petMix struct {
 	stems stemKey
 }
 
-// stemsAt 은 타일의 칸당 픽셀 크기로 그려 mixStems에서 잘라 쓸 줄기 이미지다.
+// stemsAt 은 타일이 덮는 줄기 행만 타일의 칸당 픽셀 크기로 그려 mixStems에서 잘라 쓸 이미지다.
 type stemsAt struct {
 	stems  stemKey
 	cw, ch float64
@@ -382,15 +382,16 @@ func (m *Model) mixStems(t *petTile, at spot) *petTile {
 		return t
 	}
 	a := &m.pet.art
-	k := petMix{t.key, at, m.stemOn().key}
-	if a.mix != nil && a.mixKey == k {
-		return a.mix
-	}
 	b := t.img.Bounds()
 	cw, ch := float64(b.Dx())/float64(t.columns), float64(b.Dy())/float64(t.rows) // 타일의 칸당 픽셀 수
 	s := m.stemRect()
-	if sk := (stemsAt{m.stemOn().key, cw, ch}); a.stems == nil || a.stemsKey != sk { // Draw는 이력 전체를 순회하므로 걸음마다 그리지 않고 스크롤할 때만 그린다.
-		a.stems, a.stemsKey = m.lay.Draw(m.gTop, s.H, s.W, cw, ch), sk
+	rows := stemKey{lay: m.lay, top: m.gTop + u.Y - s.Y, rows: u.H, cols: s.W}
+	k := petMix{t.key, at, rows}
+	if a.mix != nil && a.mixKey == k {
+		return a.mix
+	}
+	if sk := (stemsAt{rows, cw, ch}); a.stems == nil || a.stemsKey != sk { // 메인 루프에서 그리므로 타일이 덮는 행만 그린다.
+		a.stems, a.stemsKey = m.lay.Draw(rows.top, rows.rows, rows.cols, cw, ch), sk
 	}
 	px := func(x, y int) image.Point { return image.Pt(round(float64(x)*cw), round(float64(y)*ch)) }
 	img := image.NewNRGBA(b)
@@ -398,7 +399,7 @@ func (m *Model) mixStems(t *petTile, at spot) *petTile {
 	if m.cellW > 0 { // 터미널이 그림을 왼쪽으로 그리는 만큼 오른쪽으로 보정한다.
 		to.X += round(m.petLag * cw / float64(m.cellW))
 	}
-	draw.Draw(img, image.Rectangle{to, to.Add(px(u.W, u.H))}, a.stems, px(u.X-s.X, u.Y-s.Y), draw.Src)
+	draw.Draw(img, image.Rectangle{to, to.Add(px(u.W, u.H))}, a.stems, px(u.X-s.X, 0), draw.Src)
 	draw.Draw(img, b, t.img, b.Min, draw.Over)
 	slot := petSlots // 현재 이미지를 덮지 않도록 캐시 뒤의 두 ID를 교대로 쓴다.
 	if a.mix != nil && a.mix.slot == slot {

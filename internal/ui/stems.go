@@ -78,10 +78,11 @@ func petLagEnv(program, version string) float64 {
 type stemKey struct {
 	lay                     *graph.Layout
 	top, rows, cols, cw, ch int
+	dim                     bool // 대화상자 뒤에서 흐리게 칠한 이미지
 }
 
-// stemsOn 은 줄기를 이미지로 표시할지 반환한다. 대화상자가 열리면 배경의 색을 빼므로 선 문자를 쓴다.
-func (m *Model) stemsOn() bool { return m.img && m.mod == nil && !m.p.TooSmall }
+// stemsOn 은 줄기를 이미지로 표시할지 반환한다.
+func (m *Model) stemsOn() bool { return m.img && !m.p.TooSmall }
 
 // stemW 는 화면에 보이는 행 중 가장 넓은 행에 맞춘 줄기 너비다.
 func (m *Model) stemW() int {
@@ -109,38 +110,73 @@ func stemCells(id, row, cols int) string {
 	return b.String()
 }
 
-// syncStems 는 스크롤, 크기, 이력 변경 시 터미널에 있는 이미지를 재사용하거나 새로 그려 보낸다.
+// stemDone 은 백그라운드에서 그려 인코딩한 줄기 이미지다. 실패하면 raw가 비어 있다.
+type stemDone struct {
+	img stemImg
+	raw string
+}
+
+// syncStems 는 스크롤, 크기, 이력 변경 시 터미널에 있는 이미지를 재사용하거나 새로 그린다.
+// 그리기와 PNG 인코딩은 수십 ms 걸리므로 백그라운드에서 한 장씩 하고, 그동안 이전 이미지를 행을 맞춰 표시한다.
 func (m *Model) syncStems() tea.Cmd {
-	if !m.stemsOn() {
+	if !m.stemsOn() || m.stemDrawing {
 		return nil
 	}
 	m.prepGraph()
-	k := stemKey{m.lay, m.gTop, m.graphH(), m.stemW(), m.cellW, m.cellH}
+	k := stemKey{m.lay, m.gTop, m.graphH(), m.stemW(), m.cellW, m.cellH, m.mod != nil}
 	if k == m.stemOn().key || k.rows <= 0 || k.cols <= 0 {
 		return nil
-	}
-	if len(m.stems) > 0 && m.stems[0].key.lay != k.lay {
-		m.stems = nil // 새 이력의 이미지로 기존 ID를 덮어쓴다.
 	}
 	if i := slices.IndexFunc(m.stems, func(s stemImg) bool { return s.key == k }); i >= 0 {
 		s := m.stems[i]
 		m.stems = append(slices.Delete(m.stems, i, i+1), s) // 마지막 항목이 현재 표시 중인 이미지다.
 		return nil
 	}
-	id := stemID + len(m.stems)
-	if len(m.stems) == stemCache {
-		id = m.stems[0].id // 표시한 지 가장 오래된 이미지를 뺀다.
-		m.stems = slices.Delete(m.stems, 0, 1)
-	}
-	var b bytes.Buffer
+	id := m.freeStemID()
+	m.stemDrawing = true
 	sc := 2 // 칸 크기를 포인트로 알리는 iTerm2 등에서도 선이 선명하도록 크게 그린 뒤 터미널이 축소한다.
 	if k.cw >= 14 {
 		sc = 1 // 이미 픽셀 단위로 받은 값
 	}
-	im := m.lay.Draw(k.top, k.rows, k.cols, float64(sc*k.cw), float64(sc*k.ch))
-	if err := kitty.EncodeGraphics(&b, im, &kitty.Options{Action: kitty.TransmitAndPut, Transmission: kitty.Direct, Format: kitty.PNG, ID: id, VirtualPlacement: true, Columns: k.cols, Rows: k.rows, Quiet: 2, Chunk: true}); err != nil {
+	return func() tea.Msg {
+		im := k.lay.Draw(k.top, k.rows, k.cols, float64(sc*k.cw), float64(sc*k.ch))
+		if k.dim { // 대화상자 뒤 글자처럼 한 색으로 칠하고 투명도는 남겨 곡선의 경계를 유지한다.
+			r, g, b := rgb(cDim)
+			for i := 0; i < len(im.Pix); i += 4 {
+				im.Pix[i], im.Pix[i+1], im.Pix[i+2] = r, g, b
+			}
+		}
+		var b bytes.Buffer
+		if err := kitty.EncodeGraphics(&b, im, &kitty.Options{Action: kitty.TransmitAndPut, Transmission: kitty.Direct, Format: kitty.PNG, ID: id, VirtualPlacement: true, Columns: k.cols, Rows: k.rows, Quiet: 2, Chunk: true}); err != nil {
+			return stemDone{}
+		}
+		return stemDone{stemImg{k, id}, b.String()}
+	}
+}
+
+// freeStemID 는 새 이미지에 쓸 ID다. 모두 쓰고 있으면 표시한 지 가장 오래된 이미지를 뺀다.
+func (m *Model) freeStemID() int {
+	if len(m.stems) == stemCache {
+		id := m.stems[0].id
+		m.stems = slices.Delete(m.stems, 0, 1)
+		return id
+	}
+	id := stemID
+	for slices.ContainsFunc(m.stems, func(s stemImg) bool { return s.id == id }) {
+		id++
+	}
+	return id
+}
+
+// applyStem 은 그린 이미지를 보내고 표시한다. 그리는 사이 이력이 바뀌었으면 보내지 않고, 새 이력의 첫 이미지가 이전 이력의 이미지를 대신한다.
+func (m *Model) applyStem(msg stemDone) tea.Cmd {
+	m.stemDrawing = false
+	if msg.raw == "" || msg.img.key.lay != m.lay {
 		return nil
 	}
-	m.stems = append(m.stems, stemImg{k, id})
-	return tea.Raw(b.String())
+	if len(m.stems) > 0 && m.stems[0].key.lay != msg.img.key.lay {
+		m.stems = nil
+	}
+	m.stems = append(m.stems, msg.img)
+	return tea.Raw(msg.raw)
 }

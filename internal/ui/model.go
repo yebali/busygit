@@ -137,6 +137,7 @@ type Model struct {
 	petLag                  float64   // 터미널이 펫을 왼쪽으로 치우쳐 그리는 거리로 16t 기준의 칸 단위를 쓴다.
 	cellW, cellH            int       // 터미널 한 칸의 픽셀 크기
 	stems                   []stemImg // 표시한 지 오래된 순서로 보관하는 줄기 이미지
+	stemDrawing             bool      // 백그라운드에서 줄기 이미지를 그리는 중
 	anchor                  *spot     // 현재 화면의 알림 위치로 초점 창의 선택한 이름 바로 뒤다.
 	flashAt                 time.Time // 선택한 끝 커밋의 강조를 시작한 시각
 	ghost                   *ghostRow
@@ -431,6 +432,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		if msg.Width > 0 && msg.Height > 0 {
 			m.cellW, m.cellH = msg.Width, msg.Height
 		}
+	case stemDone:
+		return m.applyStem(msg)
 	case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg, rzHide, tea.MouseWheelMsg, tea.PasteMsg:
 		return m.handleInput(msg)
 	case dataMsg, logMsg, changesMsg, diffMsg, tabMsg:

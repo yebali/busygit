@@ -30,6 +30,9 @@ func sent(m *Model, msg tea.Msg) []string {
 			if s := fmt.Sprint(v.Msg); strings.HasPrefix(s, "\x1b_G") {
 				out = append(out, s)
 			}
+		case stemDone: // 백그라운드에서 그린 이미지를 받아 보낸다.
+			_, next := m.Update(v)
+			queue = append(queue, next)
 		}
 	}
 	return out
@@ -74,6 +77,54 @@ func TestImageStemsFollowScrollAndResize(t *testing.T) {
 		t.Fatalf("scroll back: placeholders don't point at image 77 (%d cached)", len(m.stems))
 	}
 	checkResizedStems(t, m)
+}
+
+// TestStemsDrawInBackground 에서는 Update가 새 줄기 이미지를 그리지 않고 백그라운드에 맡기며, 그동안 이전 이미지를 행을 맞춰 표시한다.
+func TestStemsDrawInBackground(t *testing.T) {
+	t.Parallel()
+	m := fakeWith(fakeData(), 160, 14)
+	m.img = true
+	sent(m, tea.WindowSizeMsg{Width: 160, Height: 14})
+	old := m.stemOn()
+	m.gTop = 1
+	_, cmd := m.Update(tea.WindowSizeMsg{Width: 160, Height: 14})
+	if m.stemOn() != old || !m.stemDrawing {
+		t.Fatal("drew the new image inside Update")
+	}
+	view := m.View().Content
+	if !strings.Contains(view, string([]rune{kitty.Placeholder, kitty.Diacritic(1), kitty.Diacritic(0)})) ||
+		strings.Contains(view, string([]rune{kitty.Placeholder, kitty.Diacritic(0)})) {
+		t.Fatal("the old image isn't shifted to line up with the scrolled rows")
+	}
+	pump(m, cmd())
+	if m.stemDrawing || m.stemOn().key.top != 1 {
+		t.Fatalf("new image not shown: drawing %v, top %d", m.stemDrawing, m.stemOn().key.top)
+	}
+}
+
+// TestStemsStayImagesUnderDialog 에서는 대화상자가 열려도 줄기를 흐린 이미지로 유지하고 닫으면 원래 이미지를 다시 쓴다.
+func TestStemsStayImagesUnderDialog(t *testing.T) {
+	t.Parallel()
+	m := fakeWith(fakeData(), 160, 20)
+	m.img = true
+	sent(m, tea.WindowSizeMsg{Width: 160, Height: 20})
+	bright := m.stemOn().id
+	m.confirm("Delete", []string{"body"}, "Delete", func(*Model) tea.Cmd { return nil })
+	if got := sent(m, tea.WindowSizeMsg{Width: 160, Height: 20}); len(got) != 1 || !m.stemOn().key.dim {
+		t.Fatalf("dialog: %d images sent, dim %v", len(got), m.stemOn().key.dim)
+	}
+	view := m.View().Content
+	if !strings.Contains(view, fmt.Sprintf("\x1b[38;5;%dm%c", m.stemOn().id, kitty.Placeholder)) {
+		t.Fatal("placeholders behind the dialog lost the dimmed image ID")
+	}
+	for i, l := range strings.Split(view, "\n") {
+		if w := ansi.StringWidth(l); w != 160 {
+			t.Fatalf("line %d width %d", i, w)
+		}
+	}
+	if got := sent(m, key("esc")); len(got) != 0 || m.mod != nil || m.stemOn().id != bright {
+		t.Fatalf("closed: %d images resent, image %d, want %d", len(got), m.stemOn().id, bright)
+	}
 }
 
 // TestStemCacheReusesIDs 에서는 stemCache를 넘으면 가장 오래전에 표시한 ID를 재사용해 이미지 수를 제한한다.
@@ -193,14 +244,5 @@ func checkResizedStems(t *testing.T, m *Model) {
 	// 글꼴 크기가 바뀌어도 다시 보낸다.
 	if got := sent(m, uv.CellSizeEvent{Width: 10, Height: 22}); len(got) != 1 {
 		t.Fatalf("cell size: %d images", len(got))
-	}
-	// 대화상자 뒤는 어두워지므로 선 문자로 그린다.
-	sent(m, key("?"))
-	if strings.ContainsRune(m.View().Content, kitty.Placeholder) {
-		t.Fatal("placeholders under a dimmed screen")
-	}
-	sent(m, key("esc"))
-	if !strings.ContainsRune(m.View().Content, kitty.Placeholder) {
-		t.Fatal("placeholders not back after closing the dialog")
 	}
 }
